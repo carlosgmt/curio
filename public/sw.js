@@ -1,5 +1,5 @@
 // Curio service worker — minimal app-shell caching. Served from /curio/sw.js (scope /curio/).
-const CACHE_NAME = "curio-shell-v3";
+const CACHE_NAME = "curio-shell-v4";
 const BASE = "/curio";
 const PRECACHE = [`${BASE}/manifest.webmanifest`, `${BASE}/icon-192.png`, `${BASE}/icon-512.png`, `${BASE}/apple-touch-icon.png`];
 

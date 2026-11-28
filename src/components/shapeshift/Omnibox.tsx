@@ -854,7 +854,7 @@ export function Omnibox({
     <div ref={containerRef} className="w-full max-w-3xl mx-auto px-4 relative">
       <form
         onSubmit={handleSubmit}
-        className={`relative group rounded-xl bg-card border transition-all duration-150 px-2 py-1.5 sm:px-2.5 sm:py-2 flex items-center gap-2 ${
+        className={`relative group rounded-xl bg-card border transition-all duration-150 px-2 py-1.5 sm:px-2.5 sm:py-2 flex items-center gap-2 focus-within:border-[var(--brand)] focus-within:ring-2 focus-within:ring-[var(--brand)]/15 ${
           inSearch || intentPreview?.intent === "EDIT_SAVE"
             ? "border-[var(--brand)] ring-2 ring-[var(--brand)]/15"
             : "border-[var(--gallery-hairline)]"
@@ -910,7 +910,7 @@ export function Omnibox({
             {inFlightCount > 0 && (
               <span
                 data-testid="optimistic-inflight-indicator"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-mono text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-mono text-[var(--brand)] bg-[var(--brand-soft)]"
               >
                 <Loader2 className="w-3 h-3 animate-spin" />
                 <span className="hidden sm:inline">{inFlightCount}</span>
@@ -949,11 +949,7 @@ export function Omnibox({
             <button
               type="submit"
               disabled={!input.trim() || isBusy}
-              className={`cursor-pointer inline-flex items-center justify-center rounded-2xl px-4 py-2.5 text-sm font-medium transition-transform active:scale-95 disabled:opacity-30 disabled:pointer-events-none ${
-                intentPreview?.intent === "EDIT_SAVE"
-                  ? "bg-amber-600 text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-neutral-950"
-                  : "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
-              }`}
+              className="cursor-pointer inline-flex items-center justify-center rounded-2xl px-4 py-2.5 text-sm font-medium bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-all active:scale-95 disabled:opacity-30 disabled:pointer-events-none"
             >
               {isBusy ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

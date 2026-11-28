@@ -64,9 +64,9 @@ export function UserNav({
               onOpenAuth("register");
             }
           }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 hover:bg-neutral-800 dark:hover:bg-neutral-200 transition active:scale-95 shadow-2xs cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition active:scale-95 shadow-2xs cursor-pointer"
         >
-          <Sparkles className="w-3 h-3 text-amber-500" />
+          <Sparkles className="w-3 h-3 text-[var(--brand-foreground)]" />
           <span>Sign Up</span>
         </Link>
       </div>
@@ -93,7 +93,7 @@ export function UserNav({
               className="w-6 h-6 rounded-xl object-cover"
             />
           ) : (
-            <div className="w-6 h-6 rounded-xl bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900 text-[10px] font-bold flex items-center justify-center">
+            <div className="w-6 h-6 rounded-xl bg-[var(--brand)] text-[var(--brand-foreground)] text-[10px] font-bold flex items-center justify-center">
               {initials}
             </div>
           )}
@@ -147,7 +147,7 @@ export function UserNav({
               }}
               className="w-full flex items-center gap-2 p-2 rounded-xl text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition text-left cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              <Sparkles className="w-3.5 h-3.5 text-[var(--brand)]" />
               <span>Bring in Collections & Starters</span>
             </button>
 
@@ -160,7 +160,7 @@ export function UserNav({
                 }}
                 className="w-full flex items-center gap-2 p-2 rounded-xl text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition text-left cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5 text-blue-500" />
+                <Upload className="w-3.5 h-3.5 text-[var(--brand)]" />
                 <span>Import CSV & Data</span>
               </button>
             )}
@@ -175,7 +175,7 @@ export function UserNav({
                 }}
                 className="w-full flex items-center gap-2 p-2 rounded-xl text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition text-left cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 text-emerald-500" />
+                <Download className="w-3.5 h-3.5 text-[var(--brand)]" />
                 <span>Install Curio app</span>
               </button>
             )}
@@ -185,7 +185,7 @@ export function UserNav({
                 data-testid="pwa-ios-hint"
                 className="flex items-start gap-2 p-2 rounded-xl text-[11px] text-neutral-500 dark:text-neutral-400"
               >
-                <Share className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
+                <Share className="w-3.5 h-3.5 text-[var(--brand)] shrink-0 mt-0.5" />
                 <span>
                   Install: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.
                 </span>
@@ -204,7 +204,7 @@ export function UserNav({
               }}
               className="w-full flex items-center gap-2 p-2 rounded-xl text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition text-left cursor-pointer"
             >
-              <Layers className="w-3.5 h-3.5 text-amber-500" />
+              <Layers className="w-3.5 h-3.5 text-[var(--brand)]" />
               <span>Types &amp; Schemas</span>
             </button>
 
@@ -216,7 +216,7 @@ export function UserNav({
               }}
               className="w-full flex items-center gap-2 p-2 rounded-xl text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition text-left cursor-pointer"
             >
-              <Bookmark className="w-3.5 h-3.5 text-emerald-500" />
+              <Bookmark className="w-3.5 h-3.5 text-[var(--brand)]" />
               <span>Save to Clipper</span>
             </button>
 
@@ -232,7 +232,7 @@ export function UserNav({
               }}
               className="w-full flex items-center gap-2 p-2 rounded-xl text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition text-left cursor-pointer"
             >
-              <DollarSign className="w-3.5 h-3.5 text-amber-500" />
+              <DollarSign className="w-3.5 h-3.5 text-[var(--brand)]" />
               <span>Affiliate & Monetization</span>
             </button>
 

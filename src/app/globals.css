@@ -80,10 +80,10 @@
 
   --brand: #1B5E46;
   --brand-foreground: #F2EFE9;
-  --brand-soft: rgba(27, 94, 70, 0.09);
+  --brand-soft: rgba(27, 94, 70, 0.11);
   --mcp-scope: #1B3B6F;
   --mcp-scope-foreground: #F2EFE9;
-  --mcp-scope-soft: rgba(27, 59, 111, 0.09);
+  --mcp-scope-soft: rgba(27, 59, 111, 0.11);
   --ink-2: #524E47;
   --line-strong: #CFC8BC;
   --gallery-hairline: rgb(28 26 23 / 0.07);
@@ -268,6 +268,48 @@ body.demo-idle * {
   --shadow-float: 0 8px 20px rgb(0 0 0 / 0.58), 0 32px 64px -12px rgb(0 0 0 / 0.80), inset 0 1px 0 rgb(255 255 255 / 0.14);
 
   color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --background: #121110;
+    --foreground: #F2EFE9;
+    --card: #1C1A17;
+    --card-foreground: #F2EFE9;
+    --popover: #1C1A17;
+    --popover-foreground: #F2EFE9;
+
+    --primary: #F2EFE9;
+    --primary-foreground: #121110;
+    --secondary: #25221E;
+    --secondary-foreground: #F2EFE9;
+    --muted: #25221E;
+    --muted-foreground: #A8A196;
+    --accent: rgba(76, 163, 130, 0.16);
+    --accent-foreground: #4CA382;
+    --destructive: #fa5252;
+
+    --border: #2B2823;
+    --input: #2B2823;
+    --ring: #4CA382;
+
+    --brand: #4CA382;
+    --brand-foreground: #121110;
+    --brand-soft: rgba(76, 163, 130, 0.16);
+    --mcp-scope: #6B93F5;
+    --mcp-scope-foreground: #121110;
+    --mcp-scope-soft: rgba(107, 147, 245, 0.16);
+    --ink-2: #B9B2A7;
+    --line-strong: #3A352E;
+    --gallery-hairline: rgb(255 255 255 / 0.08);
+    --well-surface: #161412;
+
+    --shadow-rest: 0 2px 4px rgb(0 0 0 / 0.42), 0 14px 30px -6px rgb(0 0 0 / 0.58), inset 0 1px 0 rgb(255 255 255 / 0.09);
+    --shadow-lift: 0 6px 16px rgb(0 0 0 / 0.52), 0 26px 48px -8px rgb(0 0 0 / 0.72), inset 0 1px 0 rgb(255 255 255 / 0.14);
+    --shadow-float: 0 8px 20px rgb(0 0 0 / 0.58), 0 32px 64px -12px rgb(0 0 0 / 0.80), inset 0 1px 0 rgb(255 255 255 / 0.14);
+
+    color-scheme: dark;
+  }
 }
 
 /* Clean Gallery Elevation & Hover-Revealed Chrome */

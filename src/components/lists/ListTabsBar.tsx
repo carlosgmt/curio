@@ -96,18 +96,18 @@ export function ListTabsBar({
       <button
         type="button"
         onClick={() => onSelectList(null)}
-        className={`group inline-flex items-baseline gap-1.5 pb-2.5 -mb-px text-xs sm:text-[13px] whitespace-nowrap border-b-[1.5px] transition-colors duration-150 cursor-pointer shrink-0 ${
+        className={`group inline-flex items-baseline gap-1.5 pb-2.5 -mb-px text-xs sm:text-[13px] whitespace-nowrap border-b-2 transition-colors duration-150 cursor-pointer shrink-0 ${
           activeListSlug === null && !wishlistActive
-            ? "border-[var(--brand)] text-foreground font-medium"
+            ? "border-[var(--brand)] text-[var(--brand)] font-medium"
             : "border-transparent text-muted-foreground hover:text-foreground"
         }`}
       >
         <span>Stream</span>
         {totalAllSavesCount !== undefined && (
           <span
-            className={`text-[11px] font-mono tabular-nums ${
+            className={`text-[11px] font-mono tabular-nums transition-colors ${
               activeListSlug === null && !wishlistActive
-                ? "text-[var(--brand)]"
+                ? "px-1.5 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"
                 : "text-muted-foreground/75"
             }`}
           >
@@ -122,9 +122,9 @@ export function ListTabsBar({
           type="button"
           data-testid="wishlist-filter"
           onClick={onToggleWishlist}
-          className={`inline-flex items-baseline gap-1.5 pb-2.5 -mb-px text-xs sm:text-[13px] whitespace-nowrap border-b-[1.5px] transition-colors duration-150 cursor-pointer shrink-0 ${
+          className={`inline-flex items-baseline gap-1.5 pb-2.5 -mb-px text-xs sm:text-[13px] whitespace-nowrap border-b-2 transition-colors duration-150 cursor-pointer shrink-0 ${
             wishlistActive
-              ? "border-[var(--brand)] text-foreground font-medium"
+              ? "border-[var(--brand)] text-[var(--brand)] font-medium"
               : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
@@ -137,8 +137,10 @@ export function ListTabsBar({
           <span>Wishlist</span>
           {wishlistCount !== undefined && (
             <span
-              className={`text-[11px] font-mono tabular-nums ${
-                wishlistActive ? "text-[var(--brand)]" : "text-muted-foreground/75"
+              className={`text-[11px] font-mono tabular-nums transition-colors ${
+                wishlistActive
+                  ? "px-1.5 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"
+                  : "text-muted-foreground/75"
               }`}
             >
               {wishlistCount}
@@ -158,9 +160,9 @@ export function ListTabsBar({
             key={list.id}
             type="button"
             onClick={() => onSelectList(list.slug)}
-            className={`inline-flex items-baseline gap-1.5 pb-2.5 -mb-px text-xs sm:text-[13px] whitespace-nowrap border-b-[1.5px] transition-colors duration-150 cursor-pointer shrink-0 ${
+            className={`inline-flex items-baseline gap-1.5 pb-2.5 -mb-px text-xs sm:text-[13px] whitespace-nowrap border-b-2 transition-colors duration-150 cursor-pointer shrink-0 ${
               isActive
-                ? "border-[var(--brand)] text-foreground font-medium"
+                ? "border-[var(--brand)] text-[var(--brand)] font-medium"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -176,8 +178,10 @@ export function ListTabsBar({
             )}
 
             <span
-              className={`text-[11px] font-mono tabular-nums ${
-                isActive ? "text-[var(--brand)]" : "text-muted-foreground/75"
+              className={`text-[11px] font-mono tabular-nums transition-colors ${
+                isActive
+                  ? "px-1.5 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"
+                  : "text-muted-foreground/75"
               }`}
             >
               {rolledUpCountMap.get(list.id) ?? list.itemCount}

@@ -1502,14 +1502,16 @@ export default function Home() {
             activeListSlug !== null || wishOnly ? "cursor-pointer" : "cursor-default"
           }`}
         >
-          <CurioMark size={18} variant="compact" />
-          <span className="truncate font-serif text-sm text-foreground">
-            {activeListDetails
-              ? `← ${activeListDetails.list.title}`
-              : wishOnly
-              ? "Wishlist"
-              : "Curio"}
-          </span>
+          {activeListDetails || wishOnly ? (
+            <>
+              <CurioMark size={18} variant="compact" />
+              <span className="truncate font-serif text-sm text-foreground">
+                {activeListDetails ? `← ${activeListDetails.list.title}` : "Wishlist"}
+              </span>
+            </>
+          ) : (
+            <CurioLogo variant="compact" />
+          )}
           <span className="font-mono text-[11px] tabular-nums text-muted-foreground shrink-0">
             · {activeListDetails ? activeListDetails.itemCount : wishOnly ? visibleItems.length : displayedStreamTotal}
           </span>
@@ -1546,13 +1548,13 @@ export default function Home() {
             setWishOnly(false);
             setActiveListSlug(null);
           }}
-          className="order-1 shrink-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] rounded-lg"
+          className="hidden md:inline-flex order-1 shrink-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] rounded-lg"
           title="Return to Curio Stream"
         >
-          <CurioLogo variant="compact" />
+          <CurioLogo variant="full" size={26} />
         </button>
 
-        <div className="order-3 md:order-2 w-full md:flex-1 md:max-w-xl">
+        <div className="order-2 md:order-2 w-full md:flex-1 md:max-w-xl">
           <Omnibox
             onCaptured={handleCaptured}
             onOptimisticStart={handleOptimisticStart}
@@ -1563,14 +1565,15 @@ export default function Home() {
           />
         </div>
 
-        <div className="order-2 md:order-3 flex items-center gap-2 shrink-0">
+        <div className="order-1 md:order-3 flex items-center gap-2 shrink-0 ml-auto md:ml-0">
           <button
             type="button"
             data-testid="mcp-vault-trigger"
             onClick={() => setIsMcpSheetOpen(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-mono border border-[#1B3B6F]/35 dark:border-[#6B93F5]/35 bg-[#1B3B6F]/[0.07] dark:bg-[#6B93F5]/12 text-[#1B3B6F] dark:text-[#6B93F5] hover:border-[#1B3B6F]/60 dark:hover:border-[#6B93F5]/60 transition-colors duration-150 cursor-pointer tabular-nums"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-mono border border-[var(--mcp-scope)]/40 bg-[var(--mcp-scope-soft)] text-[var(--mcp-scope)] hover:border-[var(--mcp-scope)]/70 transition-colors duration-150 cursor-pointer tabular-nums"
             title="Configure Modular MCP Agent Access Scopes"
           >
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--mcp-scope)]" aria-hidden="true" />
             <Lock className="w-3 h-3" aria-hidden="true" />
             <span>MCP · {MCP_DOMAIN_DEFS.filter((d) => mcpScopes[d.id]).length} Scopes</span>
           </button>
@@ -1803,9 +1806,10 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => setIsMcpSheetOpen(true)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border border-[#1B3B6F]/35 dark:border-[#6B93F5]/35 bg-[#1B3B6F]/[0.07] dark:bg-[#6B93F5]/12 text-[#1B3B6F] dark:text-[#6B93F5] cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border border-[var(--mcp-scope)]/40 bg-[var(--mcp-scope-soft)] text-[var(--mcp-scope)] hover:border-[var(--mcp-scope)]/70 transition-colors cursor-pointer"
                       title="Agents can read this board under your current Modular MCP scope"
                     >
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--mcp-scope)]" aria-hidden="true" />
                       <span>MCP · Scoped</span>
                     </button>
                   )}
@@ -2247,8 +2251,8 @@ export default function Home() {
                           onClick={() => setBookSubFilter(f.id)}
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border transition cursor-pointer ${
                             active
-                              ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 border-neutral-900 dark:border-white shadow-xs"
-                              : "bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 hover:border-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100"
+                              ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)] shadow-xs"
+                              : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-foreground/30"
                           }`}
                         >
                           {Icon && <Icon className="w-3 h-3" />}
@@ -2261,7 +2265,7 @@ export default function Home() {
                       <button
                         type="button"
                         onClick={() => setBookAuthorFilter(null)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
                       >
                         <span>Author: {bookAuthorFilter}</span>
                         <X className="w-3 h-3" />
@@ -2271,20 +2275,20 @@ export default function Home() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative flex-1 sm:flex-initial sm:w-56">
-                      <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         value={bookSearchQuery}
                         onChange={(e) => setBookSearchQuery(e.target.value)}
                         placeholder="Search books, authors, notes..."
-                        className="w-full pl-8 pr-3 py-1.5 rounded-full border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs focus:outline-none focus:ring-1 focus:ring-neutral-400"
+                        className="w-full pl-8 pr-3 py-1.5 rounded-full border border-border bg-card text-xs text-foreground focus:outline-none focus:border-[var(--brand)] focus:ring-1 focus:ring-[var(--brand)]/25"
                       />
                     </div>
                     <select
                       value={bookSortBy}
                       onChange={(e) => setBookSortBy(e.target.value as BookSortKey)}
                       aria-label="Sort books"
-                      className="px-3 py-1.5 rounded-full border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs font-mono focus:outline-none"
+                      className="px-3 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-foreground focus:outline-none focus:border-[var(--brand)]"
                     >
                       <option value="dateAdded">Sort: Date Added</option>
                       <option value="author">Sort: Author (A–Z)</option>
@@ -2305,8 +2309,8 @@ export default function Home() {
                       onClick={() => setBookTagFilter(null)}
                       className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
                         bookTagFilter === null
-                          ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 border-neutral-900 dark:border-white"
-                          : "bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                          : "bg-card border-border text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       All Labels
@@ -2320,8 +2324,8 @@ export default function Home() {
                         }
                         className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
                           bookTagFilter?.toLowerCase() === t.tag.toLowerCase()
-                            ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 border-neutral-900 dark:border-white"
-                            : "bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                            ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                            : "bg-card border-border text-muted-foreground hover:text-foreground"
                         }`}
                       >
                         <span>#{t.tag}</span>
@@ -2395,8 +2399,8 @@ export default function Home() {
                           onClick={() => setFilmSubFilter(f.id)}
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border transition cursor-pointer ${
                             active
-                              ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 border-neutral-900 dark:border-white shadow-xs"
-                              : "bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-600 dark:text-neutral-400 hover:border-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100"
+                              ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)] shadow-xs"
+                              : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-foreground/30"
                           }`}
                         >
                           {Icon && <Icon className="w-3 h-3" />}
@@ -2409,7 +2413,7 @@ export default function Home() {
                       <button
                         type="button"
                         onClick={() => setFilmDirectorFilter(null)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
                       >
                         <span>Director: {filmDirectorFilter}</span>
                         <X className="w-3 h-3" />
@@ -2419,7 +2423,7 @@ export default function Home() {
                       <button
                         type="button"
                         onClick={() => setFilmGenreFilter(null)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
                       >
                         <span>Genre: {filmGenreFilter}</span>
                         <X className="w-3 h-3" />
@@ -2429,19 +2433,19 @@ export default function Home() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="relative flex-1 sm:flex-initial sm:w-56">
-                      <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         value={filmSearchQuery}
                         onChange={(e) => setFilmSearchQuery(e.target.value)}
                         placeholder="Search films, directors, notes..."
-                        className="w-full pl-8 pr-3 py-1.5 rounded-full border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs focus:outline-none focus:ring-1 focus:ring-neutral-400"
+                        className="w-full pl-8 pr-3 py-1.5 rounded-full border border-border bg-card text-xs text-foreground focus:outline-none focus:border-[var(--brand)] focus:ring-1 focus:ring-[var(--brand)]/25"
                       />
                     </div>
                     <select
                       value={filmSortBy}
                       onChange={(e) => setFilmSortBy(e.target.value as any)}
-                      className="px-3 py-1.5 rounded-full border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs font-mono focus:outline-none"
+                      className="px-3 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-foreground focus:outline-none focus:border-[var(--brand)]"
                     >
                       <option value="recent">Sort: Board Order</option>
                       <option value="dateWatched">Sort: Date Watched</option>
@@ -2459,8 +2463,8 @@ export default function Home() {
                       onClick={() => setFilmGenreFilter(null)}
                       className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
                         filmGenreFilter === null
-                          ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 border-neutral-900 dark:border-white"
-                          : "bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                          : "bg-card border-border text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       All Genres
@@ -2474,8 +2478,8 @@ export default function Home() {
                         }
                         className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
                           filmGenreFilter?.toLowerCase() === g.genre.toLowerCase()
-                            ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 border-neutral-900 dark:border-white"
-                            : "bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                            ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                            : "bg-card border-border text-muted-foreground hover:text-foreground"
                         }`}
                       >
                         <span>{g.genre}</span>
@@ -2492,8 +2496,8 @@ export default function Home() {
                       onClick={() => setFilmTagFilter(null)}
                       className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
                         filmTagFilter === null
-                          ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 border-neutral-900 dark:border-white"
-                          : "bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                          : "bg-card border-border text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       All Labels
@@ -2507,8 +2511,8 @@ export default function Home() {
                         }
                         className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
                           filmTagFilter?.toLowerCase() === t.tag.toLowerCase()
-                            ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 border-neutral-900 dark:border-white"
-                            : "bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                            ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                            : "bg-card border-border text-muted-foreground hover:text-foreground"
                         }`}
                       >
                         <span>#{t.tag}</span>
@@ -2546,15 +2550,15 @@ export default function Home() {
             {/* Garment Characteristic Filter Bar (when on Wardrobe board) */}
             {activeListSlug === "wardrobe" && (
               <div className="mb-6 flex flex-wrap items-center gap-3">
-                <div className="flex flex-wrap items-center gap-1 p-1 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl">
+                <div className="flex flex-wrap items-center gap-1 p-1 bg-card border border-border rounded-2xl">
                   {GARMENT_CATEGORIES.map((cat) => (
                     <button
                       key={cat.id}
                       onClick={() => setGarmentCategoryFilter(cat.id)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-mono uppercase tracking-wider transition ${
                         garmentCategoryFilter === cat.id
-                          ? "bg-white dark:bg-neutral-800 text-neutral-950 dark:text-neutral-50 shadow-xs font-bold"
-                          : "text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] shadow-xs font-bold"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       {cat.label}
@@ -2562,15 +2566,15 @@ export default function Home() {
                   ))}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1 p-1 bg-neutral-100 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl">
+                <div className="flex flex-wrap items-center gap-1 p-1 bg-card border border-border rounded-2xl">
                   {GARMENT_SEASONS.map((season) => (
                     <button
                       key={season.id}
                       onClick={() => setGarmentSeasonFilter(season.id)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-mono uppercase tracking-wider transition ${
                         garmentSeasonFilter === season.id
-                          ? "bg-white dark:bg-neutral-800 text-neutral-950 dark:text-neutral-50 shadow-xs font-bold"
-                          : "text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] shadow-xs font-bold"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       {season.label}

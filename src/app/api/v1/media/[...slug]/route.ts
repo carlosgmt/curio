@@ -365,46 +365,74 @@ async function resolveMediaRequest(
   if (allowProxyCache) {
     // Read-through cache & proxy for Closet UI media (/api/v1/media/closet/<bucket>/<filename>)
     if (
-      !fs.existsSync(/*turbopackIgnore: true*/ targetPath) &&
       sanitizedSlug.length === 3 &&
       sanitizedSlug[0] === "closet" &&
       CLOSET_BUCKETS.has(sanitizedSlug[1])
     ) {
-      const bucket = sanitizedSlug[1];
-      const filename = sanitizedSlug[2];
-      const closetApiBase = (process.env.CLOSET_API_URL || "http://127.0.0.1:8710").replace(/\/+$/, "");
-      const upstreamUrl = `${closetApiBase}/api/media/${bucket}/${encodeURIComponent(filename)}`;
-
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 5000);
-        const upstreamRes = await fetch(upstreamUrl, { signal: controller.signal });
-        clearTimeout(timeout);
-
-        if (upstreamRes.ok) {
-          const bytes = Buffer.from(await upstreamRes.arrayBuffer());
-          try {
-            await fs.promises.mkdir(/*turbopackIgnore: true*/ path.dirname(targetPath), { recursive: true });
-            await fs.promises.writeFile(/*turbopackIgnore: true*/ targetPath, bytes);
-          } catch {
-            // Non-fatal if media dir is read-only; serve directly from memory
-            const ext = path.extname(filename).toLowerCase();
-            return {
-              kind: "response",
-              response: new NextResponse(bytes, {
-                status: 200,
-                headers: {
-                  "Content-Type": upstreamRes.headers.get("content-type") || MIME_MAP[ext] || "image/png",
-                  "Content-Length": bytes.length.toString(),
-                  "Accept-Ranges": "bytes",
-                  "Cache-Control": cacheControl,
-                },
-              }),
-            };
-          }
+      const existsOnDisk = fs.existsSync(/*turbopackIgnore: true*/ targetPath);
+      const forceRevalidate = req.nextUrl.searchParams.has("v");
+      let cachedStat: fs.Stats | null = null;
+      if (existsOnDisk) {
+        try {
+          cachedStat = await fs.promises.stat(/*turbopackIgnore: true*/ targetPath);
+        } catch {
+          cachedStat = null;
         }
-      } catch {
-        // Closet service temporarily unreachable; fall through to 404 if uncached
+      }
+      const isStale =
+        !existsOnDisk ||
+        forceRevalidate ||
+        !cachedStat ||
+        Date.now() - cachedStat.mtimeMs > 60_000;
+
+      if (isStale) {
+        const bucket = sanitizedSlug[1];
+        const filename = sanitizedSlug[2];
+        const closetApiBase = (process.env.CLOSET_API_URL || "http://127.0.0.1:8710").replace(/\/+$/, "");
+        const upstreamUrl = `${closetApiBase}/api/media/${bucket}/${encodeURIComponent(filename)}`;
+
+        try {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), existsOnDisk ? 2500 : 5000);
+          const headers: Record<string, string> = {};
+          if (existsOnDisk && cachedStat && !forceRevalidate) {
+            headers["If-Modified-Since"] = cachedStat.mtime.toUTCString();
+          }
+          const upstreamRes = await fetch(upstreamUrl, { signal: controller.signal, headers });
+          clearTimeout(timeout);
+
+          if (upstreamRes.status === 304 && existsOnDisk) {
+            try {
+              const now = new Date();
+              await fs.promises.utimes(/*turbopackIgnore: true*/ targetPath, now, now);
+            } catch {
+              // Ignore utimes permission issues
+            }
+          } else if (upstreamRes.ok) {
+            const bytes = Buffer.from(await upstreamRes.arrayBuffer());
+            try {
+              await fs.promises.mkdir(/*turbopackIgnore: true*/ path.dirname(targetPath), { recursive: true });
+              await fs.promises.writeFile(/*turbopackIgnore: true*/ targetPath, bytes);
+            } catch {
+              // Non-fatal if media dir is read-only; serve directly from memory
+              const ext = path.extname(filename).toLowerCase();
+              return {
+                kind: "response",
+                response: new NextResponse(bytes, {
+                  status: 200,
+                  headers: {
+                    "Content-Type": upstreamRes.headers.get("content-type") || MIME_MAP[ext] || "image/png",
+                    "Content-Length": bytes.length.toString(),
+                    "Accept-Ranges": "bytes",
+                    "Cache-Control": cacheControl,
+                  },
+                }),
+              };
+            }
+          }
+        } catch {
+          // Closet service temporarily unreachable; fall back to cached file or 404
+        }
       }
     }
 

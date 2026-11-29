@@ -234,6 +234,8 @@ export default function Home() {
   const [mcpScopes, setMcpScopes] = useState<McpScopeMap>({ ...DEFAULT_MCP_SCOPES });
   const [isMcpSheetOpen, setIsMcpSheetOpen] = useState(false);
   const [isSavingMcp, setIsSavingMcp] = useState(false);
+  const [showBoardActionsMenu, setShowBoardActionsMenu] = useState(false);
+  const [showBoardExtras, setShowBoardExtras] = useState(false);
 
   // Sync dismissal of "Bring in your collections" banner & stream inventory filter preferences
   useEffect(() => {
@@ -746,6 +748,8 @@ export default function Home() {
 
   useEffect(() => {
     setBoardWishOnly(false);
+    setShowBoardActionsMenu(false);
+    setShowBoardExtras(false);
   }, [activeListSlug]);
 
   useEffect(() => {
@@ -1486,7 +1490,7 @@ export default function Home() {
     <main className="min-h-screen bg-background text-foreground py-8 sm:py-12 px-4 sm:px-6 lg:px-8 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
       {/* < 48px Auto-Hiding Mobile Sticky Gallery Bar */}
       <div
-        className={`md:hidden sticky top-0 z-30 -mx-4 px-4 h-11 mb-4 flex items-center justify-between gap-2 bg-background/90 backdrop-blur-md border-b border-border transition-transform duration-150 ${
+        className={`md:hidden sticky top-0 z-30 -mx-4 px-4 h-11 mb-3 flex items-center justify-between gap-2 bg-background/95 backdrop-blur-md border-b border-border transition-transform duration-150 ${
           mobileBarHidden ? "-translate-y-full focus-within:translate-y-0" : "translate-y-0"
         }`}
       >
@@ -1498,7 +1502,7 @@ export default function Home() {
               setActiveListSlug(null);
             }
           }}
-          className={`flex items-center gap-2 min-w-0 text-left ${
+          className={`flex items-center gap-1.5 min-w-0 text-left ${
             activeListSlug !== null || wishOnly ? "cursor-pointer" : "cursor-default"
           }`}
         >
@@ -1521,40 +1525,51 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setIsMobileFilterOpen(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border border-border bg-card text-foreground cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border border-border bg-card text-foreground cursor-pointer"
           >
+            {(wishOnly || boardWishOnly || showCloset || showMyStuff || showWearLogs) && (
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand)]" aria-hidden="true" />
+            )}
             <SlidersHorizontal className="w-3 h-3" />
             <span>Filter</span>
           </button>
-          {exhibitionItems.length > 0 && (
-            <button
-              type="button"
-              data-testid="mobile-open-exhibition-btn"
-              onClick={() => setIsExhibitionOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
-            >
-              <Maximize2 className="w-3 h-3" />
-              <span>Immerse</span>
-            </button>
-          )}
+          <UserNav
+            user={user}
+            onOpenAuth={(tab = "login") => {
+              setAuthTab(tab);
+              setIsAuthOpen(true);
+            }}
+            onOpenOnboarding={() => setIsOnboardingOpen(true)}
+            onOpenImporter={() => setIsImporterOpen(true)}
+            onOpenTypesSettings={() => setIsTypesModalOpen(true)}
+            onLogout={async () => {
+              await apiFetch("/api/v1/auth/logout", { method: "POST" });
+              if (typeof window !== "undefined") {
+                localStorage.removeItem("curio_token");
+              }
+              setUser(null);
+              setItems([]);
+              setLists([]);
+            }}
+          />
         </div>
       </div>
 
-      {/* Single Compact Masthead: H1 Framed Folio + Omnibox + MCP Vault + Global Utility Controls */}
-      <header className="max-w-6xl mx-auto mb-6 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 sm:gap-4">
+      {/* Single Compact Masthead: Desktop Logo + Omnibox (only row on mobile) + MCP Vault + Global Controls */}
+      <header className="max-w-6xl mx-auto mb-4 md:mb-6 flex items-center justify-between gap-4">
         <button
           type="button"
           onClick={() => {
             setWishOnly(false);
             setActiveListSlug(null);
           }}
-          className="hidden md:inline-flex order-1 shrink-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] rounded-lg"
+          className="hidden md:inline-flex shrink-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] rounded-lg"
           title="Return to Curio Stream"
         >
           <CurioLogo variant="full" size={26} />
         </button>
 
-        <div className="order-2 md:order-2 w-full md:flex-1 md:max-w-xl">
+        <div className="w-full md:flex-1 md:max-w-xl">
           <Omnibox
             onCaptured={handleCaptured}
             onOptimisticStart={handleOptimisticStart}
@@ -1565,7 +1580,7 @@ export default function Home() {
           />
         </div>
 
-        <div className="order-1 md:order-3 flex items-center gap-2 shrink-0 ml-auto md:ml-0">
+        <div className="hidden md:flex items-center gap-2 shrink-0">
           <button
             type="button"
             data-testid="mcp-vault-trigger"
@@ -1584,7 +1599,7 @@ export default function Home() {
               data-testid="sync-all-sources-btn"
               onClick={triggerAllSourcesSync}
               disabled={isSyncingAll}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-muted-foreground hover:text-foreground transition-colors duration-150 cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-muted-foreground hover:text-foreground transition-colors duration-150 cursor-pointer disabled:opacity-50"
               title="Sync Closet, Purchase Hub, and external feeds"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncingAll ? "animate-spin" : ""}`} aria-hidden="true" />
@@ -1597,7 +1612,7 @@ export default function Home() {
               type="button"
               data-testid="open-exhibition-btn"
               onClick={() => setIsExhibitionOpen(true)}
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-muted-foreground hover:text-foreground transition-colors duration-150 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-muted-foreground hover:text-foreground transition-colors duration-150 cursor-pointer"
               title="Open full-screen horizontal Exhibition Deck"
             >
               <Maximize2 className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
@@ -1687,9 +1702,9 @@ export default function Home() {
           }}
         />
 
-        {/* Level C (Stream / Wishlist): Contextual Stream Inventory & Quiet Status */}
+        {/* Level C (Stream / Wishlist): Desktop inline stream filters & status (mobile uses Filter sheet) */}
         {activeListSlug === null && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-5 border-b border-border/70">
+          <div className="hidden md:flex flex-wrap items-center justify-between gap-2 pb-3 mb-5 border-b border-border/70">
             <p className="text-xs text-muted-foreground font-mono tabular-nums">
               {wishOnly
                 ? `${visibleItems.length} of ${displayedWishlistCount} wishlisted saves`
@@ -1800,8 +1815,9 @@ export default function Home() {
                   ? "Want to visit"
                   : wishLabel(activeBoardContext?.typePathPrefix, activeBoardContext?.coreType);
 
+              const hasMenuActions = Boolean(activeListDetails);
               const boardRightActions = activeListDetails ? (
-                <>
+                <div className="hidden md:flex items-center gap-1.5 relative">
                   {isBoardMcpExposed && (
                     <button
                       type="button"
@@ -1813,411 +1829,468 @@ export default function Home() {
                       <span>MCP · Scoped</span>
                     </button>
                   )}
-                  {(activeListSlug === "closet" ||
-                    activeListSlug === "wardrobe" ||
-                    activeListSlug === "outfits" ||
-                    Boolean(activeListDetails.ancestors?.some((a) => a.slug === "closet"))) && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => triggerClosetSync(true)}
-                        disabled={isSyncingCloset}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        <RefreshCw className={`w-3 h-3 ${isSyncingCloset ? "animate-spin" : ""}`} />
-                        <span>{isSyncingCloset ? "Syncing Closet..." : "Sync Closet"}</span>
-                      </button>
-                      <a
-                        href={`/closet/#${activeListSlug === "outfits" ? "outfits" : "closet"}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors"
-                      >
-                        <span>Open Closet ↗</span>
-                      </a>
-                    </>
-                  )}
+
                   {activeListSlug === "books" && (
-                    <>
-                      {booksBoardData && (booksBoardData.duplicateCount > 0 || booksBoardData.hygieneIssueCount > 0) && (
-                        <button
-                          type="button"
-                          data-testid="fix-book-duplicates-btn"
-                          disabled={isDedupingBooks}
-                          onClick={async () => {
-                            setIsDedupingBooks(true);
-                            setBooksBannerMsg(null);
-                            try {
-                              const res = await apiFetch("/api/v1/library/deduplicate", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({}),
-                              });
-                              const d = await res.json().catch(() => ({}));
-                              if (res.ok) {
-                                const parts: string[] = [];
-                                if (d.mergedSavesRemoved > 0) {
-                                  parts.push(`merged ${d.mergedSavesRemoved} duplicates`);
-                                }
-                                if (d.cleanedNotesCount > 0) {
-                                  parts.push(`cleaned ${d.cleanedNotesCount} Goodreads notes/tags`);
-                                }
-                                if (d.reclassifiedReferenceCount > 0) {
-                                  parts.push(`moved ${d.reclassifiedReferenceCount} travel/study books to My Stuff`);
-                                }
-                                setBooksBannerMsg(
-                                  parts.length > 0
-                                    ? `Library cleaned: ${parts.join(", ")}.`
-                                    : "Library is already clean."
-                                );
-                                await Promise.all([
-                                  fetchItems({ reset: true }),
-                                  fetchLists(),
-                                  refreshActiveBoard("books"),
-                                ]);
-                              }
-                            } finally {
-                              setIsDedupingBooks(false);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200 hover:border-amber-500 transition cursor-pointer disabled:opacity-50"
-                        >
-                          {isDedupingBooks && <Loader2 className="w-3 h-3 animate-spin" />}
-                          <span>
-                            Clean &amp; Deduplicate (
-                            {booksBoardData.duplicateCount + booksBoardData.hygieneIssueCount})
-                          </span>
-                        </button>
-                      )}
-                      {booksBoardData && booksBoardData.missingMetadataCount > 0 && (
-                        <button
-                          type="button"
-                          disabled={isEnrichingBooks}
-                          onClick={async () => {
-                            setIsEnrichingBooks(true);
-                            setBooksBannerMsg(null);
-                            try {
-                              const res = await apiFetch("/api/v1/library/enrich", { method: "POST" });
-                              const d = await res.json().catch(() => ({}));
-                              if (res.ok) {
-                                setBooksBannerMsg(
-                                  `Enriched ${d.enrichedCount ?? 0} of ${d.totalChecked ?? 0} books with covers, authors, and summaries.`
-                                );
-                                await Promise.all([
-                                  fetchItems({ reset: true }),
-                                  refreshActiveBoard("books"),
-                                ]);
-                              }
-                            } finally {
-                              setIsEnrichingBooks(false);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          {isEnrichingBooks ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <Sparkles className="w-3 h-3 text-[var(--brand)]" />
-                          )}
-                          <span>Enrich Covers ({booksBoardData.missingMetadataCount})</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setIsLogBookOpen(true)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3" />
-                        <span>Log Read Book</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          apiFetch("/api/v1/library/goodreads-sync")
-                            .then((r) => (r.ok ? r.json() : null))
-                            .then((d) => {
-                              if (d) setGoodreadsStatus(d);
-                            })
-                            .catch(() => {});
-                          setIsGoodreadsSyncOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        <span>Sync Goodreads</span>
-                      </button>
-                    </>
-                  )}
-                  {activeListSlug === "films" && (
-                    <>
-                      {filmsBoardData && filmsBoardData.missingFilmMetadataCount > 0 && (
-                        <button
-                          type="button"
-                          disabled={isEnrichingFilms}
-                          onClick={async () => {
-                            setIsEnrichingFilms(true);
-                            setFilmsBannerMsg(null);
-                            try {
-                              const res = await apiFetch("/api/v1/cinema/enrich", { method: "POST" });
-                              const d = await res.json().catch(() => ({}));
-                              if (res.ok) {
-                                setFilmsBannerMsg(
-                                  `Enriched ${d.enrichedCount ?? 0} of ${d.totalChecked ?? 0} films with directors, genres, and posters.`
-                                );
-                                await Promise.all([
-                                  fetchItems({ reset: true }),
-                                  fetchLists(),
-                                  refreshActiveBoard("films"),
-                                ]);
-                              }
-                            } finally {
-                              setIsEnrichingFilms(false);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          {isEnrichingFilms ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : (
-                            <Sparkles className="w-3 h-3 text-[var(--brand)]" />
-                          )}
-                          <span>Enrich Films ({filmsBoardData.missingFilmMetadataCount})</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => setIsLogFilmOpen(true)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3" />
-                        <span>Log Film</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          apiFetch("/api/v1/cinema/letterboxd-sync")
-                            .then((r) => (r.ok ? r.json() : null))
-                            .then((d) => {
-                              if (d) setLetterboxdStatus(d);
-                            })
-                            .catch(() => {});
-                          setIsLetterboxdSyncOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        <span>Sync Letterboxd</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          apiFetch("/api/v1/cinema/filmaffinity-sync")
-                            .then((r) => (r.ok ? r.json() : null))
-                            .then((d) => {
-                              if (d) setFilmaffinityStatus(d);
-                            })
-                            .catch(() => {});
-                          setIsFilmAffinitySyncOpen(true);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer"
-                      >
-                        <Film className="w-3 h-3" />
-                        <span>Sync FilmAffinity</span>
-                      </button>
-                    </>
-                  )}
-                  {isMyStuffDescendant && (
-                    <>
-                      <button
-                        type="button"
-                        data-testid="sync-purchase-hub-btn"
-                        onClick={() => triggerPurchaseHubSync(true)}
-                        disabled={isSyncingPurchaseHub}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        <RefreshCw className={`w-3 h-3 ${isSyncingPurchaseHub ? "animate-spin" : ""}`} />
-                        <span>{isSyncingPurchaseHub ? "Syncing My Stuff..." : "Sync My Stuff"}</span>
-                      </button>
-                      <a
-                        href="/my-stuff/"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors"
-                      >
-                        <span>Open Purchase Hub ↗</span>
-                      </a>
-                    </>
-                  )}
-                  {isRecipesDescendant && (
-                    <>
-                      <button
-                        type="button"
-                        data-testid="sync-chef-btn"
-                        onClick={() => triggerChefSync(true)}
-                        disabled={isSyncingChef}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        <RefreshCw className={`w-3 h-3 ${isSyncingChef ? "animate-spin" : ""}`} />
-                        <span>{isSyncingChef ? "Syncing Chef..." : "Sync Chef"}</span>
-                      </button>
-                      <a
-                        href="/chef/"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors"
-                      >
-                        <span>Open Chef ↗</span>
-                      </a>
-                    </>
-                  )}
-                  {isInstagramDescendant && (
                     <button
                       type="button"
-                      data-testid="sync-instagram-btn"
-                      onClick={() => {
-                        apiFetch("/api/v1/sync/instagram")
-                          .then((r) => (r.ok ? r.json() : null))
-                          .then((d) => {
-                            if (d) setInstagramStatus(d);
-                          })
-                          .catch(() => {});
-                        setIsInstagramSyncOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer"
+                      onClick={() => setIsLogBookOpen(true)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
                     >
-                      <RefreshCw className="w-3 h-3" />
-                      <span>Sync Instagram</span>
-                      {(instagramStatus?.authStatus === "expired" ||
-                        instagramStatus?.authStatus === "challenge") && (
-                        <span className="w-2 h-2 rounded-full bg-amber-500" title="Session refresh needed" />
-                      )}
+                      <Plus className="w-3 h-3" />
+                      <span>Log Read Book</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingBoard(activeListDetails.list);
-                      setIsCreateListOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer"
-                  >
-                    <Pencil className="w-3 h-3" />
-                    <span>Edit Board</span>
-                  </button>
-                  {activeListDetails.list.visibility === "PUBLIC" && (
-                    <a
-                      href={getApiUrl(`/list/${activeListDetails.list.slug}`)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors"
+
+                  {activeListSlug === "films" && (
+                    <button
+                      type="button"
+                      onClick={() => setIsLogFilmOpen(true)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
                     >
-                      <span>View Public Board ↗</span>
-                    </a>
+                      <Plus className="w-3 h-3" />
+                      <span>Log Film</span>
+                    </button>
                   )}
-                </>
+
+                  {hasMenuActions && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        aria-expanded={showBoardActionsMenu}
+                        onClick={() => setShowBoardActionsMenu((v) => !v)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer"
+                      >
+                        <SlidersHorizontal className="w-3 h-3" aria-hidden="true" />
+                        <span>Tools</span>
+                      </button>
+
+                      {showBoardActionsMenu && (
+                        <div className="absolute right-0 top-full mt-1.5 z-40 w-56 rounded-xl bg-popover border border-border p-1.5 shadow-float flex flex-col gap-0.5 text-left text-xs font-mono">
+                          {(activeListSlug === "closet" ||
+                            activeListSlug === "wardrobe" ||
+                            activeListSlug === "outfits" ||
+                            Boolean(activeListDetails.ancestors?.some((a) => a.slug === "closet"))) && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowBoardActionsMenu(false);
+                                  void triggerClosetSync(true);
+                                }}
+                                disabled={isSyncingCloset}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <RefreshCw className={`w-3 h-3 text-[var(--brand)] ${isSyncingCloset ? "animate-spin" : ""}`} />
+                                <span>{isSyncingCloset ? "Syncing Closet..." : "Sync Closet"}</span>
+                              </button>
+                              <a
+                                href={`/closet/#${activeListSlug === "outfits" ? "outfits" : "closet"}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={() => setShowBoardActionsMenu(false)}
+                                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors"
+                              >
+                                <span>Open Closet</span>
+                                <span className="text-muted-foreground">↗</span>
+                              </a>
+                            </>
+                          )}
+
+                          {activeListSlug === "books" && (
+                            <>
+                              {booksBoardData && (booksBoardData.duplicateCount > 0 || booksBoardData.hygieneIssueCount > 0) && (
+                                <button
+                                  type="button"
+                                  data-testid="fix-book-duplicates-btn"
+                                  disabled={isDedupingBooks}
+                                  onClick={async () => {
+                                    setShowBoardActionsMenu(false);
+                                    setIsDedupingBooks(true);
+                                    setBooksBannerMsg(null);
+                                    try {
+                                      const res = await apiFetch("/api/v1/library/deduplicate", {
+                                        method: "POST",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({}),
+                                      });
+                                      const d = await res.json().catch(() => ({}));
+                                      if (res.ok) {
+                                        const parts: string[] = [];
+                                        if (d.mergedSavesRemoved > 0) {
+                                          parts.push(`merged ${d.mergedSavesRemoved} duplicates`);
+                                        }
+                                        if (d.cleanedNotesCount > 0) {
+                                          parts.push(`cleaned ${d.cleanedNotesCount} Goodreads notes/tags`);
+                                        }
+                                        if (d.reclassifiedReferenceCount > 0) {
+                                          parts.push(`moved ${d.reclassifiedReferenceCount} travel/study books to My Stuff`);
+                                        }
+                                        setBooksBannerMsg(
+                                          parts.length > 0
+                                            ? `Library cleaned: ${parts.join(", ")}.`
+                                            : "Library is already clean."
+                                        );
+                                        await Promise.all([
+                                          fetchItems({ reset: true }),
+                                          fetchLists(),
+                                          refreshActiveBoard("books"),
+                                        ]);
+                                      }
+                                    } finally {
+                                      setIsDedupingBooks(false);
+                                    }
+                                  }}
+                                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  {isDedupingBooks && <Loader2 className="w-3 h-3 animate-spin" />}
+                                  <span>
+                                    Clean &amp; Dedupe ({booksBoardData.duplicateCount + booksBoardData.hygieneIssueCount})
+                                  </span>
+                                </button>
+                              )}
+                              {booksBoardData && booksBoardData.missingMetadataCount > 0 && (
+                                <button
+                                  type="button"
+                                  disabled={isEnrichingBooks}
+                                  onClick={async () => {
+                                    setShowBoardActionsMenu(false);
+                                    setIsEnrichingBooks(true);
+                                    setBooksBannerMsg(null);
+                                    try {
+                                      const res = await apiFetch("/api/v1/library/enrich", { method: "POST" });
+                                      const d = await res.json().catch(() => ({}));
+                                      if (res.ok) {
+                                        setBooksBannerMsg(
+                                          `Enriched ${d.enrichedCount ?? 0} of ${d.totalChecked ?? 0} books with covers, authors, and summaries.`
+                                        );
+                                        await Promise.all([
+                                          fetchItems({ reset: true }),
+                                          refreshActiveBoard("books"),
+                                        ]);
+                                      }
+                                    } finally {
+                                      setIsEnrichingBooks(false);
+                                    }
+                                  }}
+                                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  {isEnrichingBooks ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Sparkles className="w-3 h-3 text-[var(--brand)]" />
+                                  )}
+                                  <span>Enrich Covers ({booksBoardData.missingMetadataCount})</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowBoardActionsMenu(false);
+                                  apiFetch("/api/v1/library/goodreads-sync")
+                                    .then((r) => (r.ok ? r.json() : null))
+                                    .then((d) => {
+                                      if (d) setGoodreadsStatus(d);
+                                    })
+                                    .catch(() => {});
+                                  setIsGoodreadsSyncOpen(true);
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer"
+                              >
+                                <RefreshCw className="w-3 h-3 text-[var(--brand)]" />
+                                <span>Sync Goodreads</span>
+                              </button>
+                            </>
+                          )}
+
+                          {activeListSlug === "films" && (
+                            <>
+                              {filmsBoardData && filmsBoardData.missingFilmMetadataCount > 0 && (
+                                <button
+                                  type="button"
+                                  disabled={isEnrichingFilms}
+                                  onClick={async () => {
+                                    setShowBoardActionsMenu(false);
+                                    setIsEnrichingFilms(true);
+                                    setFilmsBannerMsg(null);
+                                    try {
+                                      const res = await apiFetch("/api/v1/cinema/enrich", { method: "POST" });
+                                      const d = await res.json().catch(() => ({}));
+                                      if (res.ok) {
+                                        setFilmsBannerMsg(
+                                          `Enriched ${d.enrichedCount ?? 0} of ${d.totalChecked ?? 0} films with directors, genres, and posters.`
+                                        );
+                                        await Promise.all([
+                                          fetchItems({ reset: true }),
+                                          fetchLists(),
+                                          refreshActiveBoard("films"),
+                                        ]);
+                                      }
+                                    } finally {
+                                      setIsEnrichingFilms(false);
+                                    }
+                                  }}
+                                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                                >
+                                  {isEnrichingFilms ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <Sparkles className="w-3 h-3 text-[var(--brand)]" />
+                                  )}
+                                  <span>Enrich Films ({filmsBoardData.missingFilmMetadataCount})</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowBoardActionsMenu(false);
+                                  apiFetch("/api/v1/cinema/letterboxd-sync")
+                                    .then((r) => (r.ok ? r.json() : null))
+                                    .then((d) => {
+                                      if (d) setLetterboxdStatus(d);
+                                    })
+                                    .catch(() => {});
+                                  setIsLetterboxdSyncOpen(true);
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer"
+                              >
+                                <RefreshCw className="w-3 h-3 text-[var(--brand)]" />
+                                <span>Sync Letterboxd</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setShowBoardActionsMenu(false);
+                                  apiFetch("/api/v1/cinema/filmaffinity-sync")
+                                    .then((r) => (r.ok ? r.json() : null))
+                                    .then((d) => {
+                                      if (d) setFilmaffinityStatus(d);
+                                    })
+                                    .catch(() => {});
+                                  setIsFilmAffinitySyncOpen(true);
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer"
+                              >
+                                <Film className="w-3 h-3 text-[var(--brand)]" />
+                                <span>Sync FilmAffinity</span>
+                              </button>
+                            </>
+                          )}
+
+                          {isMyStuffDescendant && (
+                            <>
+                              <button
+                                type="button"
+                                data-testid="sync-purchase-hub-btn"
+                                onClick={() => {
+                                  setShowBoardActionsMenu(false);
+                                  void triggerPurchaseHubSync(true);
+                                }}
+                                disabled={isSyncingPurchaseHub}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <RefreshCw className={`w-3 h-3 text-[var(--brand)] ${isSyncingPurchaseHub ? "animate-spin" : ""}`} />
+                                <span>{isSyncingPurchaseHub ? "Syncing My Stuff..." : "Sync My Stuff"}</span>
+                              </button>
+                              <a
+                                href="/my-stuff/"
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={() => setShowBoardActionsMenu(false)}
+                                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors"
+                              >
+                                <span>Open Purchase Hub</span>
+                                <span className="text-muted-foreground">↗</span>
+                              </a>
+                            </>
+                          )}
+
+                          {isRecipesDescendant && (
+                            <>
+                              <button
+                                type="button"
+                                data-testid="sync-chef-btn"
+                                onClick={() => {
+                                  setShowBoardActionsMenu(false);
+                                  void triggerChefSync(true);
+                                }}
+                                disabled={isSyncingChef}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <RefreshCw className={`w-3 h-3 text-[var(--brand)] ${isSyncingChef ? "animate-spin" : ""}`} />
+                                <span>{isSyncingChef ? "Syncing Chef..." : "Sync Chef"}</span>
+                              </button>
+                              <a
+                                href="/chef/"
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={() => setShowBoardActionsMenu(false)}
+                                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors"
+                              >
+                                <span>Open Chef</span>
+                                <span className="text-muted-foreground">↗</span>
+                              </a>
+                            </>
+                          )}
+
+                          {isInstagramDescendant && (
+                            <button
+                              type="button"
+                              data-testid="sync-instagram-btn"
+                              onClick={() => {
+                                setShowBoardActionsMenu(false);
+                                apiFetch("/api/v1/sync/instagram")
+                                  .then((r) => (r.ok ? r.json() : null))
+                                  .then((d) => {
+                                    if (d) setInstagramStatus(d);
+                                  })
+                                  .catch(() => {});
+                                setIsInstagramSyncOpen(true);
+                              }}
+                              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer"
+                            >
+                              <RefreshCw className="w-3 h-3 text-[var(--brand)]" />
+                              <span>Sync Instagram</span>
+                              {(instagramStatus?.authStatus === "expired" ||
+                                instagramStatus?.authStatus === "challenge") && (
+                                <span className="w-2 h-2 rounded-full bg-amber-500 ml-auto" title="Session refresh needed" />
+                              )}
+                            </button>
+                          )}
+
+                          <div className="my-1 border-t border-border" />
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowBoardActionsMenu(false);
+                              setEditingBoard(activeListDetails.list);
+                              setIsCreateListOpen(true);
+                            }}
+                            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3 text-muted-foreground" />
+                            <span>Edit Board</span>
+                          </button>
+
+                          {activeListDetails.list.visibility === "PUBLIC" && (
+                            <a
+                              href={getApiUrl(`/list/${activeListDetails.list.slug}`)}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={() => setShowBoardActionsMenu(false)}
+                              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors"
+                            >
+                              <span>View Public Board</span>
+                              <span className="text-muted-foreground">↗</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               ) : null;
 
               return (
                 <>
                   {activeRootBoard && (
-                    <SubBoardsBar
-                      rootBoard={activeRootBoard}
-                      subBoards={rootSubBoards}
-                      activeListSlug={activeListSlug}
-                      isPublic={activeListDetails?.list.visibility === "PUBLIC"}
-                      onSelectList={(slug) => {
-                        setWishOnly(false);
-                        setActiveListSlug(slug);
-                      }}
-                      onAddSubBoard={() => {
-                        setEditingBoard(null);
-                        setCreateListParentId(activeListDetails?.list.id || activeRootBoard.id);
-                        setIsCreateListOpen(true);
-                      }}
-                      rightActions={boardRightActions}
-                    />
-                  )}
-
-                  {activeListDetails?.list.description && (
-                    <p className="text-xs sm:text-sm font-serif italic text-muted-foreground -mt-1 mb-4 max-w-2xl">
-                      {activeListDetails.list.description}
-                    </p>
-                  )}
-
-                  {/* Level C: Per-Board Filter Strip & Scoped Media Stage Toggle */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                    <button
-                      type="button"
-                      data-testid="toggle-board-wish"
-                      aria-pressed={boardWishOnly}
-                      onClick={() => setBoardWishOnly((v) => !v)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors duration-150 cursor-pointer ${
-                        boardWishOnly
-                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                          : "bg-card border-border text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      <Heart
-                        className={`w-3 h-3 ${boardWishOnly ? "fill-current" : ""}`}
-                        aria-hidden="true"
+                    <div className={rootSubBoards.length > 0 ? "" : "hidden md:block"}>
+                      <SubBoardsBar
+                        rootBoard={activeRootBoard}
+                        subBoards={rootSubBoards}
+                        activeListSlug={activeListSlug}
+                        isPublic={activeListDetails?.list.visibility === "PUBLIC"}
+                        onSelectList={(slug) => {
+                          setWishOnly(false);
+                          setActiveListSlug(slug);
+                        }}
+                        onAddSubBoard={() => {
+                          setEditingBoard(null);
+                          setCreateListParentId(activeListDetails?.list.id || activeRootBoard.id);
+                          setIsCreateListOpen(true);
+                        }}
+                        rightActions={boardRightActions}
                       />
-                      <span>{activeWishText}</span>
-                    </button>
+                    </div>
+                  )}
 
-                    {supportsMediaStageToggle(activeListSlug) && (
-                      <div
-                        data-testid="media-stage-grid-toggle"
-                        className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono"
-                      >
-                        {(["stage", "grid"] as const).map((mode) => {
-                          const active = mediaMode === mode;
-                          const stageLabel =
-                            activeListSlug === "films"
-                              ? "Poster Wall"
-                              : activeListSlug === "music"
-                              ? "Vinyl Crate"
-                              : "Press Stage";
-                          return (
-                            <button
-                              key={mode}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => handleMediaViewChange(activeListSlug, mode)}
-                              className={`px-3 py-1 rounded-full transition-colors duration-150 cursor-pointer ${
-                                active
-                                  ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
-                                  : "text-muted-foreground hover:text-foreground"
-                              }`}
-                            >
-                              {mode === "stage" ? stageLabel : "2D Grid"}
-                            </button>
-                          );
-                        })}
-                      </div>
+                  {activeListDetails?.list.description &&
+                    !/^Curated collection for /i.test(activeListDetails.list.description) && (
+                      <p className="text-xs sm:text-sm font-serif italic text-muted-foreground -mt-1 mb-4 max-w-2xl">
+                        {activeListDetails.list.description}
+                      </p>
                     )}
-                  </div>
+
+                  {/* Level C (Generic & Music Boards): Want-to filter & Media Stage toggle (Books/Films inline below) */}
+                  {activeListSlug !== "books" && activeListSlug !== "films" && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                      <button
+                        type="button"
+                        data-testid="toggle-board-wish"
+                        aria-pressed={boardWishOnly}
+                        onClick={() => setBoardWishOnly((v) => !v)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors duration-150 cursor-pointer ${
+                          boardWishOnly
+                            ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                            : "bg-card border-border text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <Heart
+                          className={`w-3 h-3 ${boardWishOnly ? "fill-current" : ""}`}
+                          aria-hidden="true"
+                        />
+                        <span>{activeWishText}</span>
+                      </button>
+
+                      {supportsMediaStageToggle(activeListSlug) && (
+                        <div
+                          data-testid="media-stage-grid-toggle"
+                          className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono"
+                        >
+                          {(["stage", "grid"] as const).map((mode) => {
+                            const active = mediaMode === mode;
+                            return (
+                              <button
+                                key={mode}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => handleMediaViewChange(activeListSlug, mode)}
+                                className={`px-3 py-1 rounded-full transition-colors duration-150 cursor-pointer ${
+                                  active
+                                    ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                                    : "text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                {mode === "stage" ? "Vinyl Crate" : "2D Grid"}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </>
               );
             })()}
 
             {/* Books Sub-Board Filter Bar & Telemetry (when on Books board) */}
             {activeListSlug === "books" && booksBoardData && (
-              <div className="mb-6 space-y-3" data-testid="books-subboard-filters">
+              <div className="mb-4 space-y-2.5" data-testid="books-subboard-filters">
                 {booksBannerMsg && (
-                  <div className="flex items-center justify-between gap-2 px-4 py-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs font-mono text-neutral-800 dark:text-neutral-200">
+                  <div className="flex items-center justify-between gap-2 px-4 py-2 rounded-2xl bg-[var(--brand-soft)] border border-[var(--brand)]/30 text-xs font-mono text-foreground">
                     <span>{booksBannerMsg}</span>
                     <button
                       type="button"
                       onClick={() => setBooksBannerMsg(null)}
-                      className="text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 cursor-pointer"
+                      className="text-muted-foreground hover:text-foreground cursor-pointer"
                     >
                       Dismiss
                     </button>
                   </div>
                 )}
 
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-nowrap min-w-0 flex-1 py-0.5">
                     {(
                       [
                         { id: "ALL", label: "All", count: booksBoardData.stats.total },
@@ -2249,7 +2322,7 @@ export default function Home() {
                           type="button"
                           data-testid={`books-filter-${f.id.toLowerCase()}`}
                           onClick={() => setBookSubFilter(f.id)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border transition cursor-pointer ${
+                          className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
                             active
                               ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)] shadow-xs"
                               : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-foreground/30"
@@ -2265,7 +2338,7 @@ export default function Home() {
                       <button
                         type="button"
                         onClick={() => setBookAuthorFilter(null)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
+                        className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
                       >
                         <span>Author: {bookAuthorFilter}</span>
                         <X className="w-3 h-3" />
@@ -2273,111 +2346,155 @@ export default function Home() {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative flex-1 sm:flex-initial sm:w-56">
-                      <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={bookSearchQuery}
-                        onChange={(e) => setBookSearchQuery(e.target.value)}
-                        placeholder="Search books, authors, notes..."
-                        className="w-full pl-8 pr-3 py-1.5 rounded-full border border-border bg-card text-xs text-foreground focus:outline-none focus:border-[var(--brand)] focus:ring-1 focus:ring-[var(--brand)]/25"
-                      />
-                    </div>
-                    <select
-                      value={bookSortBy}
-                      onChange={(e) => setBookSortBy(e.target.value as BookSortKey)}
-                      aria-label="Sort books"
-                      className="px-3 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-foreground focus:outline-none focus:border-[var(--brand)]"
-                    >
-                      <option value="dateAdded">Sort: Date Added</option>
-                      <option value="author">Sort: Author (A–Z)</option>
-                      <option value="title">Sort: Title (A–Z)</option>
-                      <option value="read">Sort: Read Status</option>
-                      <option value="dateRead">Sort: Date Read</option>
-                      <option value="rating">Sort: Highest Rated</option>
-                      <option value="pages">Sort: Page Count</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Goodreads & Personal Labels Bar */}
-                {booksBoardData.stats.tagCounts.length > 0 && (
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setBookTagFilter(null)}
-                      className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
-                        bookTagFilter === null
-                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                      aria-expanded={showBoardExtras}
+                      onClick={() => setShowBoardExtras((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
+                        showBoardExtras || bookSearchQuery.trim() || bookTagFilter || bookSortBy !== "dateAdded"
+                          ? "bg-[var(--brand-soft)] border-[var(--brand)]/40 text-[var(--brand)]"
                           : "bg-card border-border text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      All Labels
+                      <Search className="w-3 h-3" aria-hidden="true" />
+                      <span>Search &amp; Stats</span>
                     </button>
-                    {booksBoardData.stats.tagCounts.map((t) => (
-                      <button
-                        key={t.tag}
-                        type="button"
-                        onClick={() =>
-                          setBookTagFilter((cur) => (cur === t.tag ? null : t.tag))
-                        }
-                        className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
-                          bookTagFilter?.toLowerCase() === t.tag.toLowerCase()
-                            ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                            : "bg-card border-border text-muted-foreground hover:text-foreground"
-                        }`}
+
+                    <div
+                      data-testid="media-stage-grid-toggle"
+                      className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono"
+                    >
+                      {(["stage", "grid"] as const).map((mode) => {
+                        const active = (mediaViewByBoard["books"] ?? "stage") === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => handleMediaViewChange("books", mode)}
+                            className={`px-2.5 py-1 rounded-full transition-colors duration-150 cursor-pointer ${
+                              active
+                                ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {mode === "stage" ? "Press Stage" : "2D Grid"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {showBoardExtras && (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 sm:flex-initial sm:w-56">
+                        <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={bookSearchQuery}
+                          onChange={(e) => setBookSearchQuery(e.target.value)}
+                          placeholder="Search books, authors, notes..."
+                          className="w-full pl-8 pr-3 py-1.5 rounded-full border border-border bg-card text-xs text-foreground focus:outline-none focus:border-[var(--brand)] focus:ring-1 focus:ring-[var(--brand)]/25"
+                        />
+                      </div>
+                      <select
+                        value={bookSortBy}
+                        onChange={(e) => setBookSortBy(e.target.value as BookSortKey)}
+                        aria-label="Sort books"
+                        className="px-3 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-foreground focus:outline-none focus:border-[var(--brand)]"
                       >
-                        <span>#{t.tag}</span>
-                        <span className="opacity-65 tabular-nums">{t.count}</span>
-                      </button>
-                    ))}
+                        <option value="dateAdded">Sort: Date Added</option>
+                        <option value="author">Sort: Author (A–Z)</option>
+                        <option value="title">Sort: Title (A–Z)</option>
+                        <option value="read">Sort: Read Status</option>
+                        <option value="dateRead">Sort: Date Read</option>
+                        <option value="rating">Sort: Highest Rated</option>
+                        <option value="pages">Sort: Page Count</option>
+                      </select>
+                    </div>
+
+                    {/* Goodreads & Personal Labels Bar */}
+                    {booksBoardData.stats.tagCounts.length > 0 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                        <button
+                          type="button"
+                          onClick={() => setBookTagFilter(null)}
+                          className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                            bookTagFilter === null
+                              ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                              : "bg-card border-border text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          All Labels
+                        </button>
+                        {booksBoardData.stats.tagCounts.map((t) => (
+                          <button
+                            key={t.tag}
+                            type="button"
+                            onClick={() =>
+                              setBookTagFilter((cur) => (cur === t.tag ? null : t.tag))
+                            }
+                            className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                              bookTagFilter?.toLowerCase() === t.tag.toLowerCase()
+                                ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                                : "bg-card border-border text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            <span>#{t.tag}</span>
+                            <span className="opacity-65 tabular-nums">{t.count}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Compact Flush Reading Metrics Strip */}
+                    <div className="grid grid-cols-2 sm:grid-cols-5 border-y border-border divide-y sm:divide-y-0 sm:divide-x divide-border text-left">
+                      {[
+                        { label: "Volumes", value: booksBoardData.stats.total },
+                        { label: "Owned", value: booksBoardData.stats.ownedCount },
+                        { label: "Read", value: booksBoardData.stats.finishedCount },
+                        { label: "Pages Read", value: booksBoardData.stats.totalPagesRead.toLocaleString() },
+                        {
+                          label: "Avg Rating",
+                          value: booksBoardData.stats.avgRating !== null ? `${booksBoardData.stats.avgRating} ★` : "—",
+                        },
+                      ].map((m) => (
+                        <div key={m.label} className="py-2.5 px-3.5">
+                          <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                            {m.label}
+                          </div>
+                          <div className="font-mono text-base sm:text-lg tabular-nums font-medium text-foreground">
+                            {m.value}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
-
-                {/* Compact Flush Reading Metrics Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 border-y border-neutral-200 dark:border-neutral-800 divide-y sm:divide-y-0 sm:divide-x divide-neutral-200 dark:divide-neutral-800 text-left">
-                  {[
-                    { label: "Volumes", value: booksBoardData.stats.total },
-                    { label: "Owned", value: booksBoardData.stats.ownedCount },
-                    { label: "Read", value: booksBoardData.stats.finishedCount },
-                    { label: "Pages Read", value: booksBoardData.stats.totalPagesRead.toLocaleString() },
-                    {
-                      label: "Avg Rating",
-                      value: booksBoardData.stats.avgRating !== null ? `${booksBoardData.stats.avgRating} ★` : "—",
-                    },
-                  ].map((m) => (
-                    <div key={m.label} className="py-2.5 px-3.5">
-                      <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-neutral-400">
-                        {m.label}
-                      </div>
-                      <div className="font-mono text-base sm:text-lg tabular-nums font-medium text-neutral-900 dark:text-neutral-100">
-                        {m.value}
-                      </div>
-                    </div>
-                  ))}
-                </div>
               </div>
             )}
 
             {/* Films Sub-Board Filter Bar & Telemetry (when on Films board) */}
             {activeListSlug === "films" && filmsBoardData && (
-              <div className="mb-6 space-y-3" data-testid="films-subboard-filters">
+              <div className="mb-4 space-y-2.5" data-testid="films-subboard-filters">
                 {filmsBannerMsg && (
-                  <div className="flex items-center justify-between gap-2 px-4 py-2 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs font-mono text-neutral-800 dark:text-neutral-200">
+                  <div className="flex items-center justify-between gap-2 px-4 py-2 rounded-2xl bg-[var(--brand-soft)] border border-[var(--brand)]/30 text-xs font-mono text-foreground">
                     <span>{filmsBannerMsg}</span>
                     <button
                       type="button"
                       onClick={() => setFilmsBannerMsg(null)}
-                      className="text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 cursor-pointer"
+                      className="text-muted-foreground hover:text-foreground cursor-pointer"
                     >
                       Dismiss
                     </button>
                   </div>
                 )}
 
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none flex-nowrap min-w-0 flex-1 py-0.5">
                     {(
                       [
                         { id: "ALL", label: "All", count: filmsBoardData.stats.total },
@@ -2397,7 +2514,7 @@ export default function Home() {
                           type="button"
                           data-testid={`films-filter-${f.id.toLowerCase()}`}
                           onClick={() => setFilmSubFilter(f.id)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border transition cursor-pointer ${
+                          className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
                             active
                               ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)] shadow-xs"
                               : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-foreground/30"
@@ -2413,7 +2530,7 @@ export default function Home() {
                       <button
                         type="button"
                         onClick={() => setFilmDirectorFilter(null)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
+                        className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
                       >
                         <span>Director: {filmDirectorFilter}</span>
                         <X className="w-3 h-3" />
@@ -2423,7 +2540,7 @@ export default function Home() {
                       <button
                         type="button"
                         onClick={() => setFilmGenreFilter(null)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
+                        className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
                       >
                         <span>Genre: {filmGenreFilter}</span>
                         <X className="w-3 h-3" />
@@ -2431,119 +2548,163 @@ export default function Home() {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative flex-1 sm:flex-initial sm:w-56">
-                      <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={filmSearchQuery}
-                        onChange={(e) => setFilmSearchQuery(e.target.value)}
-                        placeholder="Search films, directors, notes..."
-                        className="w-full pl-8 pr-3 py-1.5 rounded-full border border-border bg-card text-xs text-foreground focus:outline-none focus:border-[var(--brand)] focus:ring-1 focus:ring-[var(--brand)]/25"
-                      />
-                    </div>
-                    <select
-                      value={filmSortBy}
-                      onChange={(e) => setFilmSortBy(e.target.value as any)}
-                      className="px-3 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-foreground focus:outline-none focus:border-[var(--brand)]"
-                    >
-                      <option value="recent">Sort: Board Order</option>
-                      <option value="dateWatched">Sort: Date Watched</option>
-                      <option value="rating">Sort: Highest Rated</option>
-                      <option value="title">Sort: Title A–Z</option>
-                      <option value="year">Sort: Release Year</option>
-                    </select>
-                  </div>
-                </div>
-
-                {filmsBoardData.stats.genreCounts.length > 0 && (
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setFilmGenreFilter(null)}
-                      className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
-                        filmGenreFilter === null
-                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                      aria-expanded={showBoardExtras}
+                      onClick={() => setShowBoardExtras((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
+                        showBoardExtras || filmSearchQuery.trim() || filmTagFilter || filmSortBy !== "recent"
+                          ? "bg-[var(--brand-soft)] border-[var(--brand)]/40 text-[var(--brand)]"
                           : "bg-card border-border text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      All Genres
+                      <Search className="w-3 h-3" aria-hidden="true" />
+                      <span>Search &amp; Stats</span>
                     </button>
-                    {filmsBoardData.stats.genreCounts.map((g) => (
-                      <button
-                        key={g.genre}
-                        type="button"
-                        onClick={() =>
-                          setFilmGenreFilter((cur) => (cur === g.genre ? null : g.genre))
-                        }
-                        className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
-                          filmGenreFilter?.toLowerCase() === g.genre.toLowerCase()
-                            ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                            : "bg-card border-border text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        <span>{g.genre}</span>
-                        <span className="opacity-65 tabular-nums">{g.count}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
 
-                {filmsBoardData.stats.tagCounts.length > 0 && (
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                    <button
-                      type="button"
-                      onClick={() => setFilmTagFilter(null)}
-                      className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
-                        filmTagFilter === null
-                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                          : "bg-card border-border text-muted-foreground hover:text-foreground"
-                      }`}
+                    <div
+                      data-testid="media-stage-grid-toggle"
+                      className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono"
                     >
-                      All Labels
-                    </button>
-                    {filmsBoardData.stats.tagCounts.map((t) => (
-                      <button
-                        key={t.tag}
-                        type="button"
-                        onClick={() =>
-                          setFilmTagFilter((cur) => (cur === t.tag ? null : t.tag))
-                        }
-                        className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
-                          filmTagFilter?.toLowerCase() === t.tag.toLowerCase()
-                            ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                            : "bg-card border-border text-muted-foreground hover:text-foreground"
-                        }`}
+                      {(["stage", "grid"] as const).map((mode) => {
+                        const active = (mediaViewByBoard["films"] ?? "stage") === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => handleMediaViewChange("films", mode)}
+                            className={`px-2.5 py-1 rounded-full transition-colors duration-150 cursor-pointer ${
+                              active
+                                ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                                : "text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            {mode === "stage" ? "Poster Wall" : "2D Grid"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {showBoardExtras && (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative flex-1 sm:flex-initial sm:w-56">
+                        <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={filmSearchQuery}
+                          onChange={(e) => setFilmSearchQuery(e.target.value)}
+                          placeholder="Search films, directors, notes..."
+                          className="w-full pl-8 pr-3 py-1.5 rounded-full border border-border bg-card text-xs text-foreground focus:outline-none focus:border-[var(--brand)] focus:ring-1 focus:ring-[var(--brand)]/25"
+                        />
+                      </div>
+                      <select
+                        value={filmSortBy}
+                        onChange={(e) => setFilmSortBy(e.target.value as any)}
+                        className="px-3 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-foreground focus:outline-none focus:border-[var(--brand)]"
                       >
-                        <span>#{t.tag}</span>
-                        <span className="opacity-65 tabular-nums">{t.count}</span>
-                      </button>
-                    ))}
+                        <option value="recent">Sort: Board Order</option>
+                        <option value="dateWatched">Sort: Date Watched</option>
+                        <option value="rating">Sort: Highest Rated</option>
+                        <option value="title">Sort: Title A–Z</option>
+                        <option value="year">Sort: Release Year</option>
+                      </select>
+                    </div>
+
+                    {filmsBoardData.stats.genreCounts.length > 0 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                        <button
+                          type="button"
+                          onClick={() => setFilmGenreFilter(null)}
+                          className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                            filmGenreFilter === null
+                              ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                              : "bg-card border-border text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          All Genres
+                        </button>
+                        {filmsBoardData.stats.genreCounts.map((g) => (
+                          <button
+                            key={g.genre}
+                            type="button"
+                            onClick={() =>
+                              setFilmGenreFilter((cur) => (cur === g.genre ? null : g.genre))
+                            }
+                            className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                              filmGenreFilter?.toLowerCase() === g.genre.toLowerCase()
+                                ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                                : "bg-card border-border text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            <span>{g.genre}</span>
+                            <span className="opacity-65 tabular-nums">{g.count}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {filmsBoardData.stats.tagCounts.length > 0 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                        <button
+                          type="button"
+                          onClick={() => setFilmTagFilter(null)}
+                          className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                            filmTagFilter === null
+                              ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                              : "bg-card border-border text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          All Labels
+                        </button>
+                        {filmsBoardData.stats.tagCounts.map((t) => (
+                          <button
+                            key={t.tag}
+                            type="button"
+                            onClick={() =>
+                              setFilmTagFilter((cur) => (cur === t.tag ? null : t.tag))
+                            }
+                            className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                              filmTagFilter?.toLowerCase() === t.tag.toLowerCase()
+                                ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                                : "bg-card border-border text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            <span>#{t.tag}</span>
+                            <span className="opacity-65 tabular-nums">{t.count}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Compact Flush Cinema Metrics Strip */}
+                    <div className="grid grid-cols-2 sm:grid-cols-5 border-y border-border divide-y sm:divide-y-0 sm:divide-x divide-border text-left">
+                      {[
+                        { label: "Films", value: filmsBoardData.stats.total },
+                        { label: "Watched", value: filmsBoardData.stats.watchedCount },
+                        { label: "Want to Watch", value: filmsBoardData.stats.watchlistCount },
+                        { label: "Hours", value: filmsBoardData.stats.totalHoursWatched },
+                        {
+                          label: "Avg Rating",
+                          value: filmsBoardData.stats.avgRating !== null ? `${filmsBoardData.stats.avgRating} ★` : "—",
+                        },
+                      ].map((m) => (
+                        <div key={m.label} className="py-2.5 px-3.5">
+                          <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                            {m.label}
+                          </div>
+                          <div className="font-mono text-base sm:text-lg tabular-nums font-medium text-foreground">
+                            {m.value}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
-
-                {/* Compact Flush Cinema Metrics Strip */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 border-y border-neutral-200 dark:border-neutral-800 divide-y sm:divide-y-0 sm:divide-x divide-neutral-200 dark:divide-neutral-800 text-left">
-                  {[
-                    { label: "Films", value: filmsBoardData.stats.total },
-                    { label: "Watched", value: filmsBoardData.stats.watchedCount },
-                    { label: "Want to Watch", value: filmsBoardData.stats.watchlistCount },
-                    { label: "Hours", value: filmsBoardData.stats.totalHoursWatched },
-                    {
-                      label: "Avg Rating",
-                      value: filmsBoardData.stats.avgRating !== null ? `${filmsBoardData.stats.avgRating} ★` : "—",
-                    },
-                  ].map((m) => (
-                    <div key={m.label} className="py-2.5 px-3.5">
-                      <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-neutral-400">
-                        {m.label}
-                      </div>
-                      <div className="font-mono text-base sm:text-lg tabular-nums font-medium text-neutral-900 dark:text-neutral-100">
-                        {m.value}
-                      </div>
-                    </div>
-                  ))}
-                </div>
               </div>
             )}
 
@@ -3262,50 +3423,188 @@ export default function Home() {
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2">
-            {activeListSlug === null && !wishOnly && ((closetCount ?? 0) > 0 || showCloset) && (
+          {activeListSlug === null && !wishOnly && (
+            <div className="flex flex-wrap gap-2">
+              {((closetCount ?? 0) > 0 || showCloset) && (
+                <button
+                  type="button"
+                  onClick={handleToggleCloset}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border cursor-pointer ${
+                    showCloset
+                      ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                      : "bg-card border-border text-muted-foreground"
+                  }`}
+                >
+                  <Shirt className="w-3.5 h-3.5" />
+                  <span>Closet{typeof closetCount === "number" ? ` (${closetCount})` : ""}</span>
+                </button>
+              )}
+              {((myStuffCount ?? 0) > 0 || showMyStuff) && (
+                <button
+                  type="button"
+                  onClick={handleToggleMyStuff}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border cursor-pointer ${
+                    showMyStuff
+                      ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                      : "bg-card border-border text-muted-foreground"
+                  }`}
+                >
+                  <Package className="w-3.5 h-3.5" />
+                  <span>My Stuff{typeof myStuffCount === "number" ? ` (${myStuffCount})` : ""}</span>
+                </button>
+              )}
+              {((wearLogCount ?? 0) > 0 || showWearLogs) && (
+                <button
+                  type="button"
+                  onClick={handleToggleWearLogs}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border cursor-pointer ${
+                    showWearLogs
+                      ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                      : "bg-card border-border text-muted-foreground"
+                  }`}
+                >
+                  <Shirt className="w-3.5 h-3.5" />
+                  <span>Wear logs{typeof wearLogCount === "number" ? ` (${wearLogCount})` : ""}</span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {activeListDetails && (
+            <div className="flex flex-wrap gap-2">
+              {activeListSlug === "books" && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileFilterOpen(false);
+                      setIsLogBookOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Log Read Book</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileFilterOpen(false);
+                      setIsGoodreadsSyncOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-foreground cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Sync Goodreads</span>
+                  </button>
+                </>
+              )}
+              {activeListSlug === "films" && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileFilterOpen(false);
+                      setIsLogFilmOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Log Film</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMobileFilterOpen(false);
+                      setIsLetterboxdSyncOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-foreground cursor-pointer"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Sync Letterboxd</span>
+                  </button>
+                </>
+              )}
+              {isClosetDescendant && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileFilterOpen(false);
+                    void triggerClosetSync(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-foreground cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Sync Closet</span>
+                </button>
+              )}
+              {isMyStuffDescendant && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileFilterOpen(false);
+                    void triggerPurchaseHubSync(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-foreground cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Sync My Stuff</span>
+                </button>
+              )}
+              {isRecipesDescendant && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileFilterOpen(false);
+                    void triggerChefSync(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-foreground cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Sync Chef</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={handleToggleCloset}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border cursor-pointer ${
-                  showCloset
-                    ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                    : "bg-card border-border text-muted-foreground"
-                }`}
+                onClick={() => {
+                  setIsMobileFilterOpen(false);
+                  setEditingBoard(activeListDetails.list);
+                  setIsCreateListOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-foreground cursor-pointer"
               >
-                <Shirt className="w-3.5 h-3.5" />
-                <span>Closet{typeof closetCount === "number" ? ` (${closetCount})` : ""}</span>
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Edit Board</span>
               </button>
-            )}
-            {activeListSlug === null && !wishOnly && ((myStuffCount ?? 0) > 0 || showMyStuff) && (
               <button
                 type="button"
-                onClick={handleToggleMyStuff}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border cursor-pointer ${
-                  showMyStuff
-                    ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                    : "bg-card border-border text-muted-foreground"
-                }`}
+                onClick={() => {
+                  setIsMobileFilterOpen(false);
+                  setEditingBoard(null);
+                  setCreateListParentId(activeListDetails.list.id);
+                  setIsCreateListOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-foreground cursor-pointer"
               >
-                <Package className="w-3.5 h-3.5" />
-                <span>My Stuff{typeof myStuffCount === "number" ? ` (${myStuffCount})` : ""}</span>
+                <Plus className="w-3.5 h-3.5" />
+                <span>Sub-Board</span>
               </button>
-            )}
-            {activeListSlug === null && !wishOnly && ((wearLogCount ?? 0) > 0 || showWearLogs) && (
-              <button
-                type="button"
-                onClick={handleToggleWearLogs}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border cursor-pointer ${
-                  showWearLogs
-                    ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                    : "bg-card border-border text-muted-foreground"
-                }`}
-              >
-                <Shirt className="w-3.5 h-3.5" />
-                <span>Wear logs{typeof wearLogCount === "number" ? ` (${wearLogCount})` : ""}</span>
-              </button>
-            )}
-          </div>
+            </div>
+          )}
+
+          {user && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileFilterOpen(false);
+                void triggerAllSourcesSync();
+              }}
+              disabled={isSyncingAll}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-mono bg-card border border-border text-foreground cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingAll ? "animate-spin" : ""}`} />
+              <span>{isSyncingAll ? "Syncing All Sources..." : "Sync All Sources"}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -3313,8 +3612,9 @@ export default function Home() {
               setIsMobileFilterOpen(false);
               setIsMcpSheetOpen(true);
             }}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-mono border border-[#1B3B6F]/35 dark:border-[#6B93F5]/35 bg-[#1B3B6F]/[0.07] dark:bg-[#6B93F5]/12 text-[#1B3B6F] dark:text-[#6B93F5] cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-mono border border-[var(--mcp-scope)]/40 bg-[var(--mcp-scope-soft)] text-[var(--mcp-scope)] cursor-pointer"
           >
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--mcp-scope)]" aria-hidden="true" />
             <Lock className="w-3.5 h-3.5" />
             <span>
               MCP · {MCP_DOMAIN_DEFS.filter((d) => mcpScopes[d.id]).length} Scopes

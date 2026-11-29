@@ -465,6 +465,33 @@ export async function syncClosetWithCurio(
         entityId = inserted.id;
       }
 
+      // Upgrade any prior non-Closet save (e.g. store photo) sharing the same source URL to Closet's cutout
+      if (cutoutUrl && g.source_url && /^https?:\/\//i.test(g.source_url.trim())) {
+        for (const r of existingRows) {
+          const otherEnt = r.entity;
+          if (!otherEnt || otherEnt.id === entityId) continue;
+          if (otherEnt.urlHash === urlHash && otherEnt.heroImageUrl !== cutoutUrl) {
+            const otherData =
+              otherEnt.coreStructuredData && typeof otherEnt.coreStructuredData === "object"
+                ? (otherEnt.coreStructuredData as Record<string, unknown>)
+                : {};
+            tx.update(globalEntities)
+              .set({
+                heroImageUrl: cutoutUrl,
+                coreStructuredData: {
+                  ...otherData,
+                  cutoutUrl,
+                  photoUrl: photoUrl || otherData.photoUrl,
+                  hasCutout: true,
+                },
+                updatedAt: new Date().toISOString(),
+              })
+              .where(eq(globalEntities.id, otherEnt.id))
+              .run();
+          }
+        }
+      }
+
       const tags = [
         "closet",
         "garment",
@@ -561,7 +588,7 @@ export async function syncClosetWithCurio(
           cleanClosetGarmentName(item.name) ||
           [item.brand, item.color, item.subtype || item.type].filter(Boolean).join(" ").trim() ||
           `Piece #${item.id}`;
-        const resolvedPhoto = itemCutout || itemPhoto || syncedGarment?.heroUrl || null;
+        const resolvedPhoto = itemCutout || syncedGarment?.heroUrl || itemPhoto || null;
         return {
           id: item.id,
           title: cleanedItemTitle,
@@ -574,7 +601,7 @@ export async function syncClosetWithCurio(
           photoUrl: resolvedPhoto,
           imageUrl: resolvedPhoto || undefined,
           saveId: syncedGarment?.saveId || undefined,
-          hasCutout: Boolean(itemCutout),
+          hasCutout: Boolean(itemCutout || syncedGarment?.heroUrl?.includes("/cutouts/")),
         };
       });
 

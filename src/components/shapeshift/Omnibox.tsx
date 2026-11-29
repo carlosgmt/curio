@@ -151,6 +151,7 @@ export function Omnibox({
   // Real-time Undo Toast state
   const [undoState, setUndoState] = useState<UndoState | null>(null);
   const [undoSuccess, setUndoSuccess] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
 
   // Q4: Web Speech API browser dictation (zero host RAM; hidden if unsupported)
   const [speechSupported, setSpeechSupported] = useState(false);
@@ -851,7 +852,16 @@ export function Omnibox({
   };
 
   return (
-    <div ref={containerRef} className="w-full max-w-3xl mx-auto px-4 relative">
+    <div
+      ref={containerRef}
+      onFocus={() => setIsFocused(true)}
+      onBlur={(e) => {
+        if (!containerRef.current?.contains(e.relatedTarget as Node | null)) {
+          setIsFocused(false);
+        }
+      }}
+      className="w-full max-w-3xl mx-auto relative"
+    >
       <form
         onSubmit={handleSubmit}
         className={`relative group rounded-xl bg-card border transition-all duration-150 px-2 py-1.5 sm:px-2.5 sm:py-2 flex items-center gap-2 focus-within:border-[var(--brand)] focus-within:ring-2 focus-within:ring-[var(--brand)]/15 ${
@@ -1244,59 +1254,61 @@ export function Omnibox({
         </div>
       )}
 
-      {/* Quiet Editorial Command Footer (zero rainbow pill confetti) */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mt-2 px-1 text-[11px] font-mono tabular-nums text-muted-foreground">
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              setInput("/coffee");
-              setIsSearchMode(true);
-              inputRef.current?.focus();
-            }}
-            className="hover:text-[var(--brand)] transition-colors cursor-pointer"
-          >
-            / search
-          </button>
-          <span className="opacity-40">·</span>
-          <button
-            type="button"
-            onClick={() => setInput("Change rating to 5 stars for Past Lives")}
-            className="hover:text-foreground transition-colors cursor-pointer"
-          >
-            edit by prompt
-          </button>
-          <span className="opacity-40">·</span>
-          <button
-            type="button"
-            onClick={() => setInput("Met Sarah about Q3 funding")}
-            className="hover:text-foreground transition-colors cursor-pointer"
-          >
-            private note
-          </button>
-          {onOpenTypeBuilder && (
-            <>
-              <span className="opacity-40">·</span>
-              <button
-                type="button"
-                onClick={onOpenTypeBuilder}
-                className="text-[var(--brand)] hover:underline underline-offset-4 transition-colors cursor-pointer"
-                title="Teach Curio a new custom type"
-              >
-                + add type
-              </button>
-            </>
-          )}
-        </div>
+      {/* Quiet Editorial Command Footer (desktop only when focused/active; zero mobile clutter) */}
+      {(isFocused || inSearch || input.trim().length > 0) && (
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mt-2 px-1 text-[11px] font-mono tabular-nums text-muted-foreground">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                setInput("/coffee");
+                setIsSearchMode(true);
+                inputRef.current?.focus();
+              }}
+              className="hover:text-[var(--brand)] transition-colors cursor-pointer"
+            >
+              / search
+            </button>
+            <span className="opacity-40">·</span>
+            <button
+              type="button"
+              onClick={() => setInput("Change rating to 5 stars for Past Lives")}
+              className="hover:text-foreground transition-colors cursor-pointer"
+            >
+              edit by prompt
+            </button>
+            <span className="opacity-40">·</span>
+            <button
+              type="button"
+              onClick={() => setInput("Met Sarah about Q3 funding")}
+              className="hover:text-foreground transition-colors cursor-pointer"
+            >
+              private note
+            </button>
+            {onOpenTypeBuilder && (
+              <>
+                <span className="opacity-40">·</span>
+                <button
+                  type="button"
+                  onClick={onOpenTypeBuilder}
+                  className="text-[var(--brand)] hover:underline underline-offset-4 transition-colors cursor-pointer"
+                  title="Teach Curio a new custom type"
+                >
+                  + add type
+                </button>
+              </>
+            )}
+          </div>
 
-        <div className="flex items-center gap-2 text-[10px] text-muted-foreground shrink-0">
-          <span>↵ save</span>
-          <span className="opacity-40">·</span>
-          <span>⇧↵ new</span>
-          <span className="opacity-40">·</span>
-          <span>esc dismiss</span>
+          <div className="flex items-center gap-2 text-[10px] text-muted-foreground shrink-0">
+            <span>↵ save</span>
+            <span className="opacity-40">·</span>
+            <span>⇧↵ new</span>
+            <span className="opacity-40">·</span>
+            <span>esc dismiss</span>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

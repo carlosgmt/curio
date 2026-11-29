@@ -170,7 +170,7 @@ export default function VirtualBookshelf3D({
     entries: Map<string, VolumeEntry>;
   } | null>(null);
 
-  const activeOrbitRef = useRef<{ x: number; y: number }>({ x: 0.04, y: -0.24 });
+  const activeOrbitRef = useRef<{ x: number; y: number }>({ x: 0.04, y: 0.26 });
   const hoveredSaveIdRef = useRef<string | null>(null);
   const cameraXRef = useRef<number>(0);
   const scrollPanOffsetRef = useRef<number>(0);
@@ -200,7 +200,7 @@ export default function VirtualBookshelf3D({
   useEffect(() => {
     activeOrbitRef.current = {
       x: 0.04,
-      y: inspectMode === "spine" ? 1.46 : -0.24,
+      y: inspectMode === "spine" ? 1.48 : 0.26,
     };
   }, [activeIndex, inspectMode, resetSignal]);
 
@@ -456,13 +456,20 @@ export default function VirtualBookshelf3D({
           const pageW = Math.max(0.2, objW - overhangFore);
           const pageH = Math.max(0.2, objH - overhangVert);
           const pageGeom = new THREE.BoxGeometry(pageW, pageH, innerD);
-          const pageMesh = new THREE.Mesh(pageGeom, edgeMat);
+          const pageMesh = new THREE.Mesh(pageGeom, [
+            edgeMat,
+            backMat,
+            edgeMat,
+            edgeMat,
+            backMat,
+            backMat,
+          ]);
           pageMesh.position.x = -overhangFore / 2;
           pageMesh.castShadow = true;
           pageMesh.receiveShadow = true;
           pageMesh.userData.saveId = item.saveId;
 
-          // Slightly curved buckram spine joining both boards
+          // Slightly curved buckram spine wrapping around the left (-X) spine edge
           const spineGeom = new THREE.CylinderGeometry(
             objD / 2,
             objD / 2,
@@ -470,11 +477,11 @@ export default function VirtualBookshelf3D({
             12,
             1,
             false,
-            Math.PI * 0.5,
+            Math.PI,
             Math.PI
           );
           const spineMesh = new THREE.Mesh(spineGeom, spineMat);
-          spineMesh.position.x = -objW / 2 + 0.004;
+          spineMesh.position.x = -objW / 2 + 0.002;
           spineMesh.castShadow = true;
           spineMesh.receiveShadow = true;
           spineMesh.userData.saveId = item.saveId;

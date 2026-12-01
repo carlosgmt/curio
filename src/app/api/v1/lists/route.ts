@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getUserLists, getBoardTree, createList, toggleSaveInLists } from "@/lib/lists/service";
+import { ensureDefaultDomainBoards } from "@/lib/lists/places";
 import { requireAuth, AuthError } from "@/lib/auth/service";
 
 const createListSchema = z.object({
@@ -10,11 +11,13 @@ const createListSchema = z.object({
   parentId: z.string().nullable().optional(),
   positionIndex: z.number().int().optional(),
   visibility: z.enum(["PRIVATE", "UNLISTED", "PUBLIC"]).optional(),
-  defaultLayout: z.enum(["masonry", "grid", "timeline", "shelf", "posters"]).nullable().optional(),
+  defaultLayout: z.enum(["masonry", "grid", "timeline", "shelf", "posters", "map"]).nullable().optional(),
   autoRules: z
     .object({
       coreType: z.string().optional(),
       typePathPrefix: z.string().optional(),
+      typePathPrefixes: z.array(z.string()).optional(),
+      excludeTypePathPrefixes: z.array(z.string()).optional(),
       tagsInclude: z.array(z.string()).optional(),
       maxPriceCents: z.number().optional(),
     })
@@ -33,6 +36,11 @@ export async function GET(req: NextRequest) {
     const rootOnly = searchParams.get("rootOnly") === "true";
     const parentIdParam = searchParams.get("parentId");
     const asTree = searchParams.get("tree") === "true";
+    const syncDefaults = searchParams.get("syncDefaults") === "1";
+
+    if (syncDefaults) {
+      await ensureDefaultDomainBoards(user.id);
+    }
 
     if (asTree) {
       const tree = await getBoardTree(user.id);

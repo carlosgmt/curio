@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { Download, Share, User, LogOut, Sparkles, ChevronDown, CheckCircle2, Shield, DollarSign, Layers, Upload, Bookmark } from "lucide-react";
+import { Download, Share, User, LogOut, Sparkles, ChevronDown, CheckCircle2, Shield, DollarSign, Layers, Upload, Bookmark, Settings } from "lucide-react";
 import { AffiliateSettingsModal } from "@/components/commerce/AffiliateSettingsModal";
 import { ClipperModal } from "@/components/clip/ClipperModal";
 import { useInstallPrompt } from "@/components/pwa/useInstallPrompt";
@@ -138,6 +138,16 @@ export function UserNav({
                 </span>
               </div>
             </div>
+
+            <Link
+              href="/settings"
+              data-testid="user-nav-settings"
+              onClick={() => setDropdownOpen(false)}
+              className="w-full flex items-center gap-2 p-2 rounded-xl text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition text-left"
+            >
+              <Settings className="w-3.5 h-3.5 text-[var(--brand)]" />
+              <span>Settings</span>
+            </Link>
 
             <button
               type="button"

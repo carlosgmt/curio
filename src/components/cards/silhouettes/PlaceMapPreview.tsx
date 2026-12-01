@@ -99,31 +99,31 @@ export function PlaceMapPreview({
       {/* Subtle Map Grid Vignette Overlay */}
       <div className="absolute inset-0 pointer-events-none bg-radial from-transparent via-transparent to-black/10 dark:to-black/40" />
 
-      {/* Center Tactical Amber Pin with Pulse Glow */}
+      {/* Center Tactical Pin with Pulse Glow */}
       <div
         className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none z-10 flex flex-col items-center justify-center"
         aria-hidden="true"
       >
         {/* Ground Pulse Rings at exact geo coordinates */}
         <div className="absolute flex items-center justify-center">
-          <span className="absolute w-8 h-8 rounded-full bg-amber-500/35 dark:bg-amber-400/35 animate-ping" />
-          <span className="absolute w-4 h-4 rounded-full bg-amber-500/50 dark:bg-amber-400/50 blur-[1px]" />
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-600 dark:bg-amber-400 border-2 border-white dark:border-stone-900 shadow-md" />
+          <span className="absolute w-8 h-8 rounded-full bg-[var(--brand)]/35 animate-ping" />
+          <span className="absolute w-4 h-4 rounded-full bg-[var(--brand)]/50 blur-[1px]" />
+          <span className="w-2.5 h-2.5 rounded-full bg-[var(--brand)] border-2 border-card shadow-md" />
         </div>
 
         {/* Tactical Curio Pin Marker hovering slightly above the ground dot */}
         <div className="absolute -top-7 flex flex-col items-center group-hover/map:-translate-y-1 transition-transform duration-200">
-          <div className="w-7 h-7 rounded-full bg-amber-600 text-white flex items-center justify-center shadow-lg shadow-amber-900/40 border-2 border-white dark:border-stone-900 ring-2 ring-amber-500/20">
-            <MapPin className="w-3.5 h-3.5 fill-white" />
+          <div className="w-7 h-7 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] flex items-center justify-center shadow-lg border-2 border-card ring-2 ring-[var(--brand)]/25">
+            <MapPin className="w-3.5 h-3.5 fill-current" />
           </div>
-          <div className="-mt-1 w-1.5 h-1.5 bg-amber-600 rotate-45 border-r border-b border-white dark:border-stone-900" />
+          <div className="-mt-1 w-1.5 h-1.5 bg-[var(--brand)] rotate-45 border-r border-b border-card" />
         </div>
       </div>
 
       {/* Top Left Compass Coordinates Badge */}
       <div className="absolute top-2.5 left-2.5 z-20 pointer-events-none">
         <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-black/65 dark:bg-black/75 backdrop-blur-md text-white border border-white/10 shadow-xs">
-          <Compass className="w-3 h-3 text-amber-400" />
+          <Compass className="w-3 h-3 text-[var(--brand)]" />
           <span>{coordsLabel}</span>
         </span>
       </div>
@@ -154,7 +154,7 @@ export function PlaceMapPreview({
         href={targetMapsUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className={`${fillsParent ? "absolute inset-0 h-full w-full" : "block"} cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-amber-500/40 rounded-xl`}
+        className={`${fillsParent ? "absolute inset-0 h-full w-full" : "block"} cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-[var(--brand)]/40 rounded-xl`}
         title={spotName ? `Open ${spotName} in Maps` : "Open in Maps"}
       >
         {content}

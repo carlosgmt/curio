@@ -74,6 +74,21 @@ export function latLonToTile(lat: number, lon: number, zoom: number): TileCoord 
 }
 
 /**
+ * Inverse Web Mercator projection: converts slippy exact tile coordinates back to (lat, lon).
+ */
+export function tileToLatLon(
+  exactX: number,
+  exactY: number,
+  zoom: number
+): { lat: number; lon: number } {
+  const n = Math.pow(2, zoom);
+  const lon = normalizeLon((exactX / n) * 360 - 180);
+  const latRad = Math.atan(Math.sinh(Math.PI * (1 - (2 * exactY) / n)));
+  const lat = clampLat((latRad * 180) / Math.PI);
+  return { lat, lon };
+}
+
+/**
  * Alias for latLonToTile
  */
 export const getTileCoordinates = latLonToTile;

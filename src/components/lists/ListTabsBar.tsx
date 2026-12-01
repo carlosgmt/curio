@@ -1,8 +1,41 @@
 "use client";
 
 import React from "react";
-import { Plus, Heart, Lock, Globe } from "lucide-react";
+import {
+  Plus,
+  Heart,
+  Lock,
+  Globe,
+  Compass,
+  BookOpen,
+  Film,
+  Disc3,
+  Utensils,
+  Shirt,
+  Package,
+  Camera,
+  Gamepad2,
+  Quote,
+  Layers,
+  Folder,
+  type LucideIcon,
+} from "lucide-react";
 import type { SmartList } from "@/db";
+
+export function getBoardGlyph(slug: string): LucideIcon {
+  const s = slug.toLowerCase();
+  if (s === "places" || s === "granada" || s.startsWith("places-")) return Compass;
+  if (s === "books" || s.startsWith("books-")) return BookOpen;
+  if (s === "films" || s.startsWith("films-")) return Film;
+  if (s === "music" || s.startsWith("music-")) return Disc3;
+  if (s === "recipes" || s.startsWith("recipes-")) return Utensils;
+  if (s === "closet" || s === "wardrobe" || s === "outfits") return Shirt;
+  if (s === "my-stuff" || s.startsWith("my-stuff-")) return Package;
+  if (s === "instagram-saves" || s.startsWith("instagram-")) return Camera;
+  if (s === "games") return Gamepad2;
+  if (s === "m-said") return Quote;
+  return Folder;
+}
 
 export interface ListTabsBarProps {
   lists: Array<SmartList & { itemCount: number }>;
@@ -62,10 +95,12 @@ export function ListTabsBar({
       const nextSeen = new Set(seen);
       nextSeen.add(board.id);
       const kids = childrenByParent.get(board.id) || [];
-      let sum = board.itemCount || 0;
+      let kidsSum = 0;
       for (const k of kids) {
-        sum += computeTotal(k, nextSeen);
+        kidsSum += computeTotal(k, nextSeen);
       }
+      const ownCount = board.itemCount || 0;
+      const sum = board.autoRules ? Math.max(ownCount, kidsSum) : ownCount + kidsSum;
       memo.set(board.id, sum);
       return sum;
     };
@@ -90,29 +125,38 @@ export function ListTabsBar({
   return (
     <nav
       aria-label="Top-level boards"
-      className="flex items-center gap-5 sm:gap-6 overflow-x-auto border-b border-border pb-0 mb-4 scrollbar-none"
+      className="flex items-center gap-6 sm:gap-8 overflow-x-auto border-b border-border pb-0 mb-5 scrollbar-none"
     >
       {/* "Stream" Root Tab */}
       <button
         type="button"
         onClick={() => onSelectList(null)}
-        className={`group inline-flex items-baseline gap-1.5 pb-2.5 -mb-px text-xs sm:text-[13px] whitespace-nowrap border-b-2 transition-colors duration-150 cursor-pointer shrink-0 ${
+        className={`group inline-flex items-center gap-2 pb-3 -mb-px font-serif-editorial text-[17px] sm:text-[19px] leading-none tracking-[-0.015em] whitespace-nowrap border-b-2 transition-colors duration-150 cursor-pointer shrink-0 ${
           activeListSlug === null && !wishlistActive
-            ? "border-[var(--brand)] text-[var(--brand)] font-medium"
+            ? "border-[var(--brand)] text-foreground font-medium"
             : "border-transparent text-muted-foreground hover:text-foreground"
         }`}
       >
+        <Layers
+          strokeWidth={1.5}
+          className={`w-[15px] h-[15px] shrink-0 transition-colors ${
+            activeListSlug === null && !wishlistActive
+              ? "text-[var(--brand)]"
+              : "text-muted-foreground/75 group-hover:text-foreground"
+          }`}
+          aria-hidden="true"
+        />
         <span>Stream</span>
         {totalAllSavesCount !== undefined && (
-          <span
-            className={`text-[11px] font-mono tabular-nums transition-colors ${
+          <sup
+            className={`text-[10px] font-mono tabular-nums -translate-y-1.5 transition-colors ${
               activeListSlug === null && !wishlistActive
-                ? "px-1.5 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"
-                : "text-muted-foreground/75"
+                ? "text-[var(--brand)] font-medium"
+                : "text-muted-foreground/70"
             }`}
           >
             {totalAllSavesCount}
-          </span>
+          </sup>
         )}
       </button>
 
@@ -122,29 +166,32 @@ export function ListTabsBar({
           type="button"
           data-testid="wishlist-filter"
           onClick={onToggleWishlist}
-          className={`inline-flex items-baseline gap-1.5 pb-2.5 -mb-px text-xs sm:text-[13px] whitespace-nowrap border-b-2 transition-colors duration-150 cursor-pointer shrink-0 ${
+          className={`group inline-flex items-center gap-2 pb-3 -mb-px font-serif-editorial text-[17px] sm:text-[19px] leading-none tracking-[-0.015em] whitespace-nowrap border-b-2 transition-colors duration-150 cursor-pointer shrink-0 ${
             wishlistActive
-              ? "border-[var(--brand)] text-[var(--brand)] font-medium"
+              ? "border-[var(--brand)] text-foreground font-medium"
               : "border-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
           <Heart
-            className={`w-3 h-3 self-center ${
-              wishlistActive ? "fill-[var(--brand)] text-[var(--brand)]" : "text-muted-foreground"
+            strokeWidth={1.5}
+            className={`w-[15px] h-[15px] shrink-0 transition-colors ${
+              wishlistActive
+                ? "fill-[var(--brand)] text-[var(--brand)]"
+                : "text-muted-foreground/75 group-hover:text-foreground"
             }`}
             aria-hidden="true"
           />
           <span>Wishlist</span>
           {wishlistCount !== undefined && (
-            <span
-              className={`text-[11px] font-mono tabular-nums transition-colors ${
+            <sup
+              className={`text-[10px] font-mono tabular-nums -translate-y-1.5 transition-colors ${
                 wishlistActive
-                  ? "px-1.5 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"
-                  : "text-muted-foreground/75"
+                  ? "text-[var(--brand)] font-medium"
+                  : "text-muted-foreground/70"
               }`}
             >
               {wishlistCount}
-            </span>
+            </sup>
           )}
         </button>
       )}
@@ -154,38 +201,47 @@ export function ListTabsBar({
         const isActive =
           activeListSlug === list.slug || activeRootBoard?.id === list.id;
         const subBoardCount = childCountMap.get(list.id) || 0;
+        const BoardGlyph = getBoardGlyph(list.slug);
 
         return (
           <button
             key={list.id}
             type="button"
             onClick={() => onSelectList(list.slug)}
-            className={`inline-flex items-baseline gap-1.5 pb-2.5 -mb-px text-xs sm:text-[13px] whitespace-nowrap border-b-2 transition-colors duration-150 cursor-pointer shrink-0 ${
+            className={`group inline-flex items-center gap-2 pb-3 -mb-px font-serif-editorial text-[17px] sm:text-[19px] leading-none tracking-[-0.015em] whitespace-nowrap border-b-2 transition-colors duration-150 cursor-pointer shrink-0 ${
               isActive
-                ? "border-[var(--brand)] text-[var(--brand)] font-medium"
+                ? "border-[var(--brand)] text-foreground font-medium"
                 : "border-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
+            <BoardGlyph
+              strokeWidth={1.5}
+              className={`w-[15px] h-[15px] shrink-0 transition-colors ${
+                isActive
+                  ? "text-[var(--brand)]"
+                  : "text-muted-foreground/75 group-hover:text-foreground"
+              }`}
+              aria-hidden="true"
+            />
             <span>{list.title}</span>
 
-            {subBoardCount > 0 && (
-              <span
-                className="text-[10px] font-mono tabular-nums text-muted-foreground/70"
-                title={`${subBoardCount} sub-boards`}
-              >
-                +{subBoardCount}
-              </span>
-            )}
-
-            <span
-              className={`text-[11px] font-mono tabular-nums transition-colors ${
+            <sup
+              className={`inline-flex items-baseline gap-1 text-[10px] font-mono tabular-nums -translate-y-1.5 transition-colors ${
                 isActive
-                  ? "px-1.5 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand)]"
-                  : "text-muted-foreground/75"
+                  ? "text-[var(--brand)] font-medium"
+                  : "text-muted-foreground/70"
               }`}
             >
-              {rolledUpCountMap.get(list.id) ?? list.itemCount}
-            </span>
+              <span>{rolledUpCountMap.get(list.id) ?? list.itemCount}</span>
+              {subBoardCount > 0 && (
+                <span
+                  className="text-[9px] opacity-75"
+                  title={`${subBoardCount} sub-boards`}
+                >
+                  +{subBoardCount}
+                </span>
+              )}
+            </sup>
           </button>
         );
       })}
@@ -194,7 +250,7 @@ export function ListTabsBar({
       <button
         type="button"
         onClick={onCreateListClick}
-        className="inline-flex items-center gap-1 pb-2.5 -mb-px ml-auto text-xs font-mono whitespace-nowrap text-muted-foreground hover:text-[var(--brand)] border-b-[1.5px] border-transparent transition-colors duration-150 cursor-pointer shrink-0"
+        className="inline-flex items-center gap-1 pb-3 -mb-px ml-auto text-xs font-mono whitespace-nowrap text-muted-foreground hover:text-[var(--brand)] border-b-2 border-transparent transition-colors duration-150 cursor-pointer shrink-0"
       >
         <Plus className="w-3 h-3" aria-hidden="true" />
         <span>New Board</span>

@@ -83,6 +83,24 @@ export const users = sqliteTable("users", {
     .default(sql`(datetime('now'))`),
 });
 
+export const USER_CORE_COLUMNS = {
+  id: users.id,
+  email: users.email,
+  username: users.username,
+  displayName: users.displayName,
+  avatarUrl: users.avatarUrl,
+  passwordHash: users.passwordHash,
+  onboardingCompleted: users.onboardingCompleted,
+  isPro: users.isPro,
+  isAdmin: users.isAdmin,
+  aiCreditsRemaining: users.aiCreditsRemaining,
+  aiCreditsResetAt: users.aiCreditsResetAt,
+  customDomain: users.customDomain,
+  affiliateTags: users.affiliateTags,
+  tasteVector: users.tasteVector,
+  createdAt: users.createdAt,
+};
+
 // 2. Curio Types & Hierarchical Type Ontology (PRD v3.2)
 export const curioTypes = sqliteTable(
   "curio_types",
@@ -258,6 +276,8 @@ export const smartLists = sqliteTable(
     autoRules: text("auto_rules", { mode: "json" }).$type<{
       coreType?: string;
       typePathPrefix?: string;
+      typePathPrefixes?: string[];
+      excludeTypePathPrefixes?: string[];
       tagsInclude?: string[];
       maxPriceCents?: number;
     }>(),

@@ -4,7 +4,7 @@ import React from "react";
 import { LayoutGrid, Columns3, Clock, Layers, Minimize2, Maximize2, BookOpen, Film } from "lucide-react";
 import type { SilhouetteDensity } from "@/components/cards/registry";
 
-export type LayoutEngineType = "masonry" | "grid" | "timeline" | "shelf" | "posters";
+export type LayoutEngineType = "masonry" | "grid" | "timeline" | "shelf" | "posters" | "map";
 
 export interface ViewModeSwitcherProps {
   layout: LayoutEngineType;
@@ -21,7 +21,7 @@ export function ViewModeSwitcher({
   onDensityChange,
   className = "",
 }: ViewModeSwitcherProps) {
-  const showDensity = layout !== "shelf" && layout !== "posters";
+  const showDensity = layout !== "shelf" && layout !== "posters" && layout !== "map";
 
   return (
     <div

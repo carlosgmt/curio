@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import Link from "next/link";
 import { Omnibox } from "@/components/shapeshift/Omnibox";
 import { PolymorphicCard, type CardData } from "@/components/cards/PolymorphicCard";
 import { ImporterModal } from "@/components/importers/ImporterModal";
@@ -33,8 +34,10 @@ import { MasonryLayout, GridLayout, TimelineLayout, ShelfLayout, PosterWallLayou
 import { type LayoutEngineType } from "@/components/layout/ViewModeSwitcher";
 import {
   resolveAutomaticBoardLayout,
+  supportsMapToggle,
   supportsMediaStageToggle,
   type MediaPreferredLayout,
+  type PlacesPreferredLayout,
 } from "@/lib/layout/boardViews";
 import {
   DEFAULT_MCP_SCOPES,
@@ -67,6 +70,7 @@ import {
   SlidersHorizontal,
   Lock,
   Heart,
+  Settings,
 } from "lucide-react";
 import { LogBookModal } from "@/components/library/LogBookModal";
 import {
@@ -230,12 +234,15 @@ export default function Home() {
   ];
 
   const [mediaViewByBoard, setMediaViewByBoard] = useState<Record<string, MediaPreferredLayout>>({});
+  const [mapViewByBoard, setMapViewByBoard] = useState<Record<string, PlacesPreferredLayout>>({});
   const [boardWishOnly, setBoardWishOnly] = useState(false);
   const [mcpScopes, setMcpScopes] = useState<McpScopeMap>({ ...DEFAULT_MCP_SCOPES });
   const [isMcpSheetOpen, setIsMcpSheetOpen] = useState(false);
   const [isSavingMcp, setIsSavingMcp] = useState(false);
   const [showBoardActionsMenu, setShowBoardActionsMenu] = useState(false);
   const [showBoardExtras, setShowBoardExtras] = useState(false);
+  const [isOrganizingIg, setIsOrganizingIg] = useState(false);
+  const didSyncDefaultsRef = useRef(false);
 
   // Sync dismissal of "Bring in your collections" banner & stream inventory filter preferences
   useEffect(() => {
@@ -253,6 +260,13 @@ export default function Home() {
             setMediaViewByBoard(parsed);
           }
         }
+        const rawMap = localStorage.getItem("curio_map_view_by_board");
+        if (rawMap) {
+          const parsed = JSON.parse(rawMap);
+          if (parsed && typeof parsed === "object") {
+            setMapViewByBoard(parsed);
+          }
+        }
       } catch {
         // Ignore malformed preference
       }
@@ -265,6 +279,16 @@ export default function Home() {
       const updated = { ...prev, [boardSlug]: next };
       if (typeof window !== "undefined") {
         localStorage.setItem("curio_media_view_by_board", JSON.stringify(updated));
+      }
+      return updated;
+    });
+  }, []);
+
+  const handleMapViewChange = useCallback((boardSlug: string, next: PlacesPreferredLayout) => {
+    setMapViewByBoard((prev) => {
+      const updated = { ...prev, [boardSlug]: next };
+      if (typeof window !== "undefined") {
+        localStorage.setItem("curio_map_view_by_board", JSON.stringify(updated));
       }
       return updated;
     });
@@ -463,9 +487,12 @@ export default function Home() {
     [wishOnly, showWearLogs, showCloset, showMyStuff]
   );
 
-  const fetchLists = useCallback(async () => {
+  const fetchLists = useCallback(async (forceSyncDefaults = false) => {
     try {
-      const res = await apiFetch("/api/v1/lists");
+      const shouldSyncDefaults = forceSyncDefaults || !didSyncDefaultsRef.current;
+      didSyncDefaultsRef.current = true;
+      const endpoint = shouldSyncDefaults ? "/api/v1/lists?syncDefaults=1" : "/api/v1/lists";
+      const res = await apiFetch(endpoint);
       if (res.ok) {
         const data = await res.json();
         setLists(data.lists || []);
@@ -746,6 +773,15 @@ export default function Home() {
           activeListDetails.ancestors?.some((a) => a.slug === "closet")))
   );
 
+  const isPlacesDescendant = Boolean(
+    activeListSlug &&
+      (activeListSlug === "places" ||
+        activeListSlug === "granada" ||
+        activeListSlug.startsWith("places-") ||
+        (activeListDetails?.list.slug === activeListSlug &&
+          activeListDetails.ancestors?.some((a) => a.slug === "places")))
+  );
+
   useEffect(() => {
     setBoardWishOnly(false);
     setShowBoardActionsMenu(false);
@@ -756,16 +792,29 @@ export default function Home() {
     if (!prefsHydrated) return;
     const preferredMediaView: MediaPreferredLayout =
       activeListSlug && mediaViewByBoard[activeListSlug] === "grid" ? "grid" : "stage";
+    const preferredMapView: PlacesPreferredLayout =
+      activeListSlug && mapViewByBoard[activeListSlug] === "map" ? "map" : "cards";
     setLayoutEngine(
       resolveAutomaticBoardLayout({
         slug: activeListSlug,
         wishOnly,
         isMyStuffDescendant,
         isClosetDescendant,
+        isPlacesDescendant,
         preferredMediaView,
+        preferredMapView,
       })
     );
-  }, [prefsHydrated, activeListSlug, wishOnly, isMyStuffDescendant, isClosetDescendant, mediaViewByBoard]);
+  }, [
+    prefsHydrated,
+    activeListSlug,
+    wishOnly,
+    isMyStuffDescendant,
+    isClosetDescendant,
+    isPlacesDescendant,
+    mediaViewByBoard,
+    mapViewByBoard,
+  ]);
 
   const handleOptimisticStart = useCallback((tempCard: CardData) => {
     setItems((prev) => [tempCard, ...prev]);
@@ -1811,7 +1860,7 @@ export default function Home() {
                   ? "Want to listen"
                   : isRecipesDescendant
                   ? "Want to cook"
-                  : activeListSlug === "granada"
+                  : isPlacesDescendant || activeListSlug === "instagram-places"
                   ? "Want to visit"
                   : wishLabel(activeBoardContext?.typePathPrefix, activeBoardContext?.coreType);
 
@@ -2133,28 +2182,56 @@ export default function Home() {
                           )}
 
                           {isInstagramDescendant && (
-                            <button
-                              type="button"
-                              data-testid="sync-instagram-btn"
-                              onClick={() => {
-                                setShowBoardActionsMenu(false);
-                                apiFetch("/api/v1/sync/instagram")
-                                  .then((r) => (r.ok ? r.json() : null))
-                                  .then((d) => {
-                                    if (d) setInstagramStatus(d);
-                                  })
-                                  .catch(() => {});
-                                setIsInstagramSyncOpen(true);
-                              }}
-                              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer"
-                            >
-                              <RefreshCw className="w-3 h-3 text-[var(--brand)]" />
-                              <span>Sync Instagram</span>
-                              {(instagramStatus?.authStatus === "expired" ||
-                                instagramStatus?.authStatus === "challenge") && (
-                                <span className="w-2 h-2 rounded-full bg-amber-500 ml-auto" title="Session refresh needed" />
-                              )}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                data-testid="organize-instagram-topics-btn"
+                                disabled={isOrganizingIg}
+                                onClick={async () => {
+                                  setShowBoardActionsMenu(false);
+                                  setIsOrganizingIg(true);
+                                  try {
+                                    const res = await apiFetch("/api/v1/sync/instagram/organize", {
+                                      method: "POST",
+                                    });
+                                    if (res.ok) {
+                                      await Promise.all([
+                                        fetchLists(true),
+                                        refreshActiveBoard(activeListSlug),
+                                      ]);
+                                    }
+                                  } finally {
+                                    setIsOrganizingIg(false);
+                                  }
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                              >
+                                <Sparkles className={`w-3 h-3 text-[var(--brand)] ${isOrganizingIg ? "animate-pulse" : ""}`} />
+                                <span>{isOrganizingIg ? "Organizing Topics..." : "Organize by Topic"}</span>
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="sync-instagram-btn"
+                                onClick={() => {
+                                  setShowBoardActionsMenu(false);
+                                  apiFetch("/api/v1/sync/instagram")
+                                    .then((r) => (r.ok ? r.json() : null))
+                                    .then((d) => {
+                                      if (d) setInstagramStatus(d);
+                                    })
+                                    .catch(() => {});
+                                  setIsInstagramSyncOpen(true);
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer"
+                              >
+                                <RefreshCw className="w-3 h-3 text-[var(--brand)]" />
+                                <span>Sync Instagram</span>
+                                {(instagramStatus?.authStatus === "expired" ||
+                                  instagramStatus?.authStatus === "challenge") && (
+                                  <span className="w-2 h-2 rounded-full bg-amber-500 ml-auto" title="Session refresh needed" />
+                                )}
+                              </button>
+                            </>
                           )}
 
                           <div className="my-1 border-t border-border" />
@@ -2241,6 +2318,32 @@ export default function Home() {
                         />
                         <span>{activeWishText}</span>
                       </button>
+
+                      {supportsMapToggle(activeListSlug, isPlacesDescendant) && (
+                        <div
+                          data-testid="places-cards-map-toggle"
+                          className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono"
+                        >
+                          {(["cards", "map"] as const).map((mode) => {
+                            const active = (mapViewByBoard[activeListSlug] ?? "cards") === mode;
+                            return (
+                              <button
+                                key={mode}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => handleMapViewChange(activeListSlug, mode)}
+                                className={`px-3 py-1 rounded-full transition-colors duration-150 cursor-pointer ${
+                                  active
+                                    ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                                    : "text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                {mode === "map" ? "Map" : "Cards"}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
 
                       {supportsMediaStageToggle(activeListSlug) && (
                         <div
@@ -3390,6 +3493,33 @@ export default function Home() {
         }
       >
         <div className="space-y-4">
+          {activeListSlug && supportsMapToggle(activeListSlug, isPlacesDescendant) && (
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                Place View
+              </span>
+              <div className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono">
+                {(["cards", "map"] as const).map((mode) => {
+                  const active = (mapViewByBoard[activeListSlug] ?? "cards") === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => handleMapViewChange(activeListSlug, mode)}
+                      className={`px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {mode === "map" ? "Map" : "Cards"}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {activeListSlug && supportsMediaStageToggle(activeListSlug) && (
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
               <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -3620,6 +3750,15 @@ export default function Home() {
               MCP · {MCP_DOMAIN_DEFS.filter((d) => mcpScopes[d.id]).length} Scopes
             </span>
           </button>
+
+          <Link
+            href="/settings"
+            onClick={() => setIsMobileFilterOpen(false)}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-mono bg-card border border-border text-foreground hover:border-[var(--brand)]/40 transition-colors"
+          >
+            <Settings className="w-3.5 h-3.5 text-[var(--brand)]" />
+            <span>Settings · Appearance &amp; Boards</span>
+          </Link>
 
           {exhibitionItems.length > 0 && (
             <button

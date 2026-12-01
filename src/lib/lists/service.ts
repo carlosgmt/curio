@@ -6,11 +6,13 @@ import { getConnectedSavesMap, type ConnectedItem } from "@/lib/connections/serv
 export interface AutoRulesConfig {
   coreType?: string;
   typePathPrefix?: string;
+  typePathPrefixes?: string[];
+  excludeTypePathPrefixes?: string[];
   tagsInclude?: string[];
   maxPriceCents?: number;
 }
 
-export type SmartListLayoutMode = "masonry" | "grid" | "timeline" | "shelf" | "posters";
+export type SmartListLayoutMode = "masonry" | "grid" | "timeline" | "shelf" | "posters" | "map";
 
 export interface CreateListInput {
   title: string;
@@ -76,21 +78,55 @@ export function matchesAutoRules(
   if (!effectiveRules) return false;
   if (record.save.isPrivateMemo) return false;
 
-  const typePath = (record.save.typePath || record.entity?.typePath || "").toLowerCase();
+  const normalizeTypePath = (raw: string): string => {
+    const cleaned = raw.toLowerCase().trim().replace(/\/+$/, "");
+    if (!cleaned) return "";
+    return cleaned.startsWith("/") ? cleaned : `/${cleaned}`;
+  };
+
+  const typePath = normalizeTypePath(record.save.typePath || record.entity?.typePath || "");
   const entityCoreType = (record.entity?.coreType || "").toUpperCase();
 
   if (effectiveRules.typePathPrefix) {
-    const prefix = effectiveRules.typePathPrefix.toLowerCase().replace(/\/+$/, "");
+    const prefix = normalizeTypePath(effectiveRules.typePathPrefix);
     if (prefix && typePath !== prefix && !typePath.startsWith(`${prefix}/`)) {
       return false;
     }
   }
 
+  if (effectiveRules.typePathPrefixes && effectiveRules.typePathPrefixes.length > 0) {
+    const matchesAnyPrefix = effectiveRules.typePathPrefixes.some((rawPrefix) => {
+      const prefix = normalizeTypePath(rawPrefix);
+      return Boolean(prefix && (typePath === prefix || typePath.startsWith(`${prefix}/`)));
+    });
+    if (!matchesAnyPrefix) {
+      return false;
+    }
+  }
+
+  if (
+    effectiveRules.excludeTypePathPrefixes &&
+    effectiveRules.excludeTypePathPrefixes.length > 0
+  ) {
+    const excluded = effectiveRules.excludeTypePathPrefixes.some((rawPrefix) => {
+      const prefix = normalizeTypePath(rawPrefix);
+      return Boolean(prefix && (typePath === prefix || typePath.startsWith(`${prefix}/`)));
+    });
+    if (excluded) {
+      return false;
+    }
+  }
+
+  const hasPrefixFilter = Boolean(
+    effectiveRules.typePathPrefix ||
+      (effectiveRules.typePathPrefixes && effectiveRules.typePathPrefixes.length > 0)
+  );
+
   if (effectiveRules.coreType) {
     const targetCoreType = effectiveRules.coreType.toUpperCase();
     const targetTypeLower = effectiveRules.coreType.toLowerCase();
 
-    if (targetCoreType === "MEDIA" && !effectiveRules.typePathPrefix) {
+    if (targetCoreType === "MEDIA" && !hasPrefixFilter) {
       const isMedia =
         entityCoreType === "MEDIA" ||
         typePath.startsWith("/media/film") ||
@@ -98,12 +134,12 @@ export function matchesAutoRules(
         typePath.includes("film") ||
         typePath.includes("cinema");
       if (!isMedia) return false;
-    } else if (!effectiveRules.typePathPrefix) {
+    } else if (!hasPrefixFilter) {
       const matchesCoreOrSubtype =
         entityCoreType === targetCoreType ||
         (targetTypeLower &&
-          (typePath === targetTypeLower ||
-            typePath.startsWith(`${targetTypeLower}/`) ||
+          (typePath === `/${targetTypeLower}` ||
+            typePath.startsWith(`/${targetTypeLower}/`) ||
             typePath.endsWith(`/${targetTypeLower}`)));
       if (!matchesCoreOrSubtype) {
         return false;

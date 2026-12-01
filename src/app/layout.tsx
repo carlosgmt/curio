@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { ClientFetchInterceptor } from "@/components/providers/ClientFetchInterceptor";
 import { PwaRegister } from "@/components/pwa/PwaRegister";
+import { APPEARANCE_BOOTSTRAP_SCRIPT } from "@/lib/theme/appearance";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -35,8 +36,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOTSTRAP_SCRIPT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link

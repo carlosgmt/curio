@@ -5,7 +5,7 @@ import { Pin, Quote, ChevronDown, Folder, Plus, ExternalLink } from "lucide-reac
 import { PolymorphicCard, type CardData } from "@/components/cards/PolymorphicCard";
 import type { SectionGroup, BoardChildSummary } from "@/lib/lists/service";
 import type { UserAffiliateTags } from "@/lib/commerce/affiliate";
-import { MasonryLayout, GridLayout, TimelineLayout, ShelfLayout, PosterWallLayout } from "@/components/layout";
+import { MasonryLayout, GridLayout, TimelineLayout, ShelfLayout, PosterWallLayout, PlacesMapLayout } from "@/components/layout";
 import type { LayoutEngineType } from "@/components/layout/ViewModeSwitcher";
 import type { SilhouetteDensity } from "@/components/cards/registry";
 
@@ -220,6 +220,15 @@ export function SectionGroupView({
       </div>
     );
   };
+
+  if (layout === "map") {
+    return (
+      <PlacesMapLayout
+        items={allUniqueShelfItems}
+        onOpenObject={(card) => onCardClick?.(card, "standard")}
+      />
+    );
+  }
 
   if (layout === "shelf" || layout === "posters") {
     const showBucketBar = !hideShelfBuckets && (shelfBuckets.length > 1 || Boolean(onAddSubBoard));

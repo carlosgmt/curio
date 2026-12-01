@@ -13,13 +13,15 @@ const updateBoardSchema = z.object({
   parentId: z.string().nullable().optional(),
   positionIndex: z.number().int().optional(),
   visibility: z.enum(["PRIVATE", "UNLISTED", "PUBLIC"]).optional(),
-  defaultLayout: z.enum(["masonry", "grid", "timeline", "shelf", "posters"]).nullable().optional(),
+  defaultLayout: z.enum(["masonry", "grid", "timeline", "shelf", "posters", "map"]).nullable().optional(),
   isPaywalled: z.boolean().optional(),
   accessPriceCents: z.number().nullable().optional(),
   autoRules: z
     .object({
       coreType: z.string().optional(),
       typePathPrefix: z.string().optional(),
+      typePathPrefixes: z.array(z.string()).optional(),
+      excludeTypePathPrefixes: z.array(z.string()).optional(),
       tagsInclude: z.array(z.string()).optional(),
       maxPriceCents: z.number().optional(),
     })

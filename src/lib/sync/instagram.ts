@@ -35,6 +35,7 @@ import {
   classifyInstagramPost,
   type UserBoardHint,
 } from "./instagramClassifier";
+import { ensureInstagramTopicSubBoards } from "./instagramTopics";
 
 export const INSTAGRAM_ROOT_BOARD_SLUG = "instagram-saves";
 export const INSTAGRAM_ROOT_BOARD_TITLE = "Instagram Saves";
@@ -545,6 +546,12 @@ export const instagramSyncAdapter: SyncAdapter<InstagramSyncOptions> = {
       instagramLastSyncedAt: syncedAt,
       ...(authRec?.igUsername ? { instagramUsername: authRec.igUsername } : {}),
     });
+
+    try {
+      await ensureInstagramTopicSubBoards(userId);
+    } catch {
+      // Non-fatal: topic sub-boards can also be organized on demand
+    }
 
     try {
       sqlite.pragma("wal_checkpoint(TRUNCATE)");

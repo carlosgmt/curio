@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { classifyWithHeuristics } from "@/lib/router/privacy";
-import { db, curioTypes, userSaves } from "@/db";
+import { db, curioTypes, sqlite, userSaves } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq } from "drizzle-orm";
 import { extractOpenGraphHead } from "@/lib/enrichment/opengraph";
 import { executeBackgroundEnrichment } from "@/lib/ingest/cascade";
 import { requireAuth, AuthError } from "@/lib/auth/service";
+import { handleV2OmniboxCapture } from "@/lib/v2/api/capture";
 
 export async function POST(req: NextRequest) {
   let user: { id: string };
@@ -38,6 +40,50 @@ export async function POST(req: NextRequest) {
       }, 8000);
 
       try {
+        if (shouldUseV2(sqlite, user.id)) {
+          const privacy = classifyWithHeuristics(input);
+          const isPrivateMemo = privacy.intent === "PRIVATE_MEMO";
+          const res = await handleV2OmniboxCapture(sqlite, user.id, {
+            input,
+            isPrivateMemo,
+          });
+          const saveObj = res.body.save as any;
+          const entityObj = res.body.entity as any;
+          const saveId = saveObj?.id || entityObj?.id || "";
+
+          sendEvent("stage1_optimistic", {
+            stage: "OPTIMISTIC",
+            saveId,
+            isPrivateMemo,
+            title: entityObj?.title || privacy.suggestedTitle || input.slice(0, 80),
+            timestamp: Date.now(),
+          });
+
+          if (!isPrivateMemo && entityObj) {
+            sendEvent("stage2_head_parsed", {
+              stage: "HEAD_PARSED",
+              saveId,
+              title: entityObj.title,
+              heroImageUrl: entityObj.heroImageUrl ?? null,
+              priceCents: entityObj.priceCents ?? null,
+            });
+            sendEvent("stage3_enriched", {
+              stage: "ENRICHED",
+              saveId,
+              entityId: entityObj.id,
+              typePath: saveObj?.typePath ?? entityObj.typePath,
+              extendedAttributes: entityObj.extendedAttributes ?? {},
+              candidateFallbacks: [],
+              autoTags: saveObj?.autoTags ?? [],
+            });
+          }
+
+          clearTimeout(timeoutId);
+          sendEvent("complete", { saveId });
+          controller.close();
+          return;
+        }
+
         // STAGE 1: OPTIMISTIC (<10ms SLA)
         const privacy = classifyWithHeuristics(input);
         const isPrivateMemo = privacy.intent === "PRIVATE_MEMO";

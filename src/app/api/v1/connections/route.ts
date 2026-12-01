@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { db, userSaves } from "@/db";
+import { db, sqlite, userSaves } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq } from "drizzle-orm";
 import {
   CONNECTION_TYPES,
@@ -10,6 +11,11 @@ import {
   type ConnectionType,
 } from "@/lib/connections/service";
 import { requireAuth, AuthError } from "@/lib/auth/service";
+import {
+  handleV2LegacyConnectionsDelete,
+  handleV2LegacyConnectionsGet,
+  handleV2LegacyConnectionsPost,
+} from "@/lib/v2/api/legacyLists";
 
 const createConnectionSchema = z.object({
   sourceSaveId: z.string().min(1),
@@ -26,6 +32,11 @@ export async function POST(req: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid payload", details: parsed.error }, { status: 400 });
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = handleV2LegacyConnectionsPost(sqlite, user.id, parsed.data);
+      return NextResponse.json(res.body, { status: res.status });
     }
 
     const connection = await createConnection({
@@ -64,6 +75,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "saveId query parameter is required" }, { status: 400 });
     }
 
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = handleV2LegacyConnectionsGet(sqlite, user.id, saveId);
+      return NextResponse.json(res.body, { status: res.status });
+    }
+
     const [save] = await db
       .select({ userId: userSaves.userId })
       .from(userSaves)
@@ -95,6 +111,11 @@ export async function DELETE(req: NextRequest) {
 
     if (!connectionId) {
       return NextResponse.json({ error: "connectionId query parameter is required" }, { status: 400 });
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = handleV2LegacyConnectionsDelete(sqlite, user.id, connectionId);
+      return NextResponse.json(res.body, { status: res.status });
     }
 
     const deleted = await deleteConnection(connectionId, user.id);

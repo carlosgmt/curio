@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { executeIngestionCascade } from "@/lib/ingest/cascade";
-import { db, userSaves, globalEntities } from "@/db";
+import { db, sqlite, userSaves, globalEntities } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { desc, eq, and, or, lt, count, sql } from "drizzle-orm";
 import { requireAuth, AuthError } from "@/lib/auth/service";
 import { classifyOmniboxIntent } from "@/lib/router/intent";
 import { getConnectedSaves, getConnectedSavesMap } from "@/lib/connections/service";
+import { getV2HomeFeedPayload } from "@/lib/v2/projection/legacyViews";
+import { handleV2OmniboxCapture } from "@/lib/v2/api/capture";
 
 const captureSchema = z.object({
   input: z.string().min(1, "Capture input cannot be empty"),
@@ -72,6 +75,11 @@ export async function POST(req: NextRequest) {
         },
         { status: 200 }
       );
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = await handleV2OmniboxCapture(sqlite, user.id, parsed.data);
+      return NextResponse.json(res.body, { status: res.status });
     }
 
     const result = await executeIngestionCascade({
@@ -148,6 +156,12 @@ export async function GET(req: NextRequest) {
         skipLocalLlm: true,
       });
       return NextResponse.json(intentResult, { status: 200 });
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      return NextResponse.json(
+        getV2HomeFeedPayload(sqlite, user.id, req.nextUrl.searchParams)
+      );
     }
 
     const cursor = url.searchParams.get("cursor");

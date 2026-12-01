@@ -6,6 +6,9 @@ import { parseGoogleKeepTakeout, parseGoogleMapsSavedPlaces } from "@/lib/import
 import { importInstagramExport } from "@/lib/importers/instagramExport";
 import { ingestImportedItems, type AnyImportedItem } from "@/lib/importers/batchIngest";
 import { requireAuth, AuthError } from "@/lib/auth/service";
+import { sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
+import { handleV2BatchImport, handleV2InstagramImport } from "@/lib/v2/api/capture";
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,10 +21,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Missing or invalid payload / csvText" }, { status: 400 });
     }
 
+    const useV2 = shouldUseV2(sqlite, user.id);
+
     if (platform === "instagram") {
-      const igResult = await importInstagramExport(user.id, rawContent as any, {
-        hydrateLimit: typeof body.hydrateLimit === "number" ? body.hydrateLimit : 0,
-      });
+      const igResult = useV2
+        ? await handleV2InstagramImport(sqlite, user.id, rawContent as any)
+        : await importInstagramExport(user.id, rawContent as any, {
+            hydrateLimit: typeof body.hydrateLimit === "number" ? body.hydrateLimit : 0,
+          });
       return NextResponse.json({
         success: true,
         platform: "instagram",
@@ -61,9 +68,11 @@ export async function POST(req: NextRequest) {
         contentStr.includes("saved_collections") ||
         /instagram\.com\/(?:p|reel)\//i.test(contentStr)
       ) {
-        const igResult = await importInstagramExport(user.id, rawContent as any, {
-          hydrateLimit: typeof body.hydrateLimit === "number" ? body.hydrateLimit : 0,
-        });
+        const igResult = useV2
+          ? await handleV2InstagramImport(sqlite, user.id, rawContent as any)
+          : await importInstagramExport(user.id, rawContent as any, {
+              hydrateLimit: typeof body.hydrateLimit === "number" ? body.hydrateLimit : 0,
+            });
         return NextResponse.json({
           success: true,
           platform: "instagram",
@@ -109,7 +118,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No valid records found in payload." }, { status: 400 });
     }
 
-    const result = await ingestImportedItems(items, user.id);
+    const result = useV2
+      ? await handleV2BatchImport(sqlite, user.id, items)
+      : await ingestImportedItems(items, user.id);
 
     return NextResponse.json({
       success: true,

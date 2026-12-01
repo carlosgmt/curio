@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, userSaves, globalEntities, curioTypes } from "@/db";
+import { db, userSaves, globalEntities, curioTypes, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq, and, or, like, desc, isNull } from "drizzle-orm";
 import { requireAuth } from "@/lib/auth/service";
 import { discoverUniversalEntities } from "@/lib/enrichment/universalDiscovery";
@@ -8,6 +9,7 @@ import { searchItunesMovies } from "@/lib/enrichment/providers/cinema";
 import { fetchItunesMusicMetadata } from "@/lib/enrichment/providers/music";
 import { searchNominatimPlaces } from "@/lib/enrichment/providers/places";
 import { parseQuoteInput } from "@/lib/types/catalog";
+import { handleV2SuggestExistingItems } from "@/lib/v2/api/capture";
 
 export interface OmniboxSuggestion {
   title: string;
@@ -75,6 +77,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ suggestions: [] });
     }
 
+    const useV2 = shouldUseV2(sqlite, user.id);
+
     const [
       existingSavesRes,
       universalCandidatesRes,
@@ -86,6 +90,9 @@ export async function GET(req: NextRequest) {
     ] = await Promise.allSettled([
       (async () => {
         try {
+          if (useV2) {
+            return handleV2SuggestExistingItems(sqlite, user.id, query);
+          }
           const rows = await db
             .select({
               saveId: userSaves.id,
@@ -126,15 +133,17 @@ export async function GET(req: NextRequest) {
 
       searchItunesMovies(query, { limit: 2, timeoutMs: 1500 }).catch(() => []),
 
-      db
-        .select({
-          id: curioTypes.id,
-          name: curioTypes.name,
-          typePath: curioTypes.typePath,
-          userId: curioTypes.userId,
-        })
-        .from(curioTypes)
-        .where(or(isNull(curioTypes.userId), eq(curioTypes.userId, user.id))),
+      useV2
+        ? Promise.resolve([])
+        : db
+            .select({
+              id: curioTypes.id,
+              name: curioTypes.name,
+              typePath: curioTypes.typePath,
+              userId: curioTypes.userId,
+            })
+            .from(curioTypes)
+            .where(or(isNull(curioTypes.userId), eq(curioTypes.userId, user.id))),
     ]);
 
     const activeCurioTypes = curioTypesRes.status === "fulfilled" ? curioTypesRes.value : [];

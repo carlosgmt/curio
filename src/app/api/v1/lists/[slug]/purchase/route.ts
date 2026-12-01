@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, smartLists, users, checkoutSessions, auditLogs } from "@/db";
+import { db, smartLists, users, checkoutSessions, auditLogs, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq, or, and } from "drizzle-orm";
 import { getOptionalAuth } from "@/lib/auth/service";
+import { handleV2ListPurchase } from "@/lib/v2/api/graphExport";
 
 export async function POST(
   req: NextRequest,
@@ -11,6 +13,12 @@ export async function POST(
     const { slug } = await params;
     const body = await req.json().catch(() => ({}));
     const auth = await getOptionalAuth(req);
+
+    if (shouldUseV2(sqlite)) {
+      const buyerUserId = body.buyerUserId || auth?.user.id || null;
+      const res = handleV2ListPurchase(sqlite, slug, buyerUserId, body);
+      return NextResponse.json(res.body, { status: res.status });
+    }
 
     // 1. Resolve List
     const [list] = await db

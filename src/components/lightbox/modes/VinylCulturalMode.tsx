@@ -15,10 +15,35 @@ export function VinylCulturalMode({ save, entity, primarySource, creatorAffiliat
   const data = (typeof entity?.coreStructuredData === "object" && entity?.coreStructuredData) || {};
 
   const artist = data.artist || entity?.brandOrCreator || "Unknown Artist";
-  const recordLabel = data.recordLabel || data.label || "Curio Pressed Recordings";
-  const catalogNumber = data.catalogNumber || "CR-1049";
+  const recordLabel = data.recordLabel || data.label || null;
+  const catalogNumber = data.catalogNumber || data.catalogNo || null;
 
-  const tracks: Track[] = Array.isArray(data.tracklist) ? data.tracklist : [];
+  const rawTracks = Array.isArray(data.tracklist)
+    ? data.tracklist
+    : Array.isArray(data.tracks)
+      ? data.tracks
+      : [];
+  const tracks: Track[] = rawTracks
+    .map((item: any, idx: number) => {
+      if (typeof item === "string") {
+        return { number: `${idx + 1}`, title: item };
+      }
+      if (item && typeof item === "object") {
+        const num = item.number ?? item.position ?? (typeof item.position === "number" ? String(item.position) : undefined);
+        const duration =
+          item.duration ??
+          (typeof item.durationSec === "number" && item.durationSec > 0
+            ? `${Math.floor(item.durationSec / 60)}:${String(item.durationSec % 60).padStart(2, "0")}`
+            : undefined);
+        return {
+          number: num ? String(num) : `${idx + 1}`,
+          title: String(item.title || item.name || ""),
+          ...(duration ? { duration: String(duration) } : {}),
+        };
+      }
+      return null;
+    })
+    .filter((t: Track | null): t is Track => Boolean(t && t.title));
 
   return (
     <div className="flex flex-col h-full bg-neutral-950 text-white rounded-3xl overflow-hidden border border-neutral-800 shadow-2xl">
@@ -117,23 +142,31 @@ export function VinylCulturalMode({ save, entity, primarySource, creatorAffiliat
               ))}
             </div>
           </div>
-        ) : (
+        ) : entity?.summary ? (
           <div className="p-4 rounded-2xl bg-neutral-900/40 border border-neutral-800/60 space-y-2">
             <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">
               Album Liner Notes
             </span>
             <p className="text-xs text-neutral-300 leading-relaxed">
-              {entity?.summary || `Full studio recording release by ${artist}.`}
+              {entity.summary}
+            </p>
+          </div>
+        ) : (
+          <div className="p-4 rounded-2xl bg-neutral-900/40 border border-neutral-800/60">
+            <p className="text-xs text-neutral-400 leading-relaxed">
+              No liner notes or tracklist recorded yet.
             </p>
           </div>
         )}
 
         {/* Pressing Specs & 3-Action Providers */}
         <div className="pt-3 border-t border-neutral-800 space-y-2">
-          <div className="flex items-center justify-between font-mono text-[10px] text-neutral-400">
-            <span>LABEL: <strong className="text-neutral-300">{recordLabel}</strong></span>
-            <span>CATALOG: <strong className="text-neutral-300">{catalogNumber}</strong></span>
-          </div>
+          {(recordLabel || catalogNumber) && (
+            <div className="flex items-center justify-between font-mono text-[10px] text-neutral-400">
+              {recordLabel && <span>LABEL: <strong className="text-neutral-300">{recordLabel}</strong></span>}
+              {catalogNumber && <span>CATALOG: <strong className="text-neutral-300">{catalogNumber}</strong></span>}
+            </div>
+          )}
 
           {entity && (
             <div className="bg-white/95 dark:bg-neutral-900 rounded-xl px-3 py-1 text-neutral-900 dark:text-neutral-100">

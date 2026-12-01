@@ -62,7 +62,7 @@ export async function createBoardSplitCheckoutSession(
 
   // 2. Resolve Curator
   const [curator] = await db
-    .select()
+    .select({ id: users.id, username: users.username, affiliateTags: users.affiliateTags })
     .from(users)
     .where(eq(users.id, board.userId))
     .limit(1);

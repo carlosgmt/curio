@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { db, users, type User, type UserSession } from "@/db";
+import { db, users, USER_CORE_COLUMNS, type User, type UserSession } from "@/db";
 import { eq, or } from "drizzle-orm";
 import {
   createSession,
@@ -113,7 +113,7 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
 
   // Check email uniqueness
   const [existingEmail] = await db
-    .select()
+    .select({ id: users.id })
     .from(users)
     .where(eq(users.email, email))
     .limit(1);
@@ -124,7 +124,7 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
 
   // Check username uniqueness
   const [existingUsername] = await db
-    .select()
+    .select({ id: users.id })
     .from(users)
     .where(eq(users.username, username))
     .limit(1);
@@ -135,7 +135,7 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
 
   const passwordHash = hashPassword(password);
 
-  const [createdUser] = await db
+  const [createdCoreUser] = await db
     .insert(users)
     .values({
       email,
@@ -146,8 +146,9 @@ export async function registerUser(input: RegisterInput): Promise<AuthResult> {
       isPro: false,
       aiCreditsRemaining: 25,
     })
-    .returning();
+    .returning(USER_CORE_COLUMNS);
 
+  const createdUser: User = { ...createdCoreUser, googleSyncTokens: null };
   const { session, token, cookie } = await createSession(createdUser.id);
 
   return {
@@ -174,8 +175,8 @@ export async function loginUser(input: LoginInput): Promise<AuthResult> {
     throw new AuthError("Username/email and password are required", 400);
   }
 
-  const [user] = await db
-    .select()
+  const [coreUser] = await db
+    .select(USER_CORE_COLUMNS)
     .from(users)
     .where(
       or(
@@ -185,11 +186,13 @@ export async function loginUser(input: LoginInput): Promise<AuthResult> {
     )
     .limit(1);
 
-  if (!user || !user.passwordHash) {
+  if (!coreUser || !coreUser.passwordHash) {
     throw new AuthError("Invalid username/email or password", 401);
   }
 
-  const isValid = verifyPassword(password, user.passwordHash);
+  const user: User = { ...coreUser, googleSyncTokens: null };
+
+  const isValid = verifyPassword(password, coreUser.passwordHash);
   if (!isValid) {
     throw new AuthError("Invalid username/email or password", 401);
   }

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { db, users, type User } from "@/db";
+import { db, sqlite, users, type User } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth, toSafeUser, type SafeUser } from "@/lib/auth/service";
+import { handleV2GoodreadsSync } from "@/lib/v2/api/verticals";
 import { getOrCreateDefaultUser } from "@/lib/ingest/cascade";
 import { parseGoodreadsCSV } from "@/lib/importers/goodreads";
 import {
@@ -32,6 +34,10 @@ async function resolveSyncCaller(req: NextRequest): Promise<SafeUser | User> {
 export async function GET(req: NextRequest) {
   try {
     const user = await resolveSyncCaller(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = await handleV2GoodreadsSync(sqlite, user.id, "GET");
+      return NextResponse.json(res.body, { status: res.status });
+    }
     try {
       getOrCreateSyncSecret();
     } catch {
@@ -72,6 +78,10 @@ export async function POST(req: NextRequest) {
   try {
     const user = await resolveSyncCaller(req);
     const body = await req.json().catch(() => ({}));
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = await handleV2GoodreadsSync(sqlite, user.id, "POST", body);
+      return NextResponse.json(res.body, { status: res.status });
+    }
 
     const [freshUser] = await db
       .select()
@@ -209,6 +219,10 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const user = await resolveSyncCaller(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = await handleV2GoodreadsSync(sqlite, user.id, "DELETE");
+      return NextResponse.json(res.body, { status: res.status });
+    }
     clearGoodreadsAuthRecord(user.id);
 
     const [freshUser] = await db

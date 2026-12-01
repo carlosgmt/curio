@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { updateSaveCustomAttributes } from "@/lib/curio-learns/attributes";
-import { db, userSaves, globalEntities } from "@/db";
+import { db, userSaves, globalEntities, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq } from "drizzle-orm";
 import { requireAuth, AuthError } from "@/lib/auth/service";
+import {
+  handleLegacyCustomFieldsGet,
+  handleLegacyCustomFieldsPost,
+} from "@/lib/v2/api/saves";
 
 const updateCustomFieldsSchema = z.object({
   customValues: z.record(z.string(), z.unknown()),
@@ -16,6 +21,24 @@ export async function POST(
   try {
     const { user } = await requireAuth(req);
     const { id: saveId } = await params;
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const body = await req.json();
+      const parsed = updateCustomFieldsSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: "Invalid payload", details: parsed.error },
+          { status: 400 }
+        );
+      }
+      const res = await handleLegacyCustomFieldsPost(
+        sqlite,
+        saveId,
+        user.id,
+        parsed.data.customValues
+      );
+      return NextResponse.json(res.body, { status: res.status });
+    }
 
     const [save] = await db
       .select()
@@ -63,6 +86,10 @@ export async function GET(
   try {
     const { user } = await requireAuth(req);
     const { id: saveId } = await params;
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = handleLegacyCustomFieldsGet(sqlite, saveId, user.id);
+      return NextResponse.json(res.body, { status: res.status });
+    }
     const [save] = await db
       .select({
         save: userSaves,

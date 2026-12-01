@@ -321,6 +321,17 @@ export function CardLightboxModal({
     setWished(Boolean(card?.save.wishlist));
   }, [card?.save.id, card?.save.wishlist]);
   const [connections, setConnections] = useState<ConnectedItem[]>([]);
+  const [inferredSuggestions, setInferredSuggestions] = useState<
+    Array<{
+      edgeId: string;
+      relationType: string;
+      confidence: number;
+      item: { id: string; title: string; kind: string; primaryDomain: string | null };
+    }>
+  >([]);
+  const [edgeActionBusyId, setEdgeActionBusyId] = useState<string | null>(null);
+  const [promotingOwned, setPromotingOwned] = useState(false);
+  const [promoteOwnedMsg, setPromoteOwnedMsg] = useState<string | null>(null);
   const [isWearHistoryOpen, setIsWearHistoryOpen] = useState(false);
   const [showAllWearLinks, setShowAllWearLinks] = useState(false);
   const [showAllAutoCoWear, setShowAllAutoCoWear] = useState(false);
@@ -370,9 +381,11 @@ export function CardLightboxModal({
   // Load custom types from ontology (owner-only)
   useEffect(() => {
     if (!isOpen || readOnly) return;
+    let cancelled = false;
     apiFetch("/api/v1/types")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
+        if (cancelled) return;
         if (Array.isArray(data?.types)) {
           const builtinPaths = new Set(BUILTIN_ARCHETYPES.map((a) => a.typePath.toLowerCase()));
           const extras: ArchetypeOption[] = data.types
@@ -387,6 +400,9 @@ export function CardLightboxModal({
         }
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, readOnly]);
 
   const headingId = useId();
@@ -473,6 +489,7 @@ export function CardLightboxModal({
     loadBoardMemberships(card);
 
     // Load connections if not already hydrated on card
+    let cancelled = false;
     if (card.connections !== undefined) {
       setConnections(card.connections);
     } else if (card.save.isPrivateMemo || readOnly) {
@@ -481,13 +498,85 @@ export function CardLightboxModal({
       apiFetch(`/api/v1/connections?saveId=${card.save.id}`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data?.connections) {
+          if (!cancelled && data?.connections) {
             setConnections(data.connections);
           }
         })
         .catch(() => {});
     }
+
+    setPromoteOwnedMsg(null);
+    if (card.save.isPrivateMemo || readOnly) {
+      setInferredSuggestions([]);
+    } else {
+      apiFetch(`/api/v1/edges?itemId=${encodeURIComponent(card.save.id)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (cancelled) return;
+          const suggestions = Array.isArray(data?.partitioned?.inferredSuggestions)
+            ? data.partitioned.inferredSuggestions
+            : [];
+          setInferredSuggestions(suggestions);
+        })
+        .catch(() => {
+          if (!cancelled) setInferredSuggestions([]);
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [card, isOpen, readOnly, loadBoardMemberships]);
+
+  const handleEdgeReview = async (edgeId: string, action: "confirm" | "dismiss") => {
+    if (!card || edgeActionBusyId) return;
+    setEdgeActionBusyId(edgeId);
+    try {
+      const res = await apiFetch(`/api/v1/edges/${encodeURIComponent(edgeId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (res.ok) {
+        setInferredSuggestions((prev) => prev.filter((s) => s.edgeId !== edgeId));
+        if (action === "confirm") {
+          const connRes = await apiFetch(`/api/v1/connections?saveId=${card.save.id}`);
+          if (connRes.ok) {
+            const connData = await connRes.json().catch(() => null);
+            if (connData?.connections) setConnections(connData.connections);
+          }
+        }
+      }
+    } finally {
+      setEdgeActionBusyId(null);
+    }
+  };
+
+  const handlePromoteOwned = async () => {
+    if (!card || promotingOwned) return;
+    setPromotingOwned(true);
+    setPromoteOwnedMsg(null);
+    try {
+      const res = await apiFetch(`/api/v1/items/${encodeURIComponent(card.save.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stance: "owned" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setPromoteOwnedMsg(data?.error || "Could not mark owned.");
+        return;
+      }
+      setWished(false);
+      setPromoteOwnedMsg(
+        data?.purchaseHubSync
+          ? "Marked owned · synced to Purchase Hub"
+          : "Marked owned (queued for Purchase Hub)"
+      );
+      onCardUpdated?.({ ...card.save, wishlist: false }, card.entity);
+    } finally {
+      setPromotingOwned(false);
+    }
+  };
 
   const handleUnlinkConnection = async (connectionId: string) => {
     try {
@@ -1365,6 +1454,65 @@ export function CardLightboxModal({
         </div>
       )}
 
+      {/* v2 Suggested Connections (Confirm / Dismiss) */}
+      {!readOnly && inferredSuggestions.length > 0 && (
+        <div
+          data-testid="inferred-edges-panel"
+          className="p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-950/60 border border-neutral-200 dark:border-neutral-800 space-y-2 text-xs"
+        >
+          <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">
+            Suggested Connections ({inferredSuggestions.length})
+          </span>
+          <div className="divide-y divide-neutral-200/70 dark:divide-neutral-800">
+            {inferredSuggestions.map((s) => {
+              const relLabel =
+                s.relationType === "MOUNTED_ON"
+                  ? "Mounted on"
+                  : s.relationType === "ACCESSORY_FOR"
+                  ? "Accessory for"
+                  : s.relationType === "USED_WITH"
+                  ? "Used with"
+                  : s.relationType === "COMPATIBLE_WITH"
+                  ? "Compatible"
+                  : s.relationType === "ABOUT"
+                  ? "Referenced"
+                  : s.relationType.toLowerCase().replace(/_/g, " ");
+              const busy = edgeActionBusyId === s.edgeId;
+              return (
+                <div key={s.edgeId} className="py-1.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 mr-1.5">
+                      {relLabel}
+                    </span>
+                    <span className="font-medium text-neutral-800 dark:text-neutral-200 truncate">
+                      {s.item.title}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleEdgeReview(s.edgeId, "confirm")}
+                      className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900 hover:opacity-90 disabled:opacity-50 transition-opacity duration-150 cursor-pointer"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleEdgeReview(s.edgeId, "dismiss")}
+                      className="px-2 py-0.5 rounded-md text-[11px] font-medium border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Closet Wear History (collapsed by default to keep Lightbox uncluttered) */}
       {(wearLinks.length > 0 || autoCoWearPairs.length > 0) && (
         <div
@@ -1646,6 +1794,112 @@ export function CardLightboxModal({
                 >
                   Open Product Manual ↗
                 </a>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Sources & Provenance (v2 observations) + Owned Promotion */}
+      {(() => {
+        const ext = card.entity?.extendedAttributes as Record<string, any> | null | undefined;
+        const obsList = Array.isArray(ext?.observations) ? ext.observations : [];
+        const stance = typeof ext?.stance === "string" ? ext.stance : null;
+        const coreType = (card.entity?.coreType || "").toUpperCase();
+        const canPromoteOwned =
+          !readOnly &&
+          !card.save.isPrivateMemo &&
+          !ext?.purchaseHubProductId &&
+          stance !== "owned" &&
+          (coreType === "PRODUCT" || coreType === "BOOK" || coreType === "MEDIA");
+
+        if (obsList.length === 0 && !canPromoteOwned && !promoteOwnedMsg) return null;
+
+        const sourceLabel = (src: string) => {
+          switch (src) {
+            case "purchase_hub":
+              return "Purchase Hub";
+            case "closet":
+              return "Closet";
+            case "chef":
+              return "Chef";
+            case "instagram":
+              return "Instagram";
+            case "goodreads":
+              return "Goodreads";
+            case "letterboxd":
+              return "Letterboxd";
+            case "filmaffinity":
+              return "FilmAffinity";
+            case "manual_form":
+            case "manual":
+              return "Manual";
+            default:
+              return src;
+          }
+        };
+
+        return (
+          <div
+            data-testid="item-provenance-panel"
+            className="p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-950/60 border border-neutral-200 dark:border-neutral-800 space-y-2 text-xs"
+          >
+            {obsList.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">
+                  Sources &amp; Provenance ({obsList.length})
+                </span>
+                <div className="space-y-1">
+                  {obsList.map((o: any, idx: number) => {
+                    const srcUrl = isSafeHttpOrRelativeUrl(o?.sourceUrl) ? o.sourceUrl : null;
+                    return (
+                      <div key={`${o?.sourceSystem || idx}-${idx}`} className="flex items-center justify-between gap-2 text-[11px]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="px-2 py-0.5 rounded-full bg-neutral-200/70 dark:bg-neutral-800 font-medium text-neutral-800 dark:text-neutral-200">
+                            {sourceLabel(String(o?.sourceSystem || "unknown"))}
+                          </span>
+                          {o?.sourceRole && (
+                            <span className="text-[10px] font-mono text-neutral-400 truncate">
+                              {String(o.sourceRole).replace(/_/g, " ")}
+                            </span>
+                          )}
+                        </div>
+                        {srcUrl && (
+                          <a
+                            href={srcUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[10px] font-mono text-neutral-600 dark:text-neutral-300 hover:underline shrink-0"
+                          >
+                            <span>Source</span>
+                            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {(canPromoteOwned || promoteOwnedMsg) && (
+              <div className="pt-1 flex items-center justify-between gap-2">
+                {canPromoteOwned && (
+                  <button
+                    type="button"
+                    disabled={promotingOwned}
+                    onClick={handlePromoteOwned}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+                  >
+                    <ShoppingBag className="w-3 h-3" aria-hidden="true" />
+                    <span>{promotingOwned ? "Syncing..." : "Mark Owned -> Purchase Hub"}</span>
+                  </button>
+                )}
+                {promoteOwnedMsg && (
+                  <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                    {promoteOwnedMsg}
+                  </span>
+                )}
               </div>
             )}
           </div>

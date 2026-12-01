@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { db, globalEntities, users, userSaves } from "@/db";
+import { db, globalEntities, sqlite, users, userSaves } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth } from "@/lib/auth/service";
 import { getConnectedSavesMap } from "@/lib/connections/service";
 import { computeCinemaStats, toFilmView } from "@/lib/cinema/library";
+import { getV2CinemaFilmsPayload } from "@/lib/v2/projection/legacyViews";
 import { getOrCreateSyncSecret } from "@/lib/sync/goodreadsAuthStore";
 
 export async function GET(req: NextRequest) {
@@ -13,6 +15,10 @@ export async function GET(req: NextRequest) {
       getOrCreateSyncSecret();
     } catch {
       // ignore if read-only
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      return NextResponse.json(getV2CinemaFilmsPayload(sqlite, user.id));
     }
 
     const rows = await db

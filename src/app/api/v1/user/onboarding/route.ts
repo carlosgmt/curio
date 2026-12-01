@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { db, users, userSaves, globalEntities, type SmartList } from "@/db";
+import { db, users, userSaves, globalEntities, sqlite, type SmartList } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq, and, ne } from "drizzle-orm";
 import { requireAuth, toSafeUser, AuthError } from "@/lib/auth/service";
 import { createList } from "@/lib/lists/service";
 import { generateEntityKey } from "@/lib/ingest/cascade";
+import { handleV2OnboardingPost } from "@/lib/v2/api/graphExport";
 
 const onboardingSchema = z.object({
   displayName: z.string().min(1).max(50).optional(),
@@ -95,6 +97,11 @@ export async function POST(req: NextRequest) {
         { error: "Invalid onboarding payload", details: parsed.error },
         { status: 400 }
       );
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = handleV2OnboardingPost(sqlite, user.id, parsed.data);
+      return NextResponse.json(res.body, { status: res.status });
     }
 
     const { displayName, avatarUrl, archetypes } = parsed.data;

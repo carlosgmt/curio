@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { reorderListItems } from "@/lib/lists/service";
 import { requireAuth, AuthError } from "@/lib/auth/service";
-import { db, smartLists } from "@/db";
+import { db, smartLists, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq } from "drizzle-orm";
+import { handleV2ListItemsReorderPut } from "@/lib/v2/api/legacyLists";
 
 const reorderSchema = z.object({
   itemsOrder: z.array(
@@ -22,6 +24,16 @@ export async function PUT(
   try {
     const { user } = await requireAuth(req);
     const { slug } = await params;
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const body = await req.json();
+      const parsed = reorderSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ error: "Invalid payload", details: parsed.error }, { status: 400 });
+      }
+      const res = handleV2ListItemsReorderPut(sqlite, user.id, slug, parsed.data.itemsOrder);
+      return NextResponse.json(res.body, { status: res.status });
+    }
 
     const [list] = await db
       .select()

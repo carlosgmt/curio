@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, globalEntities, smartLists, userSaves } from "@/db";
+import { db, globalEntities, smartLists, sqlite, userSaves } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth } from "@/lib/auth/service";
+import { handleV2LogBookPost } from "@/lib/v2/api/verticals";
 import { resolveBook } from "@/lib/enrichment/providers/books";
 import { generateEntityKey } from "@/lib/ingest/cascade";
 import { computeIdentityFingerprint } from "@/lib/ingest/resolution";
@@ -62,6 +64,11 @@ export async function POST(req: NextRequest) {
         { error: "Invalid book payload", details: parsed.error.format() },
         { status: 400 }
       );
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = await handleV2LogBookPost(sqlite, user.id, parsed.data);
+      return NextResponse.json(res.body, { status: res.status });
     }
 
     const input = parsed.data;

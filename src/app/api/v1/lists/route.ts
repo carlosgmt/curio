@@ -1,7 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { getUserLists, getBoardTree, createList, toggleSaveInLists } from "@/lib/lists/service";
 import { ensureDefaultDomainBoards } from "@/lib/lists/places";
+import {
+  createCollection,
+  toggleItemInCollections,
+} from "@/lib/v2/collections/service";
+import {
+  getV2BoardTreeAsLegacy,
+  getV2UserListsAsLegacy,
+  legacyAutoRulesToQuerySpec,
+  toLegacySmartList,
+} from "@/lib/v2/projection/legacyViews";
 import { requireAuth, AuthError } from "@/lib/auth/service";
 
 const createListSchema = z.object({
@@ -37,6 +49,18 @@ export async function GET(req: NextRequest) {
     const parentIdParam = searchParams.get("parentId");
     const asTree = searchParams.get("tree") === "true";
     const syncDefaults = searchParams.get("syncDefaults") === "1";
+
+    if (shouldUseV2(sqlite, user.id)) {
+      if (asTree) {
+        const tree = getV2BoardTreeAsLegacy(sqlite, user.id);
+        return NextResponse.json({ tree });
+      }
+      const lists = getV2UserListsAsLegacy(sqlite, user.id, {
+        rootOnly,
+        parentId: parentIdParam !== null ? (parentIdParam === "null" ? null : parentIdParam) : undefined,
+      });
+      return NextResponse.json({ lists });
+    }
 
     if (syncDefaults) {
       await ensureDefaultDomainBoards(user.id);
@@ -74,6 +98,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (shouldUseV2(sqlite, user.id)) {
+      const col = createCollection(sqlite, user.id, {
+        title: parsed.data.title,
+        slug: parsed.data.slug,
+        description: parsed.data.description,
+        parentId: parsed.data.parentId ? parsed.data.parentId : null,
+        positionIndex: parsed.data.positionIndex,
+        visibility: parsed.data.visibility,
+        defaultLayout: parsed.data.defaultLayout as any,
+        querySpec: legacyAutoRulesToQuerySpec(parsed.data.autoRules),
+      });
+      return NextResponse.json({ success: true, list: toLegacySmartList(col) }, { status: 201 });
+    }
+
     const list = await createList(user.id, {
       ...parsed.data,
       parentId: parsed.data.parentId ? parsed.data.parentId : null,
@@ -99,6 +137,11 @@ export async function PUT(req: NextRequest) {
         { error: "Invalid payload", details: parsed.error },
         { status: 400 }
       );
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      toggleItemInCollections(sqlite, user.id, parsed.data.saveId, parsed.data.listIds);
+      return NextResponse.json({ success: true });
     }
 
     const result = await toggleSaveInLists(parsed.data.saveId, parsed.data.listIds, user.id);

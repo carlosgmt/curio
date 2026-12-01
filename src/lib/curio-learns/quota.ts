@@ -42,7 +42,11 @@ export async function checkAndConsumeCredit(
     throw new Error("Cost must be a positive integer >= 1");
   }
 
-  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  const [user] = await db
+    .select({ isPro: users.isPro, aiCreditsRemaining: users.aiCreditsRemaining, aiCreditsResetAt: users.aiCreditsResetAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
   if (!user) {
     return {
       allowed: false,
@@ -83,7 +87,11 @@ export async function checkAndConsumeCredit(
     sql`UPDATE users SET ai_credits_remaining = ai_credits_remaining - ${cost} WHERE id = ${userId} AND ai_credits_remaining >= ${cost}`
   );
 
-  const [freshUser] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  const [freshUser] = await db
+    .select({ aiCreditsRemaining: users.aiCreditsRemaining, aiCreditsResetAt: users.aiCreditsResetAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
   const remaining = freshUser ? freshUser.aiCreditsRemaining : 0;
 
   if (result.changes === 0) {
@@ -113,7 +121,11 @@ export async function getUserQuotaStatus(
 ): Promise<UserQuotaStatus> {
   const now = options?.now || new Date();
 
-  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  const [user] = await db
+    .select({ isPro: users.isPro, aiCreditsRemaining: users.aiCreditsRemaining, aiCreditsResetAt: users.aiCreditsResetAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
   if (!user) {
     throw new Error(`User with ID ${userId} not found`);
   }

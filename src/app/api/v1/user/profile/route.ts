@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { db, users } from "@/db";
+import { db, users, USER_CORE_COLUMNS } from "@/db";
 import { eq } from "drizzle-orm";
 import { requireAuth, toSafeUser, AuthError } from "@/lib/auth/service";
 
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
     const { user } = await requireAuth(req);
 
     const [dbUser] = await db
-      .select()
+      .select(USER_CORE_COLUMNS)
       .from(users)
       .where(eq(users.id, user.id))
       .limit(1);
@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      user: toSafeUser(dbUser),
+      user: toSafeUser({ ...dbUser, googleSyncTokens: null }),
     });
   } catch (error: any) {
     if (error instanceof AuthError) {
@@ -92,11 +92,11 @@ export async function PATCH(req: NextRequest) {
       .update(users)
       .set(updates)
       .where(eq(users.id, user.id))
-      .returning();
+      .returning(USER_CORE_COLUMNS);
 
     return NextResponse.json({
       success: true,
-      user: toSafeUser(updatedUser),
+      user: toSafeUser({ ...updatedUser, googleSyncTokens: null }),
     });
   } catch (error: any) {
     if (error instanceof AuthError) {

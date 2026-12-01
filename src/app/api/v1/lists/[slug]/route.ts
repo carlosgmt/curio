@@ -1,8 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { db, smartLists } from "@/db";
+import { db, smartLists, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq, or } from "drizzle-orm";
 import { getListBySlugWithItems, updateBoard, deleteBoard } from "@/lib/lists/service";
+import {
+  deleteCollection,
+  getCollectionBySlugWithItems,
+  updateCollection,
+  type CollectionRow,
+} from "@/lib/v2/collections/service";
+import {
+  legacyAutoRulesToQuerySpec,
+  toLegacyListWithSections,
+  toLegacySmartList,
+} from "@/lib/v2/projection/legacyViews";
 import { getOptionalAuth, requireAuth, AuthError } from "@/lib/auth/service";
 import { getOrCreateDefaultUser } from "@/lib/ingest/cascade";
 
@@ -49,6 +61,14 @@ export async function GET(
       }
     }
 
+    if (shouldUseV2(sqlite, viewerUserId)) {
+      const v2Data = getCollectionBySlugWithItems(sqlite, slug, viewerUserId);
+      if (!v2Data) {
+        return NextResponse.json({ error: "List not found" }, { status: 404 });
+      }
+      return NextResponse.json({ success: true, ...toLegacyListWithSections(sqlite, v2Data) });
+    }
+
     const data = await getListBySlugWithItems(slug, viewerUserId);
 
     if (!data) {
@@ -77,6 +97,42 @@ export async function PATCH(
   try {
     const { user } = await requireAuth(req);
     const { slug } = await params;
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const existing = sqlite
+        .prepare(`SELECT * FROM collections WHERE slug = ? OR id = ? LIMIT 1`)
+        .get(slug, slug) as CollectionRow | undefined;
+      if (!existing) {
+        return NextResponse.json({ error: "List not found" }, { status: 404 });
+      }
+      if (existing.owner_id !== user.id) {
+        return NextResponse.json({ error: "Forbidden: You do not own this board" }, { status: 403 });
+      }
+      const body = await req.json();
+      const parsed = updateBoardSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ error: "Invalid payload", details: parsed.error }, { status: 400 });
+      }
+      const updated = updateCollection(sqlite, existing.id, user.id, {
+        title: parsed.data.title,
+        slug: parsed.data.slug,
+        description: parsed.data.description,
+        parentId: parsed.data.parentId,
+        positionIndex: parsed.data.positionIndex,
+        visibility: parsed.data.visibility,
+        defaultLayout: parsed.data.defaultLayout as any,
+        isPaywalled: parsed.data.isPaywalled,
+        accessPriceCents: parsed.data.accessPriceCents,
+        querySpec:
+          parsed.data.autoRules === undefined
+            ? undefined
+            : legacyAutoRulesToQuerySpec(parsed.data.autoRules),
+      });
+      if (!updated) {
+        return NextResponse.json({ error: "List not found" }, { status: 404 });
+      }
+      return NextResponse.json({ success: true, list: toLegacySmartList(updated) });
+    }
 
     const [existing] = await db
       .select()
@@ -123,6 +179,20 @@ export async function DELETE(
   try {
     const { user } = await requireAuth(req);
     const { slug } = await params;
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const existing = sqlite
+        .prepare(`SELECT * FROM collections WHERE slug = ? OR id = ? LIMIT 1`)
+        .get(slug, slug) as CollectionRow | undefined;
+      if (!existing) {
+        return NextResponse.json({ error: "List not found" }, { status: 404 });
+      }
+      if (existing.owner_id !== user.id) {
+        return NextResponse.json({ error: "Forbidden: You do not own this board" }, { status: 403 });
+      }
+      deleteCollection(sqlite, existing.id, user.id);
+      return NextResponse.json({ success: true, deletedId: existing.id, deletedSlug: existing.slug });
+    }
 
     const [existing] = await db
       .select()

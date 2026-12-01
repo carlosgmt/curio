@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, smartLists, listItems, userSaves, globalEntities } from "@/db";
+import { db, smartLists, listItems, userSaves, globalEntities, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq, or } from "drizzle-orm";
 import { AuthError, getOptionalAuth, requireAuth } from "@/lib/auth/service";
+import { handleV2ExportYtMusic } from "@/lib/v2/api/graphExport";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,6 +15,22 @@ export async function POST(req: NextRequest) {
         { success: false, error: "boardId is required" },
         { status: 400 }
       );
+    }
+
+    if (shouldUseV2(sqlite)) {
+      const optAuth = await getOptionalAuth(req);
+      const isStrictOrSession =
+        optAuth?.session !== null ||
+        process.env.NODE_ENV === "production" ||
+        req.headers.get("x-strict-auth") === "true";
+      const res = handleV2ExportYtMusic(
+        sqlite,
+        boardId,
+        optAuth?.user.id ?? null,
+        Boolean(isStrictOrSession),
+        playlistTitle
+      );
+      return NextResponse.json(res.body, { status: res.status });
     }
 
     // 1. Resolve Board

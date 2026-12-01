@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { db, users } from "@/db";
+import { db, sqlite, users } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth } from "@/lib/auth/service";
+import { handleV2FilmAffinitySync } from "@/lib/v2/api/verticals";
 import { parseFilmAffinityCSV, parseFilmAffinityHtml } from "@/lib/importers/filmaffinity";
 import {
   FilmAffinityBlockedError,
@@ -12,6 +14,10 @@ import {
 export async function GET(req: NextRequest) {
   try {
     const { user } = await requireAuth(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = await handleV2FilmAffinitySync(sqlite, user.id, "GET");
+      return NextResponse.json(res.body, { status: res.status });
+    }
     const [freshUser] = await db.select().from(users).where(eq(users.id, user.id)).limit(1);
     const tokens = (freshUser?.googleSyncTokens as Record<string, any>) || {};
     return NextResponse.json({
@@ -33,6 +39,10 @@ export async function POST(req: NextRequest) {
   try {
     const { user } = await requireAuth(req);
     const body = await req.json().catch(() => ({}));
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = await handleV2FilmAffinitySync(sqlite, user.id, "POST", body);
+      return NextResponse.json(res.body, { status: res.status });
+    }
     const [freshUser] = await db.select().from(users).where(eq(users.id, user.id)).limit(1);
     const tokens = (freshUser?.googleSyncTokens as Record<string, any>) || {};
     const isWatchlist = Boolean(body.isWatchlist);
@@ -137,6 +147,10 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const { user } = await requireAuth(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = await handleV2FilmAffinitySync(sqlite, user.id, "DELETE");
+      return NextResponse.json(res.body, { status: res.status });
+    }
     const [freshUser] = await db.select().from(users).where(eq(users.id, user.id)).limit(1);
     const tokens = { ...((freshUser?.googleSyncTokens as Record<string, any>) || {}) };
     delete tokens.filmaffinityUserId;

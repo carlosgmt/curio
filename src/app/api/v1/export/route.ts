@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ZipArchive } from "archiver";
-import { db, users, userSaves, globalEntities, smartLists, listItems } from "@/db";
+import { db, users, userSaves, globalEntities, smartLists, listItems, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq } from "drizzle-orm";
 import { AuthError, requireAuth } from "@/lib/auth/service";
 import { generateListJsonLd } from "@/lib/federation/jsonld";
+import { handleV2ExportData } from "@/lib/v2/api/graphExport";
 
 async function createArchiveBuffer(
   buildFn: (archive: ZipArchive) => Promise<void> | void
@@ -49,7 +51,123 @@ export async function GET(req: NextRequest) {
     }
 
     let targetUserId = auth.user.id;
+    const useV2 = shouldUseV2(sqlite, auth.user.id);
     let user = auth.user;
+    if (useV2) {
+      const v2Data = handleV2ExportData(sqlite, targetUserId, boardId);
+      const v2Saves = v2Data.saves;
+      const v2Lists = v2Data.lists;
+      const v2User = v2Data.user;
+      if (format === "jsonld") {
+        if (boardId) {
+          if (!v2Data.boardJsonLd?.jsonLd) {
+            return NextResponse.json({ error: "Board not found" }, { status: 404 });
+          }
+          return new NextResponse(JSON.stringify(v2Data.boardJsonLd.jsonLd, null, 2), {
+            status: 200,
+            headers: {
+              "Content-Type": "application/ld+json; charset=utf-8",
+              "Content-Disposition": `attachment; filename="${v2Data.boardJsonLd.slug}-jsonld.json"`,
+            },
+          });
+        }
+        const allJsonLd = {
+          "@context": "https://schema.org",
+          "@type": "ItemList",
+          name: `${v2User.displayName || v2User.username}'s Curio Vitrine`,
+          numberOfItems: v2Saves.length,
+          itemListElement: v2Saves.map((s, idx) => ({
+            "@type": "ListItem",
+            position: idx + 1,
+            item: {
+              "@type": "Thing",
+              name: s.entity?.title || s.save.privateTitle || "Curated Item",
+              description: s.entity?.summary || s.save.personalNotes || "",
+              url: s.entity?.canonicalUrl,
+              image: s.entity?.heroImageUrl,
+            },
+          })),
+        };
+        return new NextResponse(JSON.stringify(allJsonLd, null, 2), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/ld+json; charset=utf-8",
+            "Content-Disposition": `attachment; filename="curio-export-jsonld.json"`,
+          },
+        });
+      }
+      if (format === "markdown") {
+        const buffer = await createArchiveBuffer(async (archive) => {
+          for (const item of v2Saves) {
+            const title = item.entity?.title || item.save.privateTitle || "Untitled Item";
+            const filename = `${sanitizeFilename(title)}-${item.save.id.slice(0, 8)}.md`;
+            const frontmatter = [
+              "---",
+              `title: ${JSON.stringify(title)}`,
+              `curator: ${JSON.stringify(v2User.username)}`,
+              `coreType: ${JSON.stringify(item.entity?.coreType || "MEMO")}`,
+              `typePath: ${JSON.stringify(item.save.typePath || item.entity?.typePath || "")}`,
+              `canonicalUrl: ${JSON.stringify(item.entity?.canonicalUrl || "")}`,
+              `tags: ${JSON.stringify(item.save.autoTags)}`,
+              `createdAt: ${JSON.stringify(item.save.createdAt)}`,
+              "---",
+              "",
+              `# ${title}`,
+              "",
+              item.entity?.summary ? `> ${item.entity.summary}\n` : "",
+              item.save.personalNotes ? `\n## Curator Notes\n\n${item.save.personalNotes}\n` : "",
+            ].join("\n");
+            archive.append(frontmatter, { name: filename });
+          }
+        });
+        return new NextResponse(new Uint8Array(buffer), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/zip",
+            "Content-Disposition": 'attachment; filename="curio-markdown-export.zip"',
+          },
+        });
+      }
+      const backupBuffer = await createArchiveBuffer(async (archive) => {
+        const manifest = {
+          version: "3.2",
+          schemaVersion: 2,
+          exportedAt: new Date().toISOString(),
+          user: v2User,
+          saveCount: v2Saves.length,
+          boardCount: v2Lists.length,
+          boards: v2Lists.map((l) => ({ id: l.id, title: l.title, slug: l.slug })),
+        };
+        archive.append(JSON.stringify(manifest, null, 2), { name: "manifest.json" });
+        archive.append(JSON.stringify(v2Saves, null, 2), { name: "data/saves.json" });
+        archive.append(JSON.stringify(v2Lists, null, 2), { name: "data/boards.json" });
+        for (const item of v2Saves) {
+          const title = item.entity?.title || item.save.privateTitle || "Untitled Item";
+          const filename = `notes/${sanitizeFilename(title)}-${item.save.id.slice(0, 8)}.md`;
+          const mdContent = [
+            "---",
+            `title: ${JSON.stringify(title)}`,
+            `canonicalUrl: ${JSON.stringify(item.entity?.canonicalUrl || "")}`,
+            `tags: ${JSON.stringify(item.save.autoTags)}`,
+            `createdAt: ${JSON.stringify(item.save.createdAt)}`,
+            "---",
+            "",
+            `# ${title}`,
+            "",
+            item.save.personalNotes || item.entity?.summary || "No notes provided.",
+          ].join("\n");
+          archive.append(mdContent, { name: filename });
+        }
+      });
+      return new NextResponse(new Uint8Array(backupBuffer), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="curio-backup-${new Date().toISOString().slice(0, 10)}.zip"`,
+        },
+      });
+    }
+
     if (!isStrictOrSession && requestedUserId && requestedUserId !== auth.user.id) {
       const [foundUser] = await db
         .select()

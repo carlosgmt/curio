@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { db, userSessions, users, type User, type UserSession } from "@/db";
+import { db, userSessions, users, USER_CORE_COLUMNS, type User, type UserSession } from "@/db";
 import { eq, and, gt } from "drizzle-orm";
 
 export const SESSION_COOKIE_NAME = "curio_session";
@@ -175,17 +175,18 @@ export async function validateSession(
     return null;
   }
 
-  // Fetch the user
-  const [user] = await db
-    .select()
+  // Fetch the user (explicit projection omits legacy google_sync_tokens column absent in pure v2 DBs)
+  const [coreUser] = await db
+    .select(USER_CORE_COLUMNS)
     .from(users)
     .where(eq(users.id, session.userId))
     .limit(1);
 
-  if (!user) {
+  if (!coreUser) {
     await db.delete(userSessions).where(eq(userSessions.id, session.id));
     return null;
   }
+  const user: User = { ...coreUser, googleSyncTokens: null };
 
   // 7-day sliding window: if less than 3.5 days remain, slide the window by 7 days
   const halfWindowMs = SESSION_DURATION_MS / 2;

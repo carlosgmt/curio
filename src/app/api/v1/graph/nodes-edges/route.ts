@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, userSaves, globalEntities, entryConnections } from "@/db";
+import { db, userSaves, globalEntities, entryConnections, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq } from "drizzle-orm";
 import { AuthError, requireAuth } from "@/lib/auth/service";
+import { handleV2GraphNodesEdges } from "@/lib/v2/api/graphExport";
 
 export async function GET(req: NextRequest) {
   try {
@@ -18,6 +20,10 @@ export async function GET(req: NextRequest) {
     }
 
     const targetUserId = !isStrictOrSession && requestedUserId ? requestedUserId : auth.user.id;
+
+    if (shouldUseV2(sqlite, targetUserId)) {
+      return NextResponse.json(handleV2GraphNodesEdges(sqlite, targetUserId));
+    }
 
     // 1. Fetch user saves
     const saves = await db

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
-import { db, entitySources, globalEntities, userSaves } from "@/db";
+import { db, entitySources, globalEntities, sqlite, userSaves } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth } from "@/lib/auth/service";
 import { generateEntityKey } from "@/lib/ingest/cascade";
+import { handleV2ClipCapture } from "@/lib/v2/api/capture";
 import {
   classifyClipDestination,
   normalizeClipCurrency,
@@ -21,6 +23,11 @@ export async function POST(req: NextRequest) {
         { error: "Invalid clip payload: valid http/https url required" },
         { status: 400 }
       );
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = await handleV2ClipCapture(sqlite, user.id, clip);
+      return NextResponse.json(res.body, { status: res.status });
     }
 
     const classification = classifyClipDestination(clip);

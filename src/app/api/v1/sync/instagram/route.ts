@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { db, users, type User } from "@/db";
+import { db, sqlite, users, type User } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth, toSafeUser, type SafeUser } from "@/lib/auth/service";
+import {
+  handleV2InstagramDelete,
+  handleV2InstagramGet,
+  handleV2InstagramPost,
+} from "@/lib/v2/api/verticals";
 import { getOrCreateDefaultUser } from "@/lib/ingest/cascade";
 import { verifySyncSecret } from "@/lib/sync/goodreadsAuthStore";
 import {
@@ -31,6 +37,9 @@ async function resolveSyncCaller(req: NextRequest): Promise<SafeUser | User> {
 export async function GET(req: NextRequest) {
   try {
     const user = await resolveSyncCaller(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      return NextResponse.json(handleV2InstagramGet(sqlite, user.id));
+    }
     const [freshUser] = await db
       .select()
       .from(users)
@@ -63,6 +72,10 @@ export async function POST(req: NextRequest) {
   try {
     const user = await resolveSyncCaller(req);
     const body = await req.json().catch(() => ({}));
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = await handleV2InstagramPost(sqlite, user.id, body);
+      return NextResponse.json(res.body, { status: res.status });
+    }
 
     // Mode 1: Meta Data Export JSON backfill
     if (body?.exportJson !== undefined) {
@@ -142,6 +155,9 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const user = await resolveSyncCaller(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      return NextResponse.json(handleV2InstagramDelete(sqlite, user.id));
+    }
     clearInstagramAuthRecord(user.id);
 
     const [freshUser] = await db

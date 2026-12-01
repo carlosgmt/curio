@@ -1,6 +1,10 @@
 import { NextRequest } from "next/server";
-import { getListBySlugWithItems } from "@/lib/lists/service";
+import { sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
+import { generateV2RssFeed } from "@/lib/federation/v2";
 import { generateRssFeed } from "@/lib/federation/rss";
+import { getListBySlugWithItems } from "@/lib/lists/service";
+import { getCollectionBySlugWithItems } from "@/lib/v2/collections/service";
 
 export async function GET(
   req: NextRequest,
@@ -8,6 +12,28 @@ export async function GET(
 ) {
   try {
     const { slug } = await params;
+    const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3000";
+    const proto = req.headers.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
+    const baseUrl = `${proto}://${host}`;
+
+    if (shouldUseV2(sqlite)) {
+      const v2Data = getCollectionBySlugWithItems(sqlite, slug, null);
+      if (!v2Data) {
+        return new Response("List not found", { status: 404 });
+      }
+      if (v2Data.collection.visibility === "PRIVATE") {
+        return new Response("Access denied: This list is private", { status: 403 });
+      }
+      const rssXml = generateV2RssFeed(sqlite, v2Data, baseUrl);
+      return new Response(rssXml, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/rss+xml; charset=utf-8",
+          "Cache-Control": "public, max-age=60, s-maxage=300",
+        },
+      });
+    }
+
     const data = await getListBySlugWithItems(slug);
 
     if (!data) {
@@ -17,10 +43,6 @@ export async function GET(
     if (data.list.visibility === "PRIVATE") {
       return new Response("Access denied: This list is private", { status: 403 });
     }
-
-    const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3000";
-    const proto = req.headers.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
-    const baseUrl = `${proto}://${host}`;
 
     const allItems = data.sections.flatMap((s) => s.items);
     const rssXml = generateRssFeed(data.list, allItems, baseUrl, data.owner);

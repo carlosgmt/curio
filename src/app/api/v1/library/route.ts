@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, or } from "drizzle-orm";
-import { db, globalEntities, users, userSaves } from "@/db";
+import { db, globalEntities, sqlite, users, userSaves } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth } from "@/lib/auth/service";
 import { getConnectedSavesMap } from "@/lib/connections/service";
 import { computeLibraryStats, toLibraryBookView } from "@/lib/books/library";
 import { findDuplicateBookGroups } from "@/lib/books/deduplicate";
+import { getV2LibraryBooksPayload } from "@/lib/v2/projection/legacyViews";
 import {
   getGoodreadsAuthRecord,
   getOrCreateSyncSecret,
@@ -19,6 +21,23 @@ export async function GET(req: NextRequest) {
       getOrCreateSyncSecret();
     } catch {
       // ignore if read-only in tests
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const v2Payload = getV2LibraryBooksPayload(sqlite, user.id);
+      const authRec = getGoodreadsAuthRecord(user.id);
+      const hasCookie = Boolean(authRec?.cookie);
+      return NextResponse.json({
+        ...v2Payload,
+        goodreadsStatus: {
+          ...v2Payload.goodreadsStatus,
+          configured: Boolean(
+            (authRec?.goodreadsUserId || v2Payload.goodreadsStatus.goodreadsUserId) && hasCookie
+          ),
+          goodreadsUserId: authRec?.goodreadsUserId || v2Payload.goodreadsStatus.goodreadsUserId,
+          hasCookie,
+        },
+      });
     }
 
     const rows = await db

@@ -3,6 +3,14 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { db, sqlite, userSaves, globalEntities, smartLists, entryConnections } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
+import {
+  getV2TelemetryCounts,
+  handleV2McpCapture,
+  handleV2McpListBoards,
+  handleV2McpSearch,
+  handleV2McpTasteGraph,
+} from "@/lib/v2/mcp/handlers";
 import { getOrCreateDefaultUser, ingestCapture } from "@/lib/ingest/cascade";
 import { hybridSearch, generateEmbedding } from "@/lib/search/vector";
 import { getDatabaseTelemetry } from "@/lib/system/telemetry";
@@ -35,6 +43,13 @@ export function createCurioMcpServer() {
     async (args) => {
       try {
         const user = await getOrCreateDefaultUser();
+
+        if (shouldUseV2(sqlite, user.id)) {
+          const payload = await handleV2McpCapture(sqlite, user.id, args);
+          return {
+            content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+          };
+        }
 
         if (args.isPrivateMemo) {
           // Strictly isolate as private memo
@@ -142,6 +157,13 @@ export function createCurioMcpServer() {
         const limit = args.limit || 10;
         const { scopes, isConfigured } = getUserMcpScopes(user.id);
 
+        if (shouldUseV2(sqlite, user.id)) {
+          const payload = await handleV2McpSearch(sqlite, user.id, args, { scopes });
+          return {
+            content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+          };
+        }
+
         const results = await hybridSearch({
           userId: user.id,
           query: args.query,
@@ -211,6 +233,7 @@ export function createCurioMcpServer() {
     async (args) => {
       try {
         const telemetry = await getDatabaseTelemetry();
+        const v2Counts = shouldUseV2(sqlite) ? getV2TelemetryCounts(sqlite) : undefined;
         if (!args.detailed) {
           const summary = {
             storage: {
@@ -220,6 +243,7 @@ export function createCurioMcpServer() {
               integrity: telemetry.storage.integrityCheck,
             },
             counts: telemetry.counts,
+            ...(v2Counts ? { v2Counts } : {}),
             cacheEfficiency: {
               hitRatePercent: `${telemetry.cache.cacheHitRatePercent}%`,
               hits: telemetry.cache.cacheHitCount,
@@ -233,7 +257,12 @@ export function createCurioMcpServer() {
         }
 
         return {
-          content: [{ type: "text", text: JSON.stringify(telemetry, null, 2) }],
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(v2Counts ? { ...telemetry, v2Counts } : telemetry, null, 2),
+            },
+          ],
         };
       } catch (err: any) {
         return {
@@ -254,6 +283,14 @@ export function createCurioMcpServer() {
     async (args) => {
       try {
         const user = await getOrCreateDefaultUser();
+        const { scopes } = getUserMcpScopes(user.id);
+
+        if (shouldUseV2(sqlite, user.id)) {
+          const payload = handleV2McpListBoards(sqlite, user.id, args, scopes);
+          return {
+            content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+          };
+        }
 
         let query = `
           SELECT 
@@ -280,7 +317,6 @@ export function createCurioMcpServer() {
         query += ` ORDER BY sl.created_at DESC`;
 
         const allBoards = sqlite.prepare(query).all(...params) as Array<any>;
-        const { scopes } = getUserMcpScopes(user.id);
         const boards = allBoards.filter((b) => {
           const domain = resolveBoardMcpDomain(String(b.slug || ""));
           return !domain || scopes[domain];
@@ -343,6 +379,16 @@ export async function handleGetUserTasteGraph(args: {
   userId?: string;
 }) {
   const user = args.userId ? { id: args.userId } : await getOrCreateDefaultUser();
+
+  if (shouldUseV2(sqlite, user.id)) {
+    const v2Graph = handleV2McpTasteGraph(sqlite, user.id, args);
+    const clusters =
+      args.includeClusters !== false ? await getPrecomputedClusters(user.id) : [];
+    return {
+      ...v2Graph,
+      clusters,
+    };
+  }
 
   // 1. Fetch public/curated saves only (STRICT PRIVACY: Exclude private memos)
   const saves = await db

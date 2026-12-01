@@ -1,0 +1,547 @@
+import type Database from "better-sqlite3";
+import crypto from "crypto";
+import type { ItemKind, OwnerScope } from "@/db/v2/facets";
+import type { V2ItemRow } from "@/db/v2/visibility";
+import {
+  createItem,
+  getItemDetails,
+  type CreateV2ItemInput,
+  type V2ItemDetails,
+} from "@/lib/v2/items/service";
+import {
+  isPrivateUrl,
+  normalizePublicUrl,
+  upsertIdentifiers,
+  upsertObservation,
+} from "@/lib/v2/ingest/resolver";
+import type { V2SyncRecord } from "./engine";
+
+export interface PurchaseHubRawItem {
+  product_id: string;
+  canonical_name: string;
+  brand?: string | null;
+  model_number?: string | null;
+  category?: string | null;
+  item_kind?: string | null;
+  owner_scope?: string | null;
+  ownership_status?: string | null;
+  collections?: string[] | null;
+  tags?: string[] | null;
+  location?: string | null;
+  manual_url?: string | null;
+  has_manual?: boolean;
+  image_url?: string | null;
+  image_filename?: string | null;
+  source_url?: string | null;
+  first_bought?: string | null;
+  last_bought?: string | null;
+  native_currency?: string | null;
+  total_spent?: number | null;
+  total_spent_eur?: number | null;
+  warranty_until?: string | null;
+  retailers?: string | null;
+  notes?: string | null;
+  closet_exported?: boolean;
+  updated_at?: string | null;
+}
+
+export type SyncFetchFn = typeof fetch;
+
+export function getPurchaseHubApiBaseUrl(): string {
+  return (process.env.PURCHASE_HUB_API_URL || "http://127.0.0.1:8760").replace(/\/+$/, "");
+}
+
+function mapOwnerScope(raw: string | null | undefined): OwnerScope {
+  const s = (raw ?? "personal").toLowerCase().trim();
+  if (s === "home") return "home";
+  if (s === "elena" || s === "matilda" || s === "family") return "family";
+  if (s === "shared") return "shared";
+  return "personal";
+}
+
+function toPurchaseHubOwnerScope(scope: OwnerScope): "home" | "personal" {
+  return scope === "personal" ? "personal" : "home";
+}
+
+function mapPurchaseHubCategory(kind: ItemKind, subtype?: string | null, domain?: string | null): string {
+  if (kind === "book" || kind === "film" || kind === "music" || kind === "game") return "Books & Media";
+  if (domain === "cycling" || subtype === "bicycle" || subtype === "cycling_accessory") {
+    return "Sports & Outdoors";
+  }
+  if (subtype === "electronics" || subtype === "audio") return "Electronics";
+  if (subtype === "furniture") return "Furniture";
+  if (subtype === "appliance") return "Appliances";
+  if (subtype === "tool") return "Tools & DIY";
+  if (subtype === "toy") return "Baby & Kids";
+  if (subtype === "home") return "Home & Kitchen";
+  return "Other";
+}
+
+export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRecord {
+  const catLower = (raw.category ?? "Other").trim().toLowerCase();
+  const isApparel = Boolean(raw.closet_exported) || catLower === "apparel";
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags.map((t) => t.trim()).filter((t) => t && !t.toLowerCase().startsWith("owner:"))
+    : [];
+  const textProbe = `${raw.canonical_name} ${raw.brand ?? ""} ${tags.join(" ")}`.toLowerCase();
+
+  let kind: ItemKind = "product";
+  let subtype: string | null = null;
+  let silhouette = "product_card";
+  let primaryDomain: string | null = null;
+
+  if (isApparel) {
+    kind = "garment";
+    subtype = "garment";
+    silhouette = "tall_portrait";
+    primaryDomain = "wardrobe";
+  } else if (raw.retailers === "google_play" || /\bkomoot\b/i.test(raw.canonical_name)) {
+    kind = "software";
+    subtype = "app";
+    primaryDomain = /\b(komoot|bike|cycling)\b/i.test(textProbe) ? "cycling" : null;
+  } else if (catLower === "books & media" || catLower === "books and media") {
+    if (/\b(nvme|ssd|usb|cable|kindle|tablet)\b/.test(textProbe)) {
+      kind = "product";
+      subtype = "electronics";
+      primaryDomain = "home_office";
+    } else if (/\b(playstation|xbox|nintendo|steam|game|baldur|cyberpunk)\b/.test(textProbe)) {
+      kind = "game";
+      subtype = "videogame";
+      silhouette = "tall_portrait";
+      primaryDomain = "gaming";
+    } else {
+      kind = "book";
+      subtype = "book";
+      silhouette = "book_jacket";
+      primaryDomain = "reading";
+    }
+  } else if (/\b(cannondale|e-?bike|bicycle|bicicleta|gotour)\b/.test(textProbe)) {
+    kind = "product";
+    subtype = "bicycle";
+    primaryDomain = "cycling";
+  } else if (
+    /\b(topeak|mudhugger|ass savers|crankbrothers|bbb front fellow|garmin edge|tacx|rfr|cleats|cycling|airtag bike)\b/.test(
+      textProbe
+    )
+  ) {
+    kind = "product";
+    subtype = /\bgarmin edge\b/.test(textProbe) ? "electronics" : "cycling_accessory";
+    primaryDomain = "cycling";
+  } else if (catLower === "electronics") {
+    subtype = "electronics";
+    primaryDomain = "home_office";
+  } else if (catLower === "furniture") {
+    subtype = "furniture";
+    primaryDomain = "home";
+  } else if (catLower === "appliances") {
+    subtype = "appliance";
+    primaryDomain = "home";
+  } else if (catLower === "home & kitchen") {
+    subtype = "home";
+    primaryDomain = "home";
+  } else if (catLower === "tools & diy") {
+    subtype = "tool";
+    primaryDomain = "diy";
+  } else if (catLower === "baby & kids") {
+    subtype = "toy";
+    primaryDomain = "kids";
+  }
+
+  const pricePaidCents =
+    typeof raw.total_spent === "number" && raw.total_spent > 0
+      ? Math.round(raw.total_spent * 100)
+      : null;
+
+  const isPriv = isPrivateUrl(raw.source_url);
+  const publicUrl = isPriv ? null : normalizePublicUrl(raw.source_url);
+
+  const stanceMap: Record<string, V2SyncRecord["stance"]> = {
+    owned: "owned",
+    sold: "sold",
+    disposed: "retired",
+    returned: "archived",
+    gifted: "archived",
+  };
+  const stance = stanceMap[(raw.ownership_status ?? "owned").toLowerCase()] ?? "owned";
+
+  return {
+    sourceSystem: "purchase_hub",
+    externalId: raw.product_id,
+    ingestionChannel: "sync",
+    sourceRole: "authoritative_ownership",
+    attachOnly: isApparel,
+    kind,
+    subtype,
+    silhouette,
+    title: raw.canonical_name,
+    brandOrCreator: raw.brand ?? null,
+    model: raw.model_number ?? null,
+    primaryDomain,
+    domains: primaryDomain ? [primaryDomain] : [],
+    heroImageUrl: raw.image_url ?? null,
+    canonicalUrl: publicUrl,
+    stance,
+    ownerScope: mapOwnerScope(raw.owner_scope),
+    locationLabel: raw.location ?? null,
+    pricePaidCents,
+    pricePaidCurrency: pricePaidCents !== null ? (raw.native_currency ?? "CHF") : null,
+    acquiredAt: raw.first_bought ?? raw.last_bought ?? null,
+    warrantyUntil: kind === "software" ? null : (raw.warranty_until ?? null),
+    personalNotes: raw.notes ?? null,
+    facets: {},
+    privateState: {
+      retailerPurchasedFrom: raw.retailers ?? undefined,
+      hasManual: raw.has_manual ?? undefined,
+      manualUrl: raw.manual_url ?? undefined,
+      rawCollections: Array.isArray(raw.collections) ? raw.collections : undefined,
+    },
+    tags,
+    identifiers: [
+      { namespace: "purchase_hub", value: raw.product_id, confidence: 1.0 },
+      ...(raw.model_number ? [{ namespace: "mpn", value: raw.model_number, confidence: 0.9 }] : []),
+      ...(publicUrl ? [{ namespace: "url_canonical", value: publicUrl, confidence: 1.0 }] : []),
+    ],
+    sourceUrl: raw.source_url ?? null,
+    isPrivateUrl: isPriv,
+    sourceState: {
+      ownershipStatus: raw.ownership_status ?? "owned",
+      itemKind: raw.item_kind ?? "durable",
+      retailers: raw.retailers ?? null,
+      firstBought: raw.first_bought ?? null,
+      lastBought: raw.last_bought ?? null,
+      totalSpentEur: raw.total_spent_eur ?? null,
+    },
+    rawPayload: raw as unknown as Record<string, unknown>,
+    upstreamUpdatedAt: raw.updated_at ?? null,
+  };
+}
+
+export function shouldPushOwnedItemToPurchaseHub(
+  item: Pick<V2ItemRow, "kind" | "stance">
+): boolean {
+  if (item.stance !== "owned") return false;
+  return ["product", "book", "game", "film", "music", "wine"].includes(item.kind);
+}
+
+export interface PurchaseHubPushOptions {
+  baseUrl?: string;
+  fetchFn?: SyncFetchFn;
+  timeoutMs?: number;
+}
+
+function enqueuePurchaseHubPushJob(db: Database.Database, itemId: string): void {
+  db.prepare(
+    `INSERT INTO background_jobs (id, queue_name, dedupe_key, payload_json, status)
+     VALUES (?, 'purchase_hub_push', ?, ?, 'QUEUED')
+     ON CONFLICT(queue_name, dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('QUEUED','PROCESSING')
+     DO NOTHING`
+  ).run(crypto.randomUUID(), `ph_push:${itemId}`, JSON.stringify({ itemId }));
+}
+
+async function callPurchaseHubCreateApi(
+  details: V2ItemDetails,
+  opts?: PurchaseHubPushOptions
+): Promise<{ productId: string; orderId?: string }> {
+  const { item, tags } = details;
+  const fetchFn = opts?.fetchFn ?? fetch;
+  const baseUrl = (opts?.baseUrl ?? getPurchaseHubApiBaseUrl()).replace(/\/+$/, "");
+  const timeoutMs = opts?.timeoutMs ?? 4000;
+
+  let privateState: Record<string, unknown> = {};
+  try {
+    privateState = JSON.parse(item.private_state_json || "{}");
+  } catch {
+    privateState = {};
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchFn(`${baseUrl}/api/products`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        idempotency_key: `curio:${item.id}`,
+        canonical_name: item.title,
+        brand: item.brand_or_creator ?? null,
+        model_number: item.model ?? null,
+        price: item.price_paid_cents !== null ? Number((item.price_paid_cents / 100).toFixed(2)) : 0,
+        currency: item.price_paid_currency ?? "EUR",
+        order_date: item.acquired_at ?? new Date().toISOString().slice(0, 10),
+        retailer:
+          typeof privateState.retailerPurchasedFrom === "string"
+            ? privateState.retailerPurchasedFrom
+            : "Manual",
+        category: mapPurchaseHubCategory(item.kind, item.subtype, item.primary_domain),
+        item_kind: "durable",
+        owner_scope: toPurchaseHubOwnerScope(item.owner_scope as OwnerScope),
+        location: item.location_label ?? null,
+        manual_url: typeof privateState.manualUrl === "string" ? privateState.manualUrl : null,
+        image_url: item.hero_image_url ?? null,
+        source_url: normalizePublicUrl(item.canonical_url),
+        notes: item.personal_notes ?? null,
+        warranty_until: item.warranty_until ?? null,
+        tags: tags.map((t) => t.tag),
+      }),
+      signal: controller.signal,
+    });
+    const data = (await res.json().catch(() => ({}))) as Record<string, any>;
+    if (!res.ok || !data.product_id) {
+      throw new Error(data.error || `Purchase Hub returned ${res.status}`);
+    }
+    return {
+      productId: String(data.product_id),
+      orderId: data.order_id ? String(data.order_id) : undefined,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function attachPurchaseHubObservation(
+  db: Database.Database,
+  details: V2ItemDetails,
+  productId: string,
+  channel: "curio_push" | "sync" = "curio_push"
+): void {
+  const obsId = upsertObservation(db, {
+    ownerId: details.item.owner_id,
+    itemId: details.item.id,
+    sourceSystem: "purchase_hub",
+    ingestionChannel: channel,
+    sourceRole: "authoritative_ownership",
+    externalId: productId,
+    sourceState: { pushedFromCurio: true },
+    rawPayload: { product_id: productId },
+  });
+  upsertIdentifiers(db, {
+    ownerId: details.item.owner_id,
+    itemId: details.item.id,
+    observationId: obsId,
+    identifiers: [{ namespace: "purchase_hub", value: productId, confidence: 1.0 }],
+  });
+}
+
+export async function pushItemToPurchaseHubById(
+  db: Database.Database,
+  itemId: string,
+  opts?: PurchaseHubPushOptions
+): Promise<{ pushed: boolean; skipped?: boolean; productId: string | null }> {
+  const details = getItemDetails(db, itemId);
+  if (
+    !details ||
+    details.item.is_encrypted === 1 ||
+    !shouldPushOwnedItemToPurchaseHub(details.item)
+  ) {
+    return { pushed: false, skipped: true, productId: null };
+  }
+
+  const existingPhObs = details.observations.find(
+    (o) => o.source_system === "purchase_hub" && o.deleted_upstream_at === null
+  );
+  if (existingPhObs) {
+    return {
+      pushed: false,
+      skipped: true,
+      productId: existingPhObs.external_id ?? null,
+    };
+  }
+
+  const res = await callPurchaseHubCreateApi(details, opts);
+  attachPurchaseHubObservation(db, details, res.productId, "curio_push");
+  return { pushed: true, productId: res.productId };
+}
+
+export async function promoteExistingOwnedItemToPurchaseHub(
+  db: Database.Database,
+  itemId: string,
+  opts?: PurchaseHubPushOptions
+): Promise<{ purchaseHubProductId: string | null; queuedRetry: boolean }> {
+  try {
+    const res = await pushItemToPurchaseHubById(db, itemId, opts);
+    return {
+      purchaseHubProductId: res.productId,
+      queuedRetry: false,
+    };
+  } catch {
+    enqueuePurchaseHubPushJob(db, itemId);
+    return {
+      purchaseHubProductId: null,
+      queuedRetry: true,
+    };
+  }
+}
+
+/**
+ * Persists a manual owned item in Curio immediately (with FTS5 + embed job)
+ * and best-effort pushes it to Purchase Hub idempotently (enqueuing retry if offline).
+ */
+export async function createOrPromoteOwnedItemWithPurchaseHub(
+  db: Database.Database,
+  input: CreateV2ItemInput,
+  opts?: PurchaseHubPushOptions
+): Promise<{
+  details: V2ItemDetails;
+  purchaseHubProductId: string | null;
+  queuedRetry: boolean;
+}> {
+  const details = createItem(db, {
+    ...input,
+    stance: input.stance ?? "owned",
+    observation: input.observation ?? {
+      sourceSystem: "manual",
+      ingestionChannel: "manual_form",
+      sourceRole: "authoritative_ownership",
+    },
+  });
+
+  if (!shouldPushOwnedItemToPurchaseHub(details.item)) {
+    return { details, purchaseHubProductId: null, queuedRetry: false };
+  }
+
+  try {
+    const pushed = await callPurchaseHubCreateApi(details, opts);
+    attachPurchaseHubObservation(db, details, pushed.productId, "curio_push");
+    return {
+      details: getItemDetails(db, details.item.id)!,
+      purchaseHubProductId: pushed.productId,
+      queuedRetry: false,
+    };
+  } catch {
+    enqueuePurchaseHubPushJob(db, details.item.id);
+    return { details, purchaseHubProductId: null, queuedRetry: true };
+  }
+}
+
+export async function drainPurchaseHubPushJobs(
+  db: Database.Database,
+  opts?: PurchaseHubPushOptions & { maxJobs?: number }
+): Promise<{ claimed: number; pushed: number; failed: number }> {
+  const jobs = db.transaction(() => {
+    const rows = db
+      .prepare(
+        `SELECT id, payload_json, attempts, max_attempts
+         FROM background_jobs
+         WHERE queue_name = 'purchase_hub_push' AND status = 'QUEUED' AND scheduled_at <= datetime('now')
+         ORDER BY scheduled_at ASC
+         LIMIT ?`
+      )
+      .all(opts?.maxJobs ?? 25) as Array<{
+      id: string;
+      payload_json: string;
+      attempts: number;
+      max_attempts: number;
+    }>;
+    for (const r of rows) {
+      db.prepare(
+        `UPDATE background_jobs SET status = 'PROCESSING', locked_at = datetime('now'), attempts = attempts + 1 WHERE id = ?`
+      ).run(r.id);
+    }
+    return rows;
+  })();
+
+  let pushed = 0;
+  let failed = 0;
+
+  for (const job of jobs) {
+    let itemId = "";
+    try {
+      itemId = String(JSON.parse(job.payload_json).itemId ?? "");
+      const details = itemId ? getItemDetails(db, itemId) : null;
+      if (!details || !shouldPushOwnedItemToPurchaseHub(details.item)) {
+        db.prepare(
+          `UPDATE background_jobs SET status = 'COMPLETED', completed_at = datetime('now') WHERE id = ?`
+        ).run(job.id);
+        continue;
+      }
+
+      const existingPhObs = details.observations.find(
+        (o) => o.source_system === "purchase_hub" && o.deleted_upstream_at === null
+      );
+      if (existingPhObs) {
+        db.prepare(
+          `UPDATE background_jobs SET status = 'COMPLETED', completed_at = datetime('now') WHERE id = ?`
+        ).run(job.id);
+        continue;
+      }
+
+      const res = await callPurchaseHubCreateApi(details, opts);
+      attachPurchaseHubObservation(db, details, res.productId, "curio_push");
+      db.prepare(
+        `UPDATE background_jobs SET status = 'COMPLETED', completed_at = datetime('now'), last_error = NULL WHERE id = ?`
+      ).run(job.id);
+      pushed++;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      db.prepare(
+        `UPDATE background_jobs
+         SET status = CASE WHEN attempts >= max_attempts THEN 'FAILED' ELSE 'QUEUED' END,
+             last_error = ?,
+             locked_at = NULL
+         WHERE id = ?`
+      ).run(msg.slice(0, 500), job.id);
+      failed++;
+    }
+  }
+
+  return { claimed: jobs.length, pushed, failed };
+}
+
+export async function pushItemEditToPurchaseHub(
+  db: Database.Database,
+  itemId: string,
+  fields: {
+    title?: string;
+    brandOrCreator?: string | null;
+    model?: string | null;
+    locationLabel?: string | null;
+    warrantyUntil?: string | null;
+    notes?: string | null;
+  },
+  opts?: PurchaseHubPushOptions
+): Promise<boolean> {
+  const details = getItemDetails(db, itemId);
+  if (!details) return false;
+  const phObs = details.observations.find(
+    (o) => o.source_system === "purchase_hub" && o.external_id && o.deleted_upstream_at === null
+  );
+  if (!phObs?.external_id) return false;
+
+  const payload: Record<string, unknown> = {};
+  if (fields.title !== undefined) payload.canonical_name = fields.title;
+  if (fields.brandOrCreator !== undefined) payload.brand = fields.brandOrCreator ?? "";
+  if (fields.model !== undefined) payload.model_number = fields.model ?? "";
+  if (fields.locationLabel !== undefined) payload.location = fields.locationLabel ?? "";
+  if (fields.warrantyUntil !== undefined) payload.warranty_until = fields.warrantyUntil ?? null;
+  if (fields.notes !== undefined) payload.notes = fields.notes ?? "";
+  if (Object.keys(payload).length === 0) return false;
+
+  const fetchFn = opts?.fetchFn ?? fetch;
+  const baseUrl = (opts?.baseUrl ?? getPurchaseHubApiBaseUrl()).replace(/\/+$/, "");
+
+  try {
+    const res = await fetchFn(`${baseUrl}/api/products/${encodeURIComponent(phObs.external_id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(opts?.timeoutMs ?? 2500),
+    });
+    if (!res.ok) return false;
+
+    const overrides = JSON.parse(details.item.user_overrides_json || "{}") as Record<
+      string,
+      { editedAt: string; lastSyncedValue: unknown; sourceSystem?: string }
+    >;
+    const now = new Date().toISOString();
+    if (fields.title !== undefined) overrides.title = { editedAt: now, lastSyncedValue: fields.title, sourceSystem: "purchase_hub" };
+    if (fields.brandOrCreator !== undefined) overrides.brandOrCreator = { editedAt: now, lastSyncedValue: fields.brandOrCreator, sourceSystem: "purchase_hub" };
+    if (fields.notes !== undefined) overrides.personalNotes = { editedAt: now, lastSyncedValue: fields.notes, sourceSystem: "purchase_hub" };
+    db.prepare(`UPDATE items SET user_overrides_json = ? WHERE id = ?`).run(
+      JSON.stringify(overrides),
+      itemId
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}

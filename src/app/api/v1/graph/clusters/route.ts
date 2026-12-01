@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPrecomputedClusters, executeClusteringJob } from "@/lib/graph/clustering";
 import { AuthError, requireAuth } from "@/lib/auth/service";
+import { sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
+import { handleV2GraphClusters } from "@/lib/v2/api/graphExport";
 
 export async function GET(req: NextRequest) {
   try {
@@ -17,6 +20,9 @@ export async function GET(req: NextRequest) {
     }
 
     const targetUserId = !isStrictOrSession && requestedUserId ? requestedUserId : auth.user.id;
+    if (shouldUseV2(sqlite, targetUserId)) {
+      return NextResponse.json(handleV2GraphClusters(sqlite, targetUserId));
+    }
     const clusters = await getPrecomputedClusters(targetUserId);
 
     return NextResponse.json({
@@ -47,6 +53,9 @@ export async function POST(req: NextRequest) {
     }
 
     const targetUserId = !isStrictOrSession && requestedUserId ? requestedUserId : auth.user.id;
+    if (shouldUseV2(sqlite, targetUserId)) {
+      return NextResponse.json(handleV2GraphClusters(sqlite, targetUserId));
+    }
     const result = await executeClusteringJob(targetUserId);
 
     return NextResponse.json({

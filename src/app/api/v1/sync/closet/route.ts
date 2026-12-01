@@ -1,10 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { requireAuth, AuthError } from "@/lib/auth/service";
 import { getClosetSyncStatus, syncClosetWithCurio } from "@/lib/sync/closet";
+import { getV2SyncConnectorStatus, syncClosetV2 } from "@/lib/v2/sync/runners";
 
 export async function GET(req: NextRequest) {
   try {
     const { user } = await requireAuth(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      return NextResponse.json({
+        success: true,
+        ...getV2SyncConnectorStatus(
+          sqlite,
+          user.id,
+          "closet",
+          (process.env.CLOSET_API_URL || "http://host.docker.internal:8710").replace(/\/+$/, "")
+        ),
+      });
+    }
     const status = getClosetSyncStatus(user.id);
     return NextResponse.json({ success: true, ...status });
   } catch (error: any) {
@@ -23,6 +37,11 @@ export async function POST(req: NextRequest) {
       body = await req.json();
     } catch {
       body = {};
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const result = await syncClosetV2(sqlite, user.id);
+      return NextResponse.json({ success: true, ...result });
     }
 
     const result = await syncClosetWithCurio(user.id, {

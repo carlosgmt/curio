@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, or } from "drizzle-orm";
-import { db, globalEntities, userSaves } from "@/db";
+import { db, globalEntities, sqlite, userSaves } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth } from "@/lib/auth/service";
+import { handleV2EnrichFilmsPost } from "@/lib/v2/api/verticals";
 import { resolveFilm } from "@/lib/enrichment/providers/cinema";
 import { deduplicateUserBooks } from "@/lib/books/deduplicate";
 
@@ -18,6 +20,9 @@ function isWeakDirector(val?: string | null): boolean {
 export async function POST(req: NextRequest) {
   try {
     const { user } = await requireAuth(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      return NextResponse.json(await handleV2EnrichFilmsPost(sqlite, user.id));
+    }
     await deduplicateUserBooks(user.id).catch(() => null);
 
     const rows = await db

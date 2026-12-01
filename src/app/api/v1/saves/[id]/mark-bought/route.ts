@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db, globalEntities, listItems, userSaves } from "@/db";
+import { db, globalEntities, listItems, sqlite, userSaves } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth } from "@/lib/auth/service";
 import { getSaveDetails } from "@/lib/saves/service";
+import { handleLegacyMarkBoughtV2 } from "@/lib/v2/api/saves";
 import { ensureHierarchicalBoard, type SyncFetchFn } from "@/lib/sync/engine";
 import {
   classifyPurchaseHubItem,
@@ -31,6 +33,21 @@ export async function handleMarkBought(
 ): Promise<Response> {
   try {
     const { user } = await requireAuth(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      const body = await req.json().catch(() => ({}));
+      const parsed = markBoughtSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: "Invalid payload", details: parsed.error },
+          { status: 400 }
+        );
+      }
+      const res = await handleLegacyMarkBoughtV2(sqlite, saveId, user.id, parsed.data, {
+        fetchFn: options?.fetchFn as any,
+        baseUrl: options?.purchaseHubApiUrl,
+      });
+      return NextResponse.json(res.body, { status: res.status });
+    }
     const details = await getSaveDetails(saveId);
     if (!details) {
       return NextResponse.json({ error: "Save not found" }, { status: 404 });

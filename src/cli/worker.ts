@@ -1,6 +1,4 @@
-import { sqlite, db } from "@/db";
-import { backgroundJobs } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { sqlite } from "@/db";
 import { executeJobPayload } from "@/lib/jobs/registry";
 
 export interface ProcessJobResult {
@@ -50,20 +48,18 @@ export async function processNextJob(options?: { queueName?: string }): Promise<
   const maxAttempts = locked.max_attempts ?? 3;
 
   try {
-    const rawPayload = locked.payload;
+    const rawPayload = locked.payload_json ?? locked.payload;
     const payload =
       typeof rawPayload === "string" ? JSON.parse(rawPayload) : rawPayload;
 
     // Asynchronous payload execution OUTSIDE SQLite transactions
     await executeJobPayload(queueName, payload);
 
-    await db
-      .update(backgroundJobs)
-      .set({
-        status: "COMPLETED",
-        completedAt: sql`datetime('now')`,
-      })
-      .where(eq(backgroundJobs.id, jobId));
+    sqlite
+      .prepare(
+        `UPDATE background_jobs SET status = 'COMPLETED', completed_at = datetime('now') WHERE id = ?`
+      )
+      .run(jobId);
 
     return {
       processed: true,
@@ -75,13 +71,9 @@ export async function processNextJob(options?: { queueName?: string }): Promise<
     const errorMessage = err?.message || String(err);
     const newStatus = attempts >= maxAttempts ? "FAILED" : "QUEUED";
 
-    await db
-      .update(backgroundJobs)
-      .set({
-        status: newStatus,
-        lastError: errorMessage,
-      })
-      .where(eq(backgroundJobs.id, jobId));
+    sqlite
+      .prepare(`UPDATE background_jobs SET status = ?, last_error = ? WHERE id = ?`)
+      .run(newStatus, errorMessage, jobId);
 
     return {
       processed: true,

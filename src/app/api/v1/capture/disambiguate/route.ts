@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { swapCandidateFallback } from "@/lib/ingest/disambiguation";
 import { requireAuth, AuthError } from "@/lib/auth/service";
-import { db, userSaves } from "@/db";
+import { db, sqlite, userSaves } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq } from "drizzle-orm";
+import { handleV2Disambiguate } from "@/lib/v2/api/capture";
 
 const disambiguateSchema = z.object({
   saveId: z.string().uuid(),
@@ -31,6 +33,11 @@ export async function POST(req: NextRequest) {
 
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid payload", details: parsed.error }, { status: 400 });
+    }
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = handleV2Disambiguate(sqlite, user.id, parsed.data);
+      return NextResponse.json(res.body, { status: res.status });
     }
 
     const [save] = await db

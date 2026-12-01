@@ -460,20 +460,13 @@ async function hydrateSpecialist(
       coreType: "VIDEOGAME",
       typePath: "/media/videogame",
       canonicalExternalId: winningCandidate?.conceptUri,
-      canonicalUrl:
-        winningCandidate?.url ||
-        `https://store.steampowered.com/search/?term=${encodeURIComponent(targetTitle)}`,
+      canonicalUrl: winningCandidate?.url || winningCandidate?.conceptUri || "",
       brandOrCreator: winningCandidate?.creator,
-      priceCents: 5999,
+      priceCents: null,
       coreStructuredData: {
         wikidataUri: winningCandidate?.conceptUri,
         developer: winningCandidate?.creator,
         releaseYear: winningCandidate?.year,
-      },
-      primarySource: {
-        sellerName: "Steam",
-        sourceUrl: `https://store.steampowered.com/search/?term=${encodeURIComponent(targetTitle)}`,
-        priceCents: 5999,
       },
       runnerUpCandidates,
     };
@@ -488,17 +481,13 @@ async function hydrateSpecialist(
       coreType: "PRODUCT",
       typePath: "/product/art",
       canonicalExternalId: winningCandidate?.conceptUri,
-      canonicalUrl: winningCandidate?.url || `https://en.wikipedia.org/wiki/${encodeURIComponent(targetTitle)}`,
+      canonicalUrl: winningCandidate?.url || winningCandidate?.conceptUri || "",
       brandOrCreator: winningCandidate?.creator,
       priceCents: null,
       coreStructuredData: {
         wikidataUri: winningCandidate?.conceptUri,
         artist: winningCandidate?.creator,
         year: winningCandidate?.year,
-      },
-      primarySource: {
-        sellerName: "WikiArt",
-        sourceUrl: `https://www.wikiart.org/en/Search/${encodeURIComponent(targetTitle)}`,
       },
       runnerUpCandidates,
     };

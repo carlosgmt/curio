@@ -1,0 +1,299 @@
+import type { CardData } from "@/components/cards/PolymorphicCard";
+import type { ConnectedItem, ConnectionType } from "@/lib/connections/service";
+import type { PublicItemProjection } from "@/db/v2/visibility";
+import type { V2EdgeItem } from "@/lib/v2/edges/service";
+import type { V2ItemDetails } from "@/lib/v2/items/service";
+import { mapV2KindToLegacy } from "./archetypeMap";
+
+export { mapV2KindToLegacy };
+
+const DIRECT_LEGACY_TYPES = new Set<string>([
+  "PAIRED_WITH",
+  "SOUNDTRACK_TO",
+  "CONSUMED_AT",
+  "COUNTERPOINT_TO",
+  "INSPIRED_BY",
+]);
+
+export function mapV2RelationToLegacyType(relationType: string): ConnectionType {
+  if (relationType === "WORN_IN") return "WORN_ON";
+  if (relationType === "CO_WORN_WITH" || relationType === "PAIRS_WITH") return "PAIRED_WITH";
+  if (relationType === "VARIANT_OF") return "MATERIAL_VARIANT";
+  if (relationType === "REPLACED_BY") return "EVOLUTION_OF";
+  if (
+    relationType === "ACCESSORY_FOR" ||
+    relationType === "MOUNTED_ON" ||
+    relationType === "PART_OF" ||
+    relationType === "COMPATIBLE_WITH" ||
+    relationType === "USED_WITH"
+  ) {
+    return "COMPLEMENTARY_TO";
+  }
+  if (
+    relationType === "ABOUT" ||
+    relationType === "MENTIONS" ||
+    relationType === "EXTRACTED_FROM" ||
+    relationType === "CREATED_BY" ||
+    relationType === "DESIGNED_BY" ||
+    relationType === "PRODUCED_BY"
+  ) {
+    return "DERIVATION_OF";
+  }
+  if (relationType === "EXHIBITED_AT") {
+    return "CONSUMED_AT";
+  }
+  if (DIRECT_LEGACY_TYPES.has(relationType)) {
+    return relationType as ConnectionType;
+  }
+  return "PAIRED_WITH";
+}
+
+export function mapV2EdgeToLegacyConnectedItem(edge: V2EdgeItem): ConnectedItem {
+  const { coreType, typePath } = mapV2KindToLegacy(edge.item.kind, edge.item.subtype);
+  const isAutoCoWear = edge.relationType === "CO_WORN_WITH" && edge.origin === "synced";
+  return {
+    connectionId: edge.edgeId,
+    connectionType: mapV2RelationToLegacyType(edge.relationType),
+    contextNote: edge.note,
+    direction: edge.direction,
+    saveId: edge.item.id,
+    title: edge.item.title,
+    heroImageUrl: edge.item.heroImageUrl,
+    coreType,
+    typePath,
+    weight: edge.weight,
+    confidence: edge.confidence,
+    isBidirectional: edge.isSymmetric,
+    ...(isAutoCoWear ? { isAutoCoWear: true } : {}),
+    metadata: edge.metadata,
+  };
+}
+
+function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function toLegacyCardProjectionFromDetails(details: V2ItemDetails): CardData {
+  const { item } = details;
+  const { coreType, typePath } = mapV2KindToLegacy(item.kind, item.subtype);
+  const facets = safeParseJson<Record<string, unknown>>(item.facets_json, {});
+  const privateState = safeParseJson<Record<string, unknown>>(item.private_state_json, {});
+
+  const coreStructuredData: Record<string, unknown> = {
+    title: item.title,
+    ...facets,
+  };
+  if (item.brand_or_creator) {
+    coreStructuredData.brand = item.brand_or_creator;
+    if (item.kind === "book") coreStructuredData.author = item.brand_or_creator;
+    else if (item.kind === "film") coreStructuredData.director = item.brand_or_creator;
+    else if (item.kind === "music" || item.kind === "artwork") coreStructuredData.artist = item.brand_or_creator;
+  }
+  if (item.kind === "wine") {
+    const winery =
+      (typeof facets.winery === "string" && facets.winery) || item.brand_or_creator || undefined;
+    if (winery) coreStructuredData.winery = winery;
+    if (item.year) coreStructuredData.vintage = item.year;
+  }
+  if (item.year) coreStructuredData.releaseYear = item.year;
+  if (item.color) coreStructuredData.color = item.color;
+  if (item.material) coreStructuredData.material = item.material;
+  if (item.model) coreStructuredData.modelNumber = item.model;
+  if (item.kind === "recipe") {
+    coreStructuredData.timesCooked = item.consumed_count;
+    coreStructuredData.lastCookedAt = item.consumed_at;
+  }
+
+  const userCustomValues: Record<string, unknown> = {};
+  if (item.rating !== null) {
+    userCustomValues.rating = item.kind === "book" || item.kind === "film" ? item.rating / 2 : item.rating;
+  }
+  if (item.kind === "film") {
+    if (item.consumption_state === "consumed") userCustomValues.watchStatus = "WATCHED";
+    else if (item.consumption_state === "queued") userCustomValues.watchStatus = "WATCHLIST";
+    if (item.consumed_at) userCustomValues.dateWatched = item.consumed_at;
+  } else if (item.kind === "book") {
+    if (item.consumption_state === "consumed") {
+      userCustomValues.readingStatus = "FINISHED";
+      userCustomValues.shelf = "read";
+    } else if (item.consumption_state === "in_progress") {
+      userCustomValues.readingStatus = "READING";
+      userCustomValues.shelf = "currently-reading";
+    } else if (item.consumption_state === "queued") {
+      userCustomValues.readingStatus = "WANT_TO_READ";
+      userCustomValues.shelf = "to-read";
+    }
+    if (item.consumed_at) userCustomValues.dateRead = item.consumed_at;
+    userCustomValues.owned = item.stance === "owned";
+  } else if (item.kind === "garment") {
+    userCustomValues.timesWorn = item.consumed_count;
+    if (privateState.inLaundry !== undefined) userCustomValues.inLaundry = privateState.inLaundry;
+    if (privateState.lastWornAt !== undefined) userCustomValues.lastWorn = privateState.lastWornAt;
+    if (facets.size !== undefined) userCustomValues.size = facets.size;
+  }
+
+  const preferredOffer = details.offers.find((o) => o.is_preferred === 1) ?? details.offers[0] ?? null;
+
+  return {
+    save: {
+      id: item.id,
+      isPrivateMemo: item.is_encrypted === 1 || (item.kind === "note" && item.subtype === "memo"),
+      privateTitle: null,
+      wishlist: item.stance === "wishlist" || item.consumption_state === "idea",
+      personalNotes: item.personal_notes,
+      userCustomValues,
+      candidateFallbacks: [],
+      typePath,
+      autoTags: details.tags.map((t) => t.tag),
+      enrichmentStatus: "ENRICHED",
+      createdAt: item.created_at,
+    },
+    entity: {
+      id: item.id,
+      title: item.title,
+      summary: item.summary,
+      heroImageUrl: item.hero_image_url,
+      coreType,
+      typePath,
+      brandOrCreator: item.brand_or_creator,
+      canonicalUrl: item.canonical_url ?? "",
+      priceCents: item.price_paid_cents ?? preferredOffer?.price_cents ?? null,
+      currency: item.price_paid_currency ?? preferredOffer?.currency ?? "EUR",
+      ucpSkuId: null,
+      coreStructuredData,
+      extendedAttributes: {
+        primaryDomain: item.primary_domain,
+        stance: item.stance,
+        ownerScope: item.owner_scope,
+        v2Kind: item.kind,
+        v2Subtype: item.subtype,
+        v2Silhouette: item.silhouette,
+        observations: details.observations.map((o) => ({
+          sourceSystem: o.source_system,
+          sourceRole: o.source_role,
+          externalId: o.external_id,
+          sourceUrl: o.source_url,
+        })),
+      },
+    },
+    primarySource: preferredOffer
+      ? {
+          id: preferredOffer.id,
+          sellerName: preferredOffer.merchant_name,
+          sourceUrl: preferredOffer.offer_url,
+          priceCents: preferredOffer.price_cents,
+          currency: preferredOffer.currency,
+          inStock: preferredOffer.in_stock === 1,
+        }
+      : null,
+    connections: details.edges.map(mapV2EdgeToLegacyConnectedItem),
+    creatorAffiliateTags: details.owner?.affiliateTags ?? null,
+    v2: {
+      kind: item.kind,
+      subtype: item.subtype,
+      silhouette: item.silhouette,
+    },
+  };
+}
+
+export function toLegacyCardProjectionFromPublic(
+  publicItem: PublicItemProjection,
+  opts?: {
+    edges?: V2EdgeItem[];
+    creatorAffiliateTags?: Record<string, string> | null;
+    createdAt?: string;
+  }
+): CardData {
+  const { coreType, typePath } = mapV2KindToLegacy(publicItem.kind, publicItem.subtype);
+  const coreStructuredData: Record<string, unknown> = {
+    title: publicItem.title,
+    ...publicItem.facets,
+  };
+  if (publicItem.brandOrCreator) {
+    coreStructuredData.brand = publicItem.brandOrCreator;
+    if (publicItem.kind === "book") coreStructuredData.author = publicItem.brandOrCreator;
+    else if (publicItem.kind === "film") coreStructuredData.director = publicItem.brandOrCreator;
+    else if (publicItem.kind === "music" || publicItem.kind === "artwork") {
+      coreStructuredData.artist = publicItem.brandOrCreator;
+    }
+  }
+  if (publicItem.kind === "wine") {
+    const winery =
+      (typeof publicItem.facets.winery === "string" && publicItem.facets.winery) ||
+      publicItem.brandOrCreator ||
+      undefined;
+    if (winery) coreStructuredData.winery = winery;
+    if (publicItem.year) coreStructuredData.vintage = publicItem.year;
+  }
+  if (publicItem.year) coreStructuredData.releaseYear = publicItem.year;
+  if (publicItem.model) coreStructuredData.modelNumber = publicItem.model;
+
+  const userCustomValues: Record<string, unknown> = {};
+  if (publicItem.rating !== null) {
+    userCustomValues.rating =
+      publicItem.kind === "book" || publicItem.kind === "film"
+        ? publicItem.rating / 2
+        : publicItem.rating;
+  }
+
+  const preferredOffer =
+    publicItem.offers.find((o) => o.isPreferred) ?? publicItem.offers[0] ?? null;
+
+  return {
+    save: {
+      id: publicItem.id,
+      isPrivateMemo: false,
+      privateTitle: null,
+      wishlist: false,
+      personalNotes: null,
+      userCustomValues,
+      candidateFallbacks: [],
+      typePath,
+      autoTags: [],
+      enrichmentStatus: "ENRICHED",
+      createdAt: opts?.createdAt ?? new Date(0).toISOString(),
+    },
+    entity: {
+      id: publicItem.id,
+      title: publicItem.title,
+      summary: publicItem.summary,
+      heroImageUrl: publicItem.heroImageUrl,
+      coreType,
+      typePath,
+      brandOrCreator: publicItem.brandOrCreator,
+      canonicalUrl: publicItem.canonicalUrl ?? "",
+      priceCents: preferredOffer?.priceCents ?? null,
+      currency: preferredOffer?.currency ?? "EUR",
+      ucpSkuId: null,
+      coreStructuredData,
+      extendedAttributes: {
+        primaryDomain: publicItem.primaryDomain,
+        v2Kind: publicItem.kind,
+        v2Subtype: publicItem.subtype,
+        v2Silhouette: publicItem.silhouette,
+      },
+    },
+    primarySource: preferredOffer
+      ? {
+          id: preferredOffer.id,
+          sellerName: preferredOffer.merchantName,
+          sourceUrl: preferredOffer.offerUrl,
+          priceCents: preferredOffer.priceCents,
+          currency: preferredOffer.currency,
+          inStock: preferredOffer.inStock,
+        }
+      : null,
+    connections: (opts?.edges ?? []).map(mapV2EdgeToLegacyConnectedItem),
+    creatorAffiliateTags: opts?.creatorAffiliateTags ?? null,
+    v2: {
+      kind: publicItem.kind,
+      subtype: publicItem.subtype,
+      silhouette: publicItem.silhouette,
+    },
+  };
+}

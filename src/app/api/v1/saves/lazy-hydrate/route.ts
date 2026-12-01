@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, userSaves, globalEntities } from "@/db";
+import { db, userSaves, globalEntities, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq, inArray, and } from "drizzle-orm";
 import { executeBackgroundEnrichment } from "@/lib/ingest/cascade";
 import { AuthError, requireAuth } from "@/lib/auth/service";
@@ -7,6 +8,13 @@ import { AuthError, requireAuth } from "@/lib/auth/service";
 export async function POST(req: NextRequest) {
   try {
     const { user } = await requireAuth(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      return NextResponse.json({
+        success: true,
+        hydratedCount: 0,
+        results: [],
+      });
+    }
     const body = await req.json().catch(() => ({}));
     const { saveIds, limit = 20 } = body;
 

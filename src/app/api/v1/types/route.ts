@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { listAllTypes, registerCustomType } from "@/lib/types/service";
 import { requireAuth, AuthError } from "@/lib/auth/service";
+import { sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
+import { handleV2TypesGet } from "@/lib/v2/api/graphExport";
 
 const createTypeSchema = z.object({
   name: z.string().min(1, "Type name is required"),
@@ -24,6 +27,9 @@ const createTypeSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     const { user } = await requireAuth(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      return NextResponse.json(handleV2TypesGet(sqlite));
+    }
     const types = await listAllTypes(user.id);
     return NextResponse.json({ types });
   } catch (error: any) {

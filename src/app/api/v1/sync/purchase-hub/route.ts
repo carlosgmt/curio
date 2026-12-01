@@ -1,11 +1,18 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth, toSafeUser, type SafeUser } from "@/lib/auth/service";
 import { getOrCreateDefaultUser } from "@/lib/ingest/cascade";
 import {
   getPurchaseHubSyncStatus,
   syncPurchaseHubWithCurio,
 } from "@/lib/sync/purchaseHub";
+import { getPurchaseHubApiBaseUrl } from "@/lib/v2/sync/purchaseHub";
+import {
+  getV2SyncConnectorStatus,
+  syncPurchaseHubV2,
+} from "@/lib/v2/sync/runners";
 
 async function resolveSyncUser(req: NextRequest): Promise<SafeUser> {
   const provided = req.headers.get("x-curio-sync-secret")?.trim() || "";
@@ -29,6 +36,17 @@ async function resolveSyncUser(req: NextRequest): Promise<SafeUser> {
 export async function GET(req: NextRequest) {
   try {
     const user = await resolveSyncUser(req);
+    if (shouldUseV2(sqlite, user.id)) {
+      return NextResponse.json({
+        success: true,
+        ...getV2SyncConnectorStatus(
+          sqlite,
+          user.id,
+          "purchase_hub",
+          getPurchaseHubApiBaseUrl()
+        ),
+      });
+    }
     return NextResponse.json({
       success: true,
       ...getPurchaseHubSyncStatus(user.id),
@@ -45,6 +63,12 @@ export async function POST(req: NextRequest) {
   try {
     const user = await resolveSyncUser(req);
     const body = await req.json().catch(() => ({}));
+    if (shouldUseV2(sqlite, user.id)) {
+      const result = await syncPurchaseHubV2(sqlite, user.id, {
+        force: Boolean(body?.force),
+      });
+      return NextResponse.json({ success: true, ...result });
+    }
     const result = await syncPurchaseHubWithCurio(user.id, {
       force: Boolean(body?.force),
       ifStaleMs: typeof body?.ifStaleMs === "number" ? body.ifStaleMs : undefined,

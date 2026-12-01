@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { reorderBoards } from "@/lib/lists/service";
 import { requireAuth, AuthError } from "@/lib/auth/service";
+import { sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
+import { handleV2ListsReorderPost } from "@/lib/v2/api/legacyLists";
 
 const reorderBoardsSchema = z.object({
   parentId: z.string().nullable().optional(),
@@ -22,6 +25,10 @@ export async function POST(req: NextRequest) {
     }
 
     const parentId = parsed.data.parentId ? parsed.data.parentId : null;
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = handleV2ListsReorderPost(sqlite, user.id, parentId, parsed.data.orderedIds);
+      return NextResponse.json(res.body, { status: res.status });
+    }
     await reorderBoards(parentId, parsed.data.orderedIds, user.id);
 
     return NextResponse.json({ success: true });

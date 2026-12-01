@@ -64,6 +64,42 @@ interface SearchResultItem {
   lexicalScore: number;
 }
 
+interface V2DirectSearchMatch {
+  itemId: string;
+  title: string;
+  subtitle: string | null;
+  kind: string;
+  subtype: string | null;
+  brandOrCreator: string | null;
+  model: string | null;
+  primaryDomain: string | null;
+  stance: string;
+  consumptionState: string | null;
+  heroImageUrl: string | null;
+  score: number;
+  reasons: string[];
+}
+
+interface V2RelatedSearchMatch {
+  itemId: string;
+  title: string;
+  kind: string;
+  subtype: string | null;
+  brandOrCreator: string | null;
+  primaryDomain: string | null;
+  stance: string;
+  heroImageUrl: string | null;
+  score: number;
+  edgeType: string | null;
+  reasons: string[];
+}
+
+interface V2SearchMetaState {
+  mode: "hybrid" | "lexical_only";
+  directMatches: V2DirectSearchMatch[];
+  relatedItems: V2RelatedSearchMatch[];
+}
+
 interface SaveCandidate {
   saveId: string;
   entityId: string | null;
@@ -135,6 +171,7 @@ export function Omnibox({
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchResultItem[]>([]);
+  const [v2SearchMeta, setV2SearchMeta] = useState<V2SearchMetaState | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
 
@@ -521,6 +558,7 @@ export function Omnibox({
   useEffect(() => {
     if (!inSearch || !searchQuery) {
       setSearchResults([]);
+      setV2SearchMeta(null);
       setIsSearching(false);
       return;
     }
@@ -530,10 +568,21 @@ export function Omnibox({
 
     const timer = setTimeout(async () => {
       try {
-        const res = await apiFetch(`/api/v1/search?q=${encodeURIComponent(searchQuery)}&semantic=true&limit=8`);
+        const res = await apiFetch(
+          `/api/v1/search?q=${encodeURIComponent(searchQuery)}&semantic=true&limit=8&relatedLimit=8`
+        );
         if (res.ok) {
           const data = await res.json();
           setSearchResults(data.results || []);
+          if (data.schemaVersion === 2) {
+            setV2SearchMeta({
+              mode: data.mode || "hybrid",
+              directMatches: data.directMatches || [],
+              relatedItems: data.relatedItems || [],
+            });
+          } else {
+            setV2SearchMeta(null);
+          }
         }
       } catch (err) {
         console.error("Semantic search error:", err);
@@ -849,6 +898,68 @@ export function Omnibox({
       return <MapPin className="w-3.5 h-3.5 text-[var(--ink-2)]" />;
     }
     return <ShoppingBag className="w-3.5 h-3.5 text-muted-foreground" />;
+  };
+
+  const renderV2KindIcon = (kind: string) => {
+    switch (kind) {
+      case "book":
+        return <BookOpen className="w-3.5 h-3.5 text-[var(--ink-2)]" />;
+      case "film":
+      case "game":
+        return <Film className="w-3.5 h-3.5 text-[var(--ink-2)]" />;
+      case "music":
+        return <Disc className="w-3.5 h-3.5 text-[var(--ink-2)]" />;
+      case "recipe":
+        return <Utensils className="w-3.5 h-3.5 text-[var(--ink-2)]" />;
+      case "place":
+        return <MapPin className="w-3.5 h-3.5 text-[var(--ink-2)]" />;
+      case "media_clip":
+        return <Link2 className="w-3.5 h-3.5 text-[var(--ink-2)]" />;
+      case "note":
+        return <FileText className="w-3.5 h-3.5 text-[var(--ink-2)]" />;
+      default:
+        return <ShoppingBag className="w-3.5 h-3.5 text-muted-foreground" />;
+    }
+  };
+
+  const formatV2Stance = (stance: string) => {
+    switch (stance) {
+      case "owned":
+        return "Owned";
+      case "wishlist":
+        return "Wishlist";
+      case "consumed":
+        return "Consumed";
+      case "saved_ref":
+        return "Saved";
+      case "sold":
+        return "Sold";
+      default:
+        return stance;
+    }
+  };
+
+  const formatV2RelationBadge = (edgeType: string | null, reasons: string[]) => {
+    switch (edgeType) {
+      case "MOUNTED_ON":
+        return "Mounted on";
+      case "ACCESSORY_FOR":
+        return "Accessory for";
+      case "USED_WITH":
+        return "Used with";
+      case "COMPATIBLE_WITH":
+        return "Compatible";
+      case "WORN_IN":
+        return "Worn in";
+      case "PART_OF":
+        return "Part of kit";
+      case "ABOUT":
+        return "Referenced clip";
+      case "PAIRS_WITH":
+        return "Pairs with";
+      default:
+        return reasons[0] || "Semantically related";
+    }
   };
 
   return (
@@ -1177,19 +1288,125 @@ export function Omnibox({
           <div className="px-4 py-2.5 border-b border-neutral-100 dark:border-neutral-800/80 bg-neutral-50/70 dark:bg-neutral-900/70 flex items-center justify-between text-xs text-neutral-500">
             <span className="flex items-center gap-1.5 font-medium">
               <Compass className="w-3.5 h-3.5 text-purple-500" />
-              Semantic Taste Graph Retrieval
+              {v2SearchMeta ? "Semantic Item Search" : "Semantic Taste Graph Retrieval"}
             </span>
             <span className="text-[11px] text-neutral-400">
-              Hybrid Cosine + Lexical
+              {v2SearchMeta
+                ? v2SearchMeta.mode === "hybrid"
+                  ? "Hybrid Semantic"
+                  : "Lexical Fallback"
+                : "Hybrid Cosine + Lexical"}
             </span>
           </div>
 
-          <div className="max-h-[min(20rem,50dvh)] overflow-y-auto overscroll-contain divide-y divide-neutral-100 dark:divide-neutral-800/50">
+          <div className="max-h-[min(24rem,56dvh)] overflow-y-auto overscroll-contain divide-y divide-neutral-100 dark:divide-neutral-800/50">
             {isSearching && searchResults.length === 0 ? (
               <div className="p-6 text-center text-xs text-neutral-400 flex flex-col items-center gap-2">
                 <Loader2 className="w-5 h-5 animate-spin text-purple-500" />
-                <span>Searching your memory vault...</span>
+                <span>Searching your library...</span>
               </div>
+            ) : v2SearchMeta ? (
+              v2SearchMeta.directMatches.length === 0 && v2SearchMeta.relatedItems.length === 0 ? (
+                <div className="p-6 text-center text-xs text-neutral-400">
+                  No matching items found for &ldquo;{searchQuery}&rdquo;.
+                </div>
+              ) : (
+                <div>
+                  {v2SearchMeta.directMatches.length > 0 && (
+                    <div>
+                      <div className="px-3.5 py-1.5 text-[10px] font-mono uppercase tracking-wider text-neutral-400 bg-neutral-50/50 dark:bg-neutral-900/50 border-b border-neutral-100 dark:border-neutral-800/60">
+                        Direct matches
+                      </div>
+                      <div className="divide-y divide-neutral-100 dark:divide-neutral-800/50">
+                        {v2SearchMeta.directMatches.map((item) => (
+                          <button
+                            key={item.itemId}
+                            type="button"
+                            onClick={() => {
+                              setShowSearchDropdown(false);
+                              setIsSearchMode(false);
+                              setInput("");
+                              openExistingSave(item.itemId);
+                            }}
+                            className="w-full text-left p-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors duration-150 flex items-start gap-3 cursor-pointer group"
+                          >
+                            <div className="mt-0.5 p-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 group-hover:bg-purple-100 dark:group-hover:bg-purple-950/50 transition-colors">
+                              {renderV2KindIcon(item.kind)}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <h4 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
+                                  {item.title}
+                                </h4>
+                                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 shrink-0">
+                                  {formatV2Stance(item.stance)}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                {(item.brandOrCreator || item.subtitle) && (
+                                  <span className="text-xs text-neutral-500 dark:text-neutral-400 truncate max-w-[14rem]">
+                                    {item.brandOrCreator || item.subtitle}
+                                  </span>
+                                )}
+                                {item.reasons.slice(0, 2).map((reason) => (
+                                  <span
+                                    key={reason}
+                                    className="text-[10px] px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300"
+                                  >
+                                    {reason}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {v2SearchMeta.relatedItems.length > 0 && (
+                    <div>
+                      <div className="px-3.5 py-1.5 text-[10px] font-mono uppercase tracking-wider text-neutral-400 bg-neutral-50/50 dark:bg-neutral-900/50 border-y border-neutral-100 dark:border-neutral-800/60">
+                        Related in your collection
+                      </div>
+                      <div className="divide-y divide-neutral-100 dark:divide-neutral-800/50">
+                        {v2SearchMeta.relatedItems.map((item) => (
+                          <button
+                            key={item.itemId}
+                            type="button"
+                            onClick={() => {
+                              setShowSearchDropdown(false);
+                              setIsSearchMode(false);
+                              setInput("");
+                              openExistingSave(item.itemId);
+                            }}
+                            className="w-full text-left p-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors duration-150 flex items-start gap-3 cursor-pointer group"
+                          >
+                            <div className="mt-0.5 p-2 rounded-xl bg-neutral-100 dark:bg-neutral-800 group-hover:bg-purple-100 dark:group-hover:bg-purple-950/50 transition-colors">
+                              {renderV2KindIcon(item.kind)}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-2">
+                                <h4 className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
+                                  {item.title}
+                                </h4>
+                                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/40 shrink-0">
+                                  {formatV2RelationBadge(item.edgeType, item.reasons)}
+                                </span>
+                              </div>
+                              {(item.brandOrCreator || item.primaryDomain) && (
+                                <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                                  {[item.brandOrCreator, item.primaryDomain].filter(Boolean).join(" · ")}
+                                </p>
+                              )}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
             ) : searchResults.length === 0 ? (
               <div className="p-6 text-center text-xs text-neutral-400">
                 No matching saves found for &ldquo;{searchQuery}&rdquo;.

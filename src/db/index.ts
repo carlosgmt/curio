@@ -3,6 +3,9 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { mkdirSync } from "fs";
 import { dirname } from "path";
 import * as schema from "./schema";
+import { applyV2Schema } from "./v2/ddl";
+import { seedV2Defaults } from "./v2/seeds";
+import { hasV2Tables } from "./v2/runtime";
 
 function getDatabasePath(): string {
   if (
@@ -37,6 +40,12 @@ if (DB_PATH !== ":memory:") {
 }
 sqlite.pragma("foreign_keys = ON");
 
+const isV2Db = hasV2Tables(sqlite) || process.env.CURIO_SCHEMA_VERSION === "2";
+
+if (isV2Db) {
+  applyV2Schema(sqlite, { isMemory: DB_PATH === ":memory:" });
+  seedV2Defaults(sqlite);
+} else {
 // Helper to safely add column if it doesn't already exist
 function ensureColumn(table: string, column: string, columnDef: string) {
   const columns = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
@@ -351,6 +360,7 @@ sqlite.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_audit_logs_operator ON audit_logs (operator_user_id, created_at);
 `);
+}
 
 export const db = drizzle(sqlite, { schema });
 export * from "./schema";

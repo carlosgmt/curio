@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { db, userSaves, globalEntities, entitySources, users } from "@/db";
+import { db, userSaves, globalEntities, entitySources, users, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq } from "drizzle-orm";
 import { getOptionalAuth } from "@/lib/auth/service";
 import { createUcpCheckoutSession } from "@/lib/commerce/ucp";
+import { handleV2UcpCheckout } from "@/lib/v2/api/graphExport";
 
 const checkoutSchema = z.object({
   saveId: z.string().min(1, "saveId is required"),
@@ -22,6 +24,12 @@ export async function POST(req: NextRequest) {
     }
 
     const { saveId } = parsed.data;
+
+    if (shouldUseV2(sqlite)) {
+      const buyerAuth = await getOptionalAuth(req);
+      const res = handleV2UcpCheckout(sqlite, saveId, buyerAuth?.user.id ?? null);
+      return NextResponse.json(res.body, { status: res.status });
+    }
 
     // 1. Resolve Save
     const [save] = await db

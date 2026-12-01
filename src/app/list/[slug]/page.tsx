@@ -1,10 +1,15 @@
 import React from "react";
 import { notFound } from "next/navigation";
 import { cookies, headers } from "next/headers";
+import { sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { getListBySlugWithItems } from "@/lib/lists/service";
+import { getCollectionBySlugWithItems } from "@/lib/v2/collections/service";
+import { toLegacyListWithSections } from "@/lib/v2/projection/legacyViews";
 import { getOptionalAuth } from "@/lib/auth/service";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/session";
 import { generateListJsonLd } from "@/lib/federation/jsonld";
+import { generateV2CollectionJsonLd } from "@/lib/federation/v2";
 import { PublicBoardView } from "./PublicBoardView";
 import Link from "next/link";
 import { Lock, ArrowLeft } from "lucide-react";
@@ -33,10 +38,28 @@ export default async function ListPage({
   }
 
   let data;
+  let jsonLd: Record<string, any> | null = null;
+  let isOwner = false;
+
   try {
-    data = await getListBySlugWithItems(slug, viewerUserId);
+    if (shouldUseV2(sqlite, viewerUserId)) {
+      const v2Data = getCollectionBySlugWithItems(sqlite, slug, viewerUserId);
+      if (!v2Data) {
+        notFound();
+      }
+      data = toLegacyListWithSections(sqlite, v2Data);
+      jsonLd = generateV2CollectionJsonLd(sqlite, v2Data);
+      isOwner = v2Data.isOwner;
+    } else {
+      data = await getListBySlugWithItems(slug, viewerUserId);
+      if (data) {
+        const allItems = data.sections.flatMap((s) => s.items);
+        jsonLd = generateListJsonLd(data.list, allItems, data.owner);
+        isOwner = Boolean(viewerUserId && viewerUserId === data.list.userId);
+      }
+    }
   } catch (err: any) {
-    if (err.message?.includes("FORBIDDEN")) {
+    if (err.message?.includes("FORBIDDEN") || err.message?.includes("PAYWALL_REQUIRED")) {
       return (
         <main className="min-h-screen bg-[#fafaf9] dark:bg-[#0c0a09] flex flex-col items-center justify-center p-6 text-center">
           <div className="w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 flex items-center justify-center text-amber-600 dark:text-amber-400 mb-4">
@@ -64,10 +87,6 @@ export default async function ListPage({
   if (!data) {
     notFound();
   }
-
-  const allItems = data.sections.flatMap((s) => s.items);
-  const jsonLd = generateListJsonLd(data.list, allItems, data.owner);
-  const isOwner = Boolean(viewerUserId && viewerUserId === data.list.userId);
 
   return (
     <>

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, userSaves, globalEntities, entryConnections } from "@/db";
+import { db, userSaves, globalEntities, entryConnections, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { and, eq } from "drizzle-orm";
 import { cosineSimilarity, generateDeterministicEmbedding } from "@/lib/search/vector";
 import { requireAuth, AuthError } from "@/lib/auth/service";
+import { handleV2GraphSuggestions } from "@/lib/v2/api/graphExport";
 
 export async function GET(req: NextRequest) {
   try {
@@ -12,6 +14,12 @@ export async function GET(req: NextRequest) {
     const defaultThreshold = anchorSaveId ? "0.18" : "0.82";
     const threshold = parseFloat(url.searchParams.get("threshold") || defaultThreshold);
     const limit = parseInt(url.searchParams.get("limit") || "10", 10);
+
+    if (shouldUseV2(sqlite, user.id)) {
+      return NextResponse.json(
+        handleV2GraphSuggestions(sqlite, user.id, anchorSaveId, threshold, limit)
+      );
+    }
 
     // 1. Fetch non-memo user saves (private memos never participate in synaptic edges)
     const saves = await db

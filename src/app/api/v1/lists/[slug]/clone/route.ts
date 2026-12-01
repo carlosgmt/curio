@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, smartLists, listItems, userSaves, globalEntities, checkoutSessions } from "@/db";
+import { db, smartLists, listItems, userSaves, globalEntities, checkoutSessions, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq, or, and } from "drizzle-orm";
 import { getOptionalAuth } from "@/lib/auth/service";
 import { getOrCreateDefaultUser } from "@/lib/ingest/cascade";
+import { handleV2ListClonePost } from "@/lib/v2/api/legacyLists";
 
 export async function POST(
   req: NextRequest,
@@ -18,6 +20,11 @@ export async function POST(
     if (!userId) {
       const defaultUser = await getOrCreateDefaultUser();
       userId = defaultUser.id;
+    }
+
+    if (shouldUseV2(sqlite, userId)) {
+      const res = handleV2ListClonePost(sqlite, userId, slug);
+      return NextResponse.json(res.body, { status: res.status });
     }
 
     // 2. Resolve Source List

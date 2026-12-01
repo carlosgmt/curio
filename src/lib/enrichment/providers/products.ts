@@ -54,7 +54,6 @@ export async function resolveBarcode(
           coreType: "PRODUCT",
           canonicalExternalId: `upc:${cleanBarcode}`,
           canonicalUrl: `https://world.openfoodfacts.org/product/${cleanBarcode}`,
-          priceCents: 2499,
           coreStructuredData: {
             title,
             brand,
@@ -78,26 +77,19 @@ export function resolveWineQuery(query: string): ResolvedProduct {
 
   // Extract vintage if present (e.g., 2018, 2021)
   const vintageMatch = clean.match(/\b(19\d\d|20\d\d)\b/);
-  const vintage = vintageMatch ? vintageMatch[1] : "2022";
-  const cuvee = clean.replace(/\b(19\d\d|20\d\d)\b/, "").trim() || "Cuvée Spéciale";
+  const vintage = vintageMatch ? vintageMatch[1] : undefined;
+  const cuvee = clean.replace(/\b(19\d\d|20\d\d)\b/, "").trim() || query.trim();
 
   return {
     title: cuvee,
-    brandOrProducer: cuvee.split(" ")[0] || "Domaine Curio",
-    summary: `${cuvee} (${vintage}) • Natural Estate Wine`,
+    summary: vintage ? `${cuvee} (${vintage})` : cuvee,
     typePath: "/product/beverage/wine",
     coreType: "PRODUCT",
-    canonicalExternalId: `wine:${cuvee.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${vintage}`,
+    canonicalExternalId: `wine:${cuvee.toLowerCase().replace(/[^a-z0-9]+/g, "-")}${vintage ? `-${vintage}` : ""}`,
     canonicalUrl: `https://duckduckgo.com/?q=${encodeURIComponent(query)}`,
-    priceCents: 3800,
     coreStructuredData: {
-      producer: cuvee.split(" ")[0] || "Domaine",
       cuvee,
-      vintage,
-      appellation: "Vin de France",
-      farming: "Biodynamic & Unfined",
-      varietal: "Field Blend",
-      abv: 12.5,
+      ...(vintage ? { vintage } : {}),
     },
   };
 }

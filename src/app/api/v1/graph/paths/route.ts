@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, userSaves } from "@/db";
+import { db, sqlite, userSaves } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { inArray } from "drizzle-orm";
 import { findShortestPath } from "@/lib/graph/pathfinding";
 import { AuthError, requireAuth } from "@/lib/auth/service";
+import { handleV2GraphShortestPath } from "@/lib/v2/api/graphExport";
 
 export async function GET(req: NextRequest) {
   try {
@@ -17,6 +19,11 @@ export async function GET(req: NextRequest) {
         { error: "Both sourceSaveId and targetSaveId parameters are required" },
         { status: 400 }
       );
+    }
+
+    if (shouldUseV2(sqlite, auth.user.id)) {
+      const res = handleV2GraphShortestPath(sqlite, auth.user.id, sourceSaveId, targetSaveId, maxDepth);
+      return NextResponse.json(res.body, { status: res.status });
     }
 
     const endpointRows = await db

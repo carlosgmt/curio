@@ -228,10 +228,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    let targetUser = auth.user;
+    let targetUserId = auth.user.id;
     if (!isStrictOrSession && userId && userId !== auth.user.id) {
-      const [found] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-      if (found) targetUser = found;
+      const [found] = await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1);
+      if (found) targetUserId = found.id;
     }
 
     const deck = getCuratedDeckWithEmbeddings();
@@ -269,13 +269,13 @@ export async function POST(req: NextRequest) {
       .set({
         tasteVector: tasteVectorArray,
       })
-      .where(eq(users.id, targetUser.id));
+      .where(eq(users.id, targetUserId));
 
     return NextResponse.json({
       success: true,
       tasteVector: tasteVectorArray,
       dimensions: tasteVectorArray.length,
-      userId: targetUser.id,
+      userId: targetUserId,
     });
   } catch (err: any) {
     if (err instanceof AuthError) {

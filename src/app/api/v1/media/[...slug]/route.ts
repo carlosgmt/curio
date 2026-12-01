@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { db, globalEntities, listItems, smartLists, users, userSaves, type GlobalEntity } from "@/db";
+import { db, globalEntities, listItems, smartLists, sqlite, users, userSaves, type GlobalEntity } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { requireAuth, AuthError } from "@/lib/auth/service";
 import { matchesAutoRules } from "@/lib/lists/service";
+import { isV2PublicBoardMediaAllowed } from "@/lib/v2/api/media";
 
 const MIME_MAP: Record<string, string> = {
   ".jpg": "image/jpeg",
@@ -101,6 +103,9 @@ function entityReferencesMedia(
 }
 
 async function isPublicBoardMediaAllowed(sanitizedSlug: string[]): Promise<boolean> {
+  if (shouldUseV2(sqlite)) {
+    return isV2PublicBoardMediaAllowed(sqlite, sanitizedSlug);
+  }
   const rawRel = sanitizedSlug.join("/");
   const encodedRel = sanitizedSlug.map((s) => encodeURIComponent(s)).join("/");
   const candidatePaths = new Set<string>([

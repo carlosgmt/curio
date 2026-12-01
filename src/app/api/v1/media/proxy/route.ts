@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
-import { db, globalEntities, userSaves } from "@/db";
+import { db, globalEntities, sqlite, userSaves } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth } from "@/lib/auth/service";
 import { safeFetch, type SafeFetchOptions } from "@/lib/network/safeFetch";
+import { isV2PublicEntityImageUrl } from "@/lib/v2/api/media";
 
 const ALLOWED_RASTER_IMAGE_TYPES = [
   "image/jpeg",
@@ -16,6 +18,9 @@ const ALLOWED_RASTER_IMAGE_TYPES = [
 const MAX_PROXY_IMAGE_BYTES = 5 * 1024 * 1024;
 
 async function isPublicEntityImageUrl(targetUrl: string): Promise<boolean> {
+  if (shouldUseV2(sqlite)) {
+    return isV2PublicEntityImageUrl(sqlite, targetUrl);
+  }
   const rows = await db
     .select({ id: globalEntities.id })
     .from(globalEntities)

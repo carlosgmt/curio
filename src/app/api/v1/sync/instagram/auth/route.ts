@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { db, users, type User } from "@/db";
+import { db, sqlite, users, type User } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth, toSafeUser, type SafeUser } from "@/lib/auth/service";
+import { handleV2InstagramAuthPost } from "@/lib/v2/api/verticals";
 import { getOrCreateDefaultUser } from "@/lib/ingest/cascade";
 import { verifySyncSecret } from "@/lib/sync/goodreadsAuthStore";
 import {
@@ -35,6 +37,12 @@ export async function POST(req: NextRequest) {
       typeof body?.igUsername === "string" && body.igUsername.trim()
         ? body.igUsername.trim().replace(/^@/, "")
         : undefined;
+
+    if (shouldUseV2(sqlite, user.id)) {
+      return NextResponse.json(
+        handleV2InstagramAuthPost(sqlite, user.id, { cookie: rawCookie, igUsername })
+      );
+    }
 
     const stored = setInstagramAuthRecord(user.id, {
       cookie: rawCookie,

@@ -4,10 +4,15 @@ import {
   generateEntityKey,
 } from "@/lib/ingest/cascade";
 import { AuthError, requireAuth } from "@/lib/auth/service";
-import { db, userSaves, globalEntities } from "@/db";
+import { db, userSaves, globalEntities, sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq } from "drizzle-orm";
 import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
+import {
+  handleV2OmniboxCapture,
+  handleV2ShareImageCapture,
+} from "@/lib/v2/api/capture";
 
 /**
  * Extracts the first http/https URL from a shared text string, returning both the URL
@@ -86,12 +91,33 @@ export async function POST(req: NextRequest) {
       surroundingNotes = text;
     }
 
+    const useV2 = shouldUseV2(sqlite, user.id);
+
     // Pure image share / clipboard image paste -> create a first-class /media/image PhotoCard
     if (uploadedImageUrl && !url && (!text || text === "Pasted Image" || text === "Shared Image")) {
       const photoTitle =
         title && title !== "Pasted Image" && title !== "Shared Image"
           ? title
           : title || "Captured Photograph";
+
+      if (useV2) {
+        const res = handleV2ShareImageCapture(sqlite, user.id, {
+          title: photoTitle,
+          uploadedImageUrl,
+          username: user.username,
+          notes: surroundingNotes || null,
+        });
+        if (wantsJson) {
+          return NextResponse.json(res.body, { status: 201 });
+        }
+        return new Response(null, {
+          status: 303,
+          headers: {
+            Location: `${redirectPrefix}/?shared=success`,
+          },
+        });
+      }
+
       const canonicalUrl = `https://curio.local${uploadedImageUrl}`;
       const { urlHash, entityKey } = generateEntityKey(canonicalUrl, photoTitle);
 
@@ -158,6 +184,38 @@ export async function POST(req: NextRequest) {
     const input = url || text || title || (uploadedImageUrl ? "Shared Image" : "Shared Item");
 
     if (input.trim()) {
+      if (useV2) {
+        const capRes = await handleV2OmniboxCapture(sqlite, user.id, {
+          input: input.trim(),
+        });
+        const itemId = (capRes.body.entity as any)?.id || (capRes.body.save as any)?.id;
+        if (itemId) {
+          if (surroundingNotes) {
+            const curNotes = String((capRes.body.save as any)?.personalNotes || "");
+            const merged = [curNotes, surroundingNotes].filter(Boolean).join("\n").trim();
+            if (merged && merged !== curNotes) {
+              sqlite
+                .prepare(`UPDATE items SET personal_notes = ? WHERE id = ? AND owner_id = ?`)
+                .run(merged, itemId, user.id);
+            }
+          }
+          if (uploadedImageUrl && !(capRes.body.entity as any)?.heroImageUrl) {
+            sqlite
+              .prepare(`UPDATE items SET hero_image_url = ? WHERE id = ? AND owner_id = ?`)
+              .run(uploadedImageUrl, itemId, user.id);
+          }
+        }
+        if (wantsJson) {
+          return NextResponse.json(capRes.body, { status: 201 });
+        }
+        return new Response(null, {
+          status: 303,
+          headers: {
+            Location: `${redirectPrefix}/?shared=success`,
+          },
+        });
+      }
+
       const res = await executeIngestionCascade({
         input: input.trim(),
         userId: user.id,

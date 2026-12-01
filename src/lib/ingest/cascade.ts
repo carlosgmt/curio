@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import {
   db,
   users,
+  USER_CORE_COLUMNS,
   globalEntities,
   userSaves,
   entitySources,
@@ -61,11 +62,11 @@ export function generateEntityKey(canonicalUrl: string, slug?: string): { urlHas
 
 export async function getOrCreateDefaultUser(): Promise<User> {
   const [existing] = await db
-    .select()
+    .select(USER_CORE_COLUMNS)
     .from(users)
     .orderBy(desc(users.isAdmin), asc(users.createdAt))
     .limit(1);
-  if (existing) return existing;
+  if (existing) return { ...existing, googleSyncTokens: null };
   const [created] = await db
     .insert(users)
     .values({
@@ -75,8 +76,8 @@ export async function getOrCreateDefaultUser(): Promise<User> {
       isPro: false,
       aiCreditsRemaining: 25,
     })
-    .returning();
-  return created;
+    .returning(USER_CORE_COLUMNS);
+  return { ...created, googleSyncTokens: null };
 }
 
 /**
@@ -293,9 +294,10 @@ export async function executeIngestionCascade(params: {
   fetchFn?: typeof fetch;
 }): Promise<IngestionResult> {
   const { input } = params;
-  const user = params.userId
-    ? (await db.select().from(users).where(eq(users.id, params.userId)).limit(1))[0]
+  const coreUser = params.userId
+    ? (await db.select(USER_CORE_COLUMNS).from(users).where(eq(users.id, params.userId)).limit(1))[0]
     : await getOrCreateDefaultUser();
+  const user = coreUser ? { ...coreUser, googleSyncTokens: null } : undefined;
 
   if (!user) {
     throw new Error("Unable to identify or create user profile");
@@ -1098,8 +1100,8 @@ export async function executeBackgroundEnrichment(
   input: string,
   userId: string
 ): Promise<BackgroundEnrichmentResult> {
-  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-  const effectiveUser = user || (await getOrCreateDefaultUser());
+  const [coreUser] = await db.select(USER_CORE_COLUMNS).from(users).where(eq(users.id, userId)).limit(1);
+  const effectiveUser = coreUser ? { ...coreUser, googleSyncTokens: null } : await getOrCreateDefaultUser();
   const res = await executeIngestionCascade({ input, userId: effectiveUser.id });
 
   let updatedSave: UserSave;

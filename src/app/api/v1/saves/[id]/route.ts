@@ -1,10 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { sqlite } from "@/db";
+import { shouldUseV2 } from "@/db/v2/runtime";
 import { getSaveDetails, updateSaveDetails, deleteSave } from "@/lib/saves/service";
 import { requireAuth, AuthError } from "@/lib/auth/service";
 import { syncCurioSaveEditToCloset } from "@/lib/sync/closet";
 import { syncCurioSaveEditToPurchaseHub } from "@/lib/sync/purchaseHub";
 import { syncCurioSaveEditToChef } from "@/lib/sync/chef";
+import { handleDeleteV2Item } from "@/lib/v2/api/items";
+import { getItemDetailsForViewer } from "@/lib/v2/items/service";
+import { handleLegacyPatchV2Save } from "@/lib/v2/api/saves";
+import { toLegacySaveDetailsFromViewer } from "@/lib/v2/projection/legacyViews";
 
 const updateSaveSchema = z.object({
   privateTitle: z.string().optional().nullable(),
@@ -27,6 +33,19 @@ export async function GET(
   try {
     const { user } = await requireAuth(req);
     const { id: saveId } = await params;
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const view = getItemDetailsForViewer(sqlite, saveId, user.id);
+      if (view.status === "not_found") {
+        return NextResponse.json({ error: "Save not found" }, { status: 404 });
+      }
+      if (view.status === "forbidden") {
+        return NextResponse.json({ error: "Forbidden: Not your save" }, { status: 403 });
+      }
+      const legacy = toLegacySaveDetailsFromViewer(sqlite, view);
+      return NextResponse.json({ success: true, ...legacy.details });
+    }
+
     const details = await getSaveDetails(saveId);
 
     if (!details) {
@@ -53,6 +72,16 @@ export async function PATCH(
   try {
     const { user } = await requireAuth(req);
     const { id: saveId } = await params;
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const body = await req.json();
+      const parsed = updateSaveSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json({ error: "Invalid payload", details: parsed.error }, { status: 400 });
+      }
+      const res = await handleLegacyPatchV2Save(sqlite, saveId, user.id, parsed.data);
+      return NextResponse.json(res.body, { status: res.status });
+    }
 
     const details = await getSaveDetails(saveId);
     if (!details) {
@@ -150,6 +179,11 @@ export async function DELETE(
   try {
     const { user } = await requireAuth(req);
     const { id: saveId } = await params;
+
+    if (shouldUseV2(sqlite, user.id)) {
+      const res = handleDeleteV2Item(sqlite, saveId, user.id, true);
+      return NextResponse.json(res.body, { status: res.status });
+    }
 
     const details = await getSaveDetails(saveId);
     if (!details) {

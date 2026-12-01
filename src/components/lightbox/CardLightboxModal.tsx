@@ -109,6 +109,14 @@ export interface CardLightboxModalProps {
   onCardDeleted?: (saveId: string) => void;
   onListUpdated?: () => void;
   onNavigateToBoard?: (slug: string) => void;
+  hasPrev?: boolean;
+  hasNext?: boolean;
+  positionLabel?: string | null;
+  onPrev?: () => void;
+  onNext?: () => void;
+  onSelectConnectedSave?: (saveId: string) => void;
+  hopHistory?: Array<{ id: string; title: string }>;
+  onHopBack?: (saveId: string) => void;
 }
 
 const PURCHASE_HUB_CATEGORIES = [
@@ -296,6 +304,14 @@ export function CardLightboxModal({
   onCardDeleted,
   onListUpdated,
   onNavigateToBoard,
+  hasPrev = false,
+  hasNext = false,
+  positionLabel = null,
+  onPrev,
+  onNext,
+  onSelectConnectedSave,
+  hopHistory,
+  onHopBack,
 }: CardLightboxModalProps) {
   const [title, setTitle] = useState("");
   const [brandOrCreator, setBrandOrCreator] = useState("");
@@ -336,6 +352,7 @@ export function CardLightboxModal({
   const [showAllWearLinks, setShowAllWearLinks] = useState(false);
   const [showAllAutoCoWear, setShowAllAutoCoWear] = useState(false);
   const [igCarouselIdx, setIgCarouselIdx] = useState(0);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const { wearLinks, autoCoWearPairs, curatedPairs } = React.useMemo(
     () => partitionConnections(connections),
     [connections]
@@ -592,16 +609,46 @@ export function CardLightboxModal({
     }
   };
 
-  // ESC key listener
+  // ESC + ArrowLeft / ArrowRight keyboard listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isOpen && !suppressEscape && !isAddToListOpen) {
+      if (!isOpen || suppressEscape || isAddToListOpen) return;
+      if (e.key === "Escape") {
         onClose();
+        return;
+      }
+      if (isEditingDetails) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (
+        active &&
+        (active.tagName === "INPUT" ||
+          active.tagName === "TEXTAREA" ||
+          active.tagName === "SELECT" ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === "ArrowLeft" && hasPrev && onPrev) {
+        e.preventDefault();
+        onPrev();
+      } else if (e.key === "ArrowRight" && hasNext && onNext) {
+        e.preventDefault();
+        onNext();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose, suppressEscape, isAddToListOpen]);
+  }, [
+    isOpen,
+    onClose,
+    suppressEscape,
+    isAddToListOpen,
+    isEditingDetails,
+    hasPrev,
+    hasNext,
+    onPrev,
+    onNext,
+  ]);
 
   if (!isOpen || !card) return null;
 
@@ -1429,6 +1476,10 @@ export function CardLightboxModal({
                 connection={conn}
                 onUnlink={!readOnly && (onConnect || onUnlink) ? handleUnlinkConnection : undefined}
                 onClick={() => {
+                  if (onSelectConnectedSave) {
+                    onSelectConnectedSave(conn.saveId);
+                    return;
+                  }
                   onClose();
                   const el = document.getElementById(`save-${conn.saveId}`);
                   if (el) {
@@ -1565,6 +1616,10 @@ export function CardLightboxModal({
                         key={conn.connectionId}
                         connection={conn}
                         onClick={() => {
+                          if (onSelectConnectedSave) {
+                            onSelectConnectedSave(conn.saveId);
+                            return;
+                          }
                           onClose();
                           const el = document.getElementById(`save-${conn.saveId}`);
                           if (el) {
@@ -1599,6 +1654,10 @@ export function CardLightboxModal({
                         key={conn.connectionId}
                         connection={conn}
                         onClick={() => {
+                          if (onSelectConnectedSave) {
+                            onSelectConnectedSave(conn.saveId);
+                            return;
+                          }
                           onClose();
                           const el = document.getElementById(`save-${conn.saveId}`);
                           if (el) {
@@ -2114,6 +2173,27 @@ export function CardLightboxModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
+        onTouchStart={(e) => {
+          if (e.touches.length === 1) {
+            touchStartRef.current = {
+              x: e.touches[0].clientX,
+              y: e.touches[0].clientY,
+            };
+          } else {
+            touchStartRef.current = null;
+          }
+        }}
+        onTouchEnd={(e) => {
+          const start = touchStartRef.current;
+          touchStartRef.current = null;
+          if (!start || e.changedTouches.length === 0) return;
+          const dx = e.changedTouches[0].clientX - start.x;
+          const dy = e.changedTouches[0].clientY - start.y;
+          if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            if (dx < 0 && hasNext && onNext) onNext();
+            else if (dx > 0 && hasPrev && onPrev) onPrev();
+          }
+        }}
         style={
           isPressStage
             ? {
@@ -2134,9 +2214,50 @@ export function CardLightboxModal({
                 }
               : undefined
           }
-          className="flex items-center justify-between px-3 sm:px-6 py-3 sm:py-3.5 border-b border-neutral-200 dark:border-neutral-800 shrink-0 bg-neutral-50/50 dark:bg-neutral-950/40 transition-colors duration-300"
+          className="flex items-center justify-between gap-2 px-3 sm:px-6 py-3 sm:py-3.5 border-b border-neutral-200 dark:border-neutral-800 shrink-0 bg-neutral-50/50 dark:bg-neutral-950/40 transition-colors duration-300"
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {hopHistory && hopHistory.length > 0 && onHopBack && (
+              <button
+                type="button"
+                data-testid="lightbox-hop-back"
+                onClick={() => onHopBack(hopHistory[hopHistory.length - 1].id)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono bg-[var(--brand-soft)] text-[var(--brand)] hover:opacity-85 transition cursor-pointer max-w-[140px] shrink-0"
+                title={`Back to ${hopHistory[hopHistory.length - 1].title}`}
+              >
+                <ChevronLeft className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">{hopHistory[hopHistory.length - 1].title}</span>
+              </button>
+            )}
+            {(hasPrev || hasNext) && (
+              <div className="inline-flex items-center gap-0.5 rounded-full border border-neutral-200 dark:border-neutral-800 bg-white/80 dark:bg-neutral-900/80 px-1 py-0.5 shrink-0">
+                <button
+                  type="button"
+                  data-testid="lightbox-prev"
+                  disabled={!hasPrev}
+                  onClick={onPrev}
+                  aria-label="Previous item"
+                  className="p-1 rounded-full text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+                {positionLabel && (
+                  <span className="px-1.5 text-[10px] font-mono tabular-nums text-neutral-500">
+                    {positionLabel}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  data-testid="lightbox-next"
+                  disabled={!hasNext}
+                  onClick={onNext}
+                  aria-label="Next item"
+                  className="p-1 rounded-full text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
             {isPressStage && (
               <span
                 className="font-mono text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 rounded border shrink-0"

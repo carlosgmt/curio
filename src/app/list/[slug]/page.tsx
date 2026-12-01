@@ -61,19 +61,19 @@ export default async function ListPage({
   } catch (err: any) {
     if (err.message?.includes("FORBIDDEN") || err.message?.includes("PAYWALL_REQUIRED")) {
       return (
-        <main className="min-h-screen bg-[#fafaf9] dark:bg-[#0c0a09] flex flex-col items-center justify-center p-6 text-center">
-          <div className="w-12 h-12 rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 flex items-center justify-center text-amber-600 dark:text-amber-400 mb-4">
-            <Lock className="w-6 h-6" />
+        <main className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-6 text-center">
+          <div className="w-12 h-12 rounded-full bg-[var(--brand-soft)] border border-[var(--brand)]/30 flex items-center justify-center text-[var(--brand)] mb-4">
+            <Lock className="w-5 h-5" />
           </div>
-          <h1 className="text-2xl font-bold font-serif text-neutral-900 dark:text-neutral-100 mb-2">
+          <h1 className="text-2xl font-normal font-serif-editorial text-foreground mb-2">
             Private Curated Board
           </h1>
-          <p className="text-sm text-neutral-500 max-w-sm mb-6">
+          <p className="text-sm text-muted-foreground max-w-sm mb-6">
             This collection is set to Private by its curator and cannot be viewed publicly.
           </p>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Return to Curio Feed</span>

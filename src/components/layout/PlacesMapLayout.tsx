@@ -1,7 +1,17 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Compass, ExternalLink, MapPin, Minus, Plus, Crosshair, ChevronDown, ChevronUp } from "lucide-react";
+import {
+  Compass,
+  ExternalLink,
+  MapPin,
+  Minus,
+  Plus,
+  Crosshair,
+  ChevronDown,
+  ChevronUp,
+  LocateFixed,
+} from "lucide-react";
 import type { CardData } from "@/components/cards/PolymorphicCard";
 import {
   getSurroundingTiles,
@@ -9,6 +19,11 @@ import {
   parseCoordinates,
   tileToLatLon,
 } from "@/lib/geo/slippyMap";
+import {
+  clusterProjectedMarkers,
+  computeCityBuckets,
+  extractPlaceCity,
+} from "@/lib/geo/mapClusters";
 
 export interface PlaceCoordinate {
   lat: number;
@@ -167,17 +182,32 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
     return { mapped: withCoords, unmapped: withoutCoords };
   }, [items]);
 
+  const [activeCity, setActiveCity] = useState<string | null>(null);
+  const cityBuckets = useMemo(() => computeCityBuckets(mapped), [mapped]);
+
+  const visibleMapped = useMemo(() => {
+    if (!activeCity) return mapped;
+    const target = activeCity.toLowerCase();
+    return mapped.filter((m) => extractPlaceCity(m.card)?.toLowerCase() === target);
+  }, [mapped, activeCity]);
+
   const initialView = useMemo(
-    () => computeInitialViewport(mapped, stageSize.width, stageSize.height),
-    [mapped, stageSize.width, stageSize.height]
+    () => computeInitialViewport(visibleMapped, stageSize.width, stageSize.height),
+    [visibleMapped, stageSize.width, stageSize.height]
   );
 
   const [viewport, setViewport] = useState<{ lat: number; lng: number; zoom: number }>(initialView);
   const [selectedSaveId, setSelectedSaveId] = useState<string | null>(
-    mapped[0]?.card.save.id || null
+    visibleMapped[0]?.card.save.id || null
   );
   const [showUnmapped, setShowUnmapped] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [userCoords, setUserCoords] = useState<PlaceCoordinate | null>(null);
+  const [hasGeoSupport, setHasGeoSupport] = useState(false);
+
+  useEffect(() => {
+    setHasGeoSupport(typeof navigator !== "undefined" && "geolocation" in navigator);
+  }, []);
 
   const dragOriginRef = useRef<{
     pointerId: number;
@@ -214,15 +244,17 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
     return () => ro.disconnect();
   }, []);
 
-  // Re-fit bounds when item set changes
+  // Re-fit bounds when visible mapped set or active city changes
   const mappedSignature = useMemo(
-    () => mapped.map((m) => m.card.save.id).join(","),
-    [mapped]
+    () => `${activeCity || "ALL"}::${visibleMapped.map((m) => m.card.save.id).join(",")}`,
+    [activeCity, visibleMapped]
   );
   useEffect(() => {
-    setViewport(computeInitialViewport(mapped, stageSize.width, stageSize.height));
+    setViewport(computeInitialViewport(visibleMapped, stageSize.width, stageSize.height));
     setSelectedSaveId((cur) =>
-      cur && mapped.some((m) => m.card.save.id === cur) ? cur : mapped[0]?.card.save.id || null
+      cur && visibleMapped.some((m) => m.card.save.id === cur)
+        ? cur
+        : visibleMapped[0]?.card.save.id || null
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mappedSignature]);
@@ -245,7 +277,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
   );
 
   const projectedMarkers = useMemo(() => {
-    return mapped.map((entry) => {
+    return visibleMapped.map((entry) => {
       const t = latLonToTile(entry.coords.lat, entry.coords.lng, viewport.zoom);
       const dx = (t.exactX - centerTile.exactX) * 256;
       const dy = (t.exactY - centerTile.exactY) * 256;
@@ -255,16 +287,45 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
         dy,
       };
     });
-  }, [mapped, viewport.zoom, centerTile.exactX, centerTile.exactY]);
+  }, [visibleMapped, viewport.zoom, centerTile.exactX, centerTile.exactY]);
+
+  const clusteredNodes = useMemo(
+    () => clusterProjectedMarkers(projectedMarkers, viewport.zoom),
+    [projectedMarkers, viewport.zoom]
+  );
+
+  const userProjected = useMemo(() => {
+    if (!userCoords) return null;
+    const t = latLonToTile(userCoords.lat, userCoords.lng, viewport.zoom);
+    return {
+      dx: (t.exactX - centerTile.exactX) * 256,
+      dy: (t.exactY - centerTile.exactY) * 256,
+    };
+  }, [userCoords, viewport.zoom, centerTile.exactX, centerTile.exactY]);
 
   const selectedEntry = useMemo(
-    () => mapped.find((m) => m.card.save.id === selectedSaveId) || null,
-    [mapped, selectedSaveId]
+    () => visibleMapped.find((m) => m.card.save.id === selectedSaveId) || null,
+    [visibleMapped, selectedSaveId]
   );
 
   const handleFitAll = useCallback(() => {
-    setViewport(computeInitialViewport(mapped, stageSize.width, stageSize.height));
-  }, [mapped, stageSize.width, stageSize.height]);
+    setViewport(computeInitialViewport(visibleMapped, stageSize.width, stageSize.height));
+  }, [visibleMapped, stageSize.width, stageSize.height]);
+
+  const handleNearMe = useCallback(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setUserCoords(next);
+        setViewport({ lat: next.lat, lng: next.lng, zoom: 14 });
+      },
+      () => {
+        // Ignore denied or unavailable geolocation
+      },
+      { enableHighAccuracy: false, timeout: 6000 }
+    );
+  }, []);
 
   const handleZoomDelta = useCallback((delta: number) => {
     setViewport((prev) => ({
@@ -323,7 +384,46 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
   };
 
   return (
-    <div data-testid="places-map-layout" className="space-y-4">
+    <div data-testid="places-map-layout" className="space-y-3">
+      {/* City / Region Quick-Jump Strip */}
+      {cityBuckets.length >= 2 && (
+        <div
+          data-testid="places-city-chips"
+          className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveCity(null)}
+            className={`inline-flex items-baseline gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer shrink-0 ${
+              activeCity === null
+                ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                : "bg-card border-border text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <span>All Cities</span>
+            <span className="text-[10px] tabular-nums opacity-80">{mapped.length}</span>
+          </button>
+          {cityBuckets.map((bucket) => {
+            const active = activeCity?.toLowerCase() === bucket.city.toLowerCase();
+            return (
+              <button
+                key={bucket.city}
+                type="button"
+                onClick={() => setActiveCity(active ? null : bucket.city)}
+                className={`inline-flex items-baseline gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer shrink-0 ${
+                  active
+                    ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                    : "bg-card border-border text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <span>{bucket.city}</span>
+                <span className="text-[10px] tabular-nums opacity-80">{bucket.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       <div
         ref={stageRef}
         onPointerDown={handlePointerDown}
@@ -364,7 +464,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
         <div className="absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card/90 backdrop-blur-md border border-border text-[11px] font-mono tabular-nums text-foreground shadow-sm">
           <Compass className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
           <span>
-            {mapped.length} of {items.length} places mapped
+            {visibleMapped.length} of {items.length} places mapped
           </span>
         </div>
 
@@ -390,7 +490,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
               <Minus className="w-4 h-4" />
             </button>
           </div>
-          {mapped.length > 0 && (
+          {visibleMapped.length > 0 && (
             <button
               type="button"
               onClick={handleFitAll}
@@ -401,10 +501,62 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
               <Crosshair className="w-4 h-4" />
             </button>
           )}
+          {hasGeoSupport && (
+            <button
+              type="button"
+              data-testid="places-near-me-btn"
+              onClick={handleNearMe}
+              aria-label="Center map near me"
+              title="Near Me"
+              className="p-2 rounded-xl bg-card/90 backdrop-blur-md border border-border text-[var(--brand)] hover:bg-secondary shadow-sm transition-colors cursor-pointer"
+            >
+              <LocateFixed className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        {/* Interactive Place Pin Markers */}
-        {projectedMarkers.map(({ card, coords, dx, dy }) => {
+        {/* Optional Current Location Dot */}
+        {userProjected && (
+          <div
+            aria-hidden="true"
+            style={{
+              left: `calc(50% + ${Math.round(userProjected.dx)}px)`,
+              top: `calc(50% + ${Math.round(userProjected.dy)}px)`,
+            }}
+            className="absolute -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-none"
+          >
+            <span className="block w-3.5 h-3.5 rounded-full bg-blue-500 border-2 border-white shadow-md ring-4 ring-blue-500/25" />
+          </div>
+        )}
+
+        {/* Interactive Place Pins & Clusters */}
+        {clusteredNodes.map((node) => {
+          if (node.kind === "cluster") {
+            return (
+              <button
+                key={node.id}
+                type="button"
+                data-testid="map-cluster-pin"
+                onClick={() =>
+                  setViewport((prev) => ({
+                    lat: node.centerLat,
+                    lng: node.centerLng,
+                    zoom: Math.min(16, prev.zoom + 2),
+                  }))
+                }
+                aria-label={`Zoom into ${node.count} places`}
+                style={{
+                  left: `calc(50% + ${Math.round(node.dx)}px)`,
+                  top: `calc(50% + ${Math.round(node.dy)}px)`,
+                }}
+                className="absolute -translate-x-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] border-2 border-card shadow-md text-xs font-mono tabular-nums font-medium flex items-center justify-center hover:scale-110 transition-transform cursor-pointer"
+              >
+                {node.count}
+              </button>
+            );
+          }
+
+          const { card, coords } = node.item;
           const isSelected = card.save.id === selectedSaveId;
           const title = card.save.privateTitle || card.entity?.title || "Saved Place";
           return (
@@ -422,8 +574,8 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
               }}
               aria-label={title}
               style={{
-                left: `calc(50% + ${Math.round(dx)}px)`,
-                top: `calc(50% + ${Math.round(dy)}px)`,
+                left: `calc(50% + ${Math.round(node.dx)}px)`,
+                top: `calc(50% + ${Math.round(node.dy)}px)`,
               }}
               className={`absolute -translate-x-1/2 -translate-y-full cursor-pointer transition-transform duration-150 ${
                 isSelected ? "z-30 scale-115" : "z-10 hover:z-20 hover:scale-110"

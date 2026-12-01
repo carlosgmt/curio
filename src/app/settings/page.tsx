@@ -98,10 +98,29 @@ export default function SettingsPage() {
 
   const [mcpScopes, setMcpScopes] = useState<McpScopeMap>({ ...DEFAULT_MCP_SCOPES });
   const [savingMcpId, setSavingMcpId] = useState<string | null>(null);
+  const [mcpUpdatedAt, setMcpUpdatedAt] = useState<string | null>(null);
+  const [mcpAudit, setMcpAudit] = useState<
+    Array<{
+      id: string;
+      toolName: string;
+      domainId: string | null;
+      summary: string | null;
+      createdAt: string;
+    }>
+  >([]);
 
   const [isTypesOpen, setIsTypesOpen] = useState(false);
   const [isClipperOpen, setIsClipperOpen] = useState(false);
   const [isAffiliateOpen, setIsAffiliateOpen] = useState(false);
+
+  const [hygiene, setHygiene] = useState<{
+    totalSaves: number;
+    missingImages: number;
+    placesTotal: number;
+    placesMissingCoords: number;
+  } | null>(null);
+  const [isGeocoding, setIsGeocoding] = useState(false);
+  const [geocodeNotice, setGeocodeNotice] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -129,6 +148,7 @@ export default function SettingsPage() {
         grRes,
         lbRes,
         faRes,
+        hygieneRes,
       ] = await Promise.all([
         apiFetch("/api/v1/lists?syncDefaults=1"),
         apiFetch("/api/v1/mcp/scopes"),
@@ -139,7 +159,20 @@ export default function SettingsPage() {
         apiFetch("/api/v1/library/goodreads-sync"),
         apiFetch("/api/v1/cinema/letterboxd-sync"),
         apiFetch("/api/v1/cinema/filmaffinity-sync"),
+        apiFetch("/api/v1/places/geocode"),
       ]);
+
+      if (hygieneRes.ok) {
+        const h = await hygieneRes.json().catch(() => null);
+        if (h) {
+          setHygiene({
+            totalSaves: h.totalSaves ?? 0,
+            missingImages: h.missingImages ?? 0,
+            placesTotal: h.placesTotal ?? 0,
+            placesMissingCoords: h.placesMissingCoords ?? 0,
+          });
+        }
+      }
 
       if (listsRes.ok) {
         const d = await listsRes.json().catch(() => ({}));
@@ -149,6 +182,8 @@ export default function SettingsPage() {
       if (mcpRes.ok) {
         const d = await mcpRes.json().catch(() => ({}));
         if (d.scopes) setMcpScopes(d.scopes);
+        if (d.updatedAt !== undefined) setMcpUpdatedAt(d.updatedAt || null);
+        if (Array.isArray(d.recentAudit)) setMcpAudit(d.recentAudit);
       }
 
       const parseJson = async (res: Response): Promise<Record<string, any>> =>
@@ -390,11 +425,13 @@ export default function SettingsPage() {
       const res = await apiFetch("/api/v1/mcp/scopes", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [domainId]: nextValue }),
+        body: JSON.stringify({ scopes: { [domainId]: nextValue } }),
       });
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
         if (data?.scopes) setMcpScopes(data.scopes);
+        if (data?.updatedAt) setMcpUpdatedAt(data.updatedAt);
+        if (Array.isArray(data?.recentAudit)) setMcpAudit(data.recentAudit);
       } else {
         setMcpScopes(previous);
       }
@@ -427,6 +464,29 @@ export default function SettingsPage() {
       }
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleGeocodePlaces = async () => {
+    setIsGeocoding(true);
+    setGeocodeNotice(null);
+    try {
+      const res = await apiFetch("/api/v1/places/geocode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ limit: 15 }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setGeocodeNotice(
+          `Geocoded ${data.geocoded ?? 0} of ${data.checked ?? 0} places (${data.remaining ?? 0} remaining).`
+        );
+        await loadAll();
+      } else {
+        setGeocodeNotice(data.error || "Geocoding failed");
+      }
+    } finally {
+      setIsGeocoding(false);
     }
   };
 
@@ -886,6 +946,40 @@ export default function SettingsPage() {
                   );
                 })}
               </div>
+
+              {(mcpUpdatedAt || mcpAudit.length > 0) && (
+                <div
+                  data-testid="settings-mcp-audit"
+                  className="pt-3 border-t border-border/60 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground">
+                    <span>Recent MCP Activity</span>
+                    {mcpUpdatedAt && (
+                      <span className="tabular-nums">
+                        Policy updated: {formatTimestamp(mcpUpdatedAt)}
+                      </span>
+                    )}
+                  </div>
+                  {mcpAudit.length > 0 && (
+                    <div className="divide-y divide-border/60">
+                      {mcpAudit.slice(0, 5).map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="py-1.5 flex items-center justify-between gap-2 text-[11px] font-mono"
+                        >
+                          <span className="text-foreground truncate">
+                            {ev.toolName}
+                            {ev.summary ? ` · ${ev.summary}` : ""}
+                          </span>
+                          <span className="text-muted-foreground tabular-nums shrink-0">
+                            {formatTimestamp(ev.createdAt)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
 
             {/* Section 5: Account & Archive Tools */}
@@ -935,6 +1029,39 @@ export default function SettingsPage() {
                   </button>
                 </div>
               </form>
+
+              {hygiene && (
+                <div
+                  data-testid="settings-archive-hygiene"
+                  className="pt-4 border-t border-border/60 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-medium text-foreground">Archive Hygiene</div>
+                    <div className="text-xs font-mono tabular-nums text-muted-foreground">
+                      {hygiene.placesMissingCoords} of {hygiene.placesTotal} places unmapped ·{" "}
+                      {hygiene.missingImages} of {hygiene.totalSaves} saves missing photos
+                    </div>
+                    {geocodeNotice && (
+                      <div className="text-xs font-mono text-[var(--brand)]">{geocodeNotice}</div>
+                    )}
+                  </div>
+                  {hygiene.placesMissingCoords > 0 && (
+                    <button
+                      type="button"
+                      disabled={isGeocoding}
+                      onClick={() => void handleGeocodePlaces()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono border border-[var(--brand)]/40 bg-[var(--brand-soft)] text-[var(--brand)] hover:border-[var(--brand)] transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${isGeocoding ? "animate-spin" : ""}`} />
+                      <span>
+                        {isGeocoding
+                          ? "Geocoding..."
+                          : `Geocode Places (${Math.min(15, hygiene.placesMissingCoords)})`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
 
               <div className="pt-4 border-t border-border/60 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">

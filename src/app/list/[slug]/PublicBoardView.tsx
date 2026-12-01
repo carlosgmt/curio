@@ -5,12 +5,14 @@ import Link from "next/link";
 import { Share2, Check, BookmarkPlus, ShoppingBag, Loader2, Maximize2, SlidersHorizontal } from "lucide-react";
 import type { CardData } from "@/components/cards/PolymorphicCard";
 import { SectionGroupView } from "@/components/lists/SectionGroupView";
+import { extractPlaceCoordinates } from "@/components/layout/PlacesMapLayout";
 import { SplitBagCheckoutDrawer } from "@/components/commerce/SplitBagCheckoutDrawer";
 import { CardLightboxModal } from "@/components/lightbox/CardLightboxModal";
 import { BoardFilterSheet } from "@/components/lists/BoardFilterSheet";
 import { BoardExhibitionModal } from "@/components/lists/BoardExhibitionModal";
 import { CurioLogo, CurioMark } from "@/components/layout/CurioLogo";
 import type { ListWithSections } from "@/lib/lists/service";
+import { supportsMapToggle } from "@/lib/layout/boardViews";
 import { apiFetch } from "@/lib/apiClient";
 
 export function PublicBoardView({
@@ -26,6 +28,7 @@ export function PublicBoardView({
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [selectedCard, setSelectedCard] = useState<CardData | null>(null);
   const [selectedPresentation, setSelectedPresentation] = useState<"standard" | "press">("standard");
+  const [publicViewMode, setPublicViewMode] = useState<"cards" | "map">("cards");
   const [isExhibitionOpen, setIsExhibitionOpen] = useState(false);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [mobileBarHidden, setMobileBarHidden] = useState(false);
@@ -35,6 +38,13 @@ export function PublicBoardView({
   const exhibitionItems = useMemo<CardData[]>(
     () => sections.flatMap((s) => s.items as unknown as CardData[]),
     [sections]
+  );
+
+  const canShowMap = useMemo(
+    () =>
+      supportsMapToggle(list.slug) ||
+      exhibitionItems.some((it) => Boolean(extractPlaceCoordinates(it))),
+    [list.slug, exhibitionItems]
   );
 
   useEffect(() => {
@@ -239,12 +249,41 @@ export function PublicBoardView({
             </span>
           </div>
         )}
+
+        {canShowMap && (
+          <div className="mt-6 flex justify-center">
+            <div
+              data-testid="public-cards-map-toggle"
+              className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono"
+            >
+              {(["cards", "map"] as const).map((mode) => {
+                const active = publicViewMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setPublicViewMode(mode)}
+                    className={`px-3.5 py-1 rounded-full transition-colors duration-150 cursor-pointer ${
+                      active
+                        ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {mode === "map" ? "Map" : "Cards"}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Sections and Cards Grid */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <SectionGroupView
           sections={sections}
+          layout={canShowMap && publicViewMode === "map" ? "map" : "masonry"}
           creatorAffiliateTags={owner?.affiliateTags}
           readOnly={!isOwner}
           onCardClick={(card, presentation) => {
@@ -270,6 +309,33 @@ export function PublicBoardView({
         subtitle={`${itemCount} ${itemCount === 1 ? "Item" : "Items"}`}
       >
         <div className="flex flex-col gap-2.5">
+          {canShowMap && (
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-border">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                Place View
+              </span>
+              <div className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono">
+                {(["cards", "map"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      setPublicViewMode(mode);
+                      setIsMobileFilterOpen(false);
+                    }}
+                    className={`px-3 py-1 rounded-full transition-colors cursor-pointer ${
+                      publicViewMode === mode
+                        ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {mode === "map" ? "Map" : "Cards"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {exhibitionItems.length > 0 && (
             <button
               type="button"
@@ -329,14 +395,32 @@ export function PublicBoardView({
       />
 
       {/* Lightbox Dossier / Press Reader */}
-      <CardLightboxModal
-        card={selectedCard}
-        isOpen={Boolean(selectedCard)}
-        readOnly={!isOwner}
-        creatorAffiliateTags={owner?.affiliateTags}
-        initialPresentation={selectedPresentation}
-        onClose={() => setSelectedCard(null)}
-      />
+      {(() => {
+        const idx = selectedCard
+          ? exhibitionItems.findIndex((it) => it.save.id === selectedCard.save.id)
+          : -1;
+        const canPrev = idx > 0;
+        const canNext = idx >= 0 && idx < exhibitionItems.length - 1;
+        return (
+          <CardLightboxModal
+            card={selectedCard}
+            isOpen={Boolean(selectedCard)}
+            readOnly={!isOwner}
+            creatorAffiliateTags={owner?.affiliateTags}
+            initialPresentation={selectedPresentation}
+            hasPrev={canPrev}
+            hasNext={canNext}
+            positionLabel={idx >= 0 ? `${idx + 1} / ${exhibitionItems.length}` : null}
+            onPrev={() => {
+              if (canPrev) setSelectedCard(exhibitionItems[idx - 1]);
+            }}
+            onNext={() => {
+              if (canNext) setSelectedCard(exhibitionItems[idx + 1]);
+            }}
+            onClose={() => setSelectedCard(null)}
+          />
+        );
+      })()}
 
       {/* Split-Bag UCP Checkout Slide-Over Drawer */}
       <SplitBagCheckoutDrawer

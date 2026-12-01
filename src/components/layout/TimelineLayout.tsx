@@ -73,7 +73,7 @@ export function TimelineLayout<T = any>({
   return (
     <div data-testid="timeline-layout" className={`relative py-6 ${className}`}>
       {/* Central Spine line */}
-      <div className="absolute left-4 md:left-1/2 -translate-x-1/2 top-4 bottom-4 w-0.5 bg-neutral-200 dark:bg-neutral-800" />
+      <div className="absolute left-4 md:left-1/2 -translate-x-1/2 top-4 bottom-4 w-px bg-border" />
 
       <div className="space-y-10 sm:space-y-12">
         {sortedGroups.map((group) => (
@@ -83,9 +83,9 @@ export function TimelineLayout<T = any>({
               <div
                 data-testid="timeline-date-marker"
                 data-period={group.periodKey}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/95 dark:bg-neutral-900/95 backdrop-blur-xs border border-neutral-200 dark:border-neutral-800 shadow-2xs text-xs font-mono tabular-nums font-semibold text-neutral-800 dark:text-neutral-200"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-card/95 backdrop-blur-xs border border-border shadow-2xs text-xs font-mono tabular-nums font-medium text-foreground"
               >
-                <Calendar className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
+                <Calendar className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
                 <span>{group.label}</span>
               </div>
             </div>
@@ -100,7 +100,7 @@ export function TimelineLayout<T = any>({
                     className="relative flex flex-col md:flex-row items-center"
                   >
                     {/* Spine Node Dot */}
-                    <div className="absolute left-4 md:left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-neutral-400 dark:bg-neutral-600 border-2 border-white dark:border-neutral-950 z-10" />
+                    <div className="absolute left-4 md:left-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-[var(--brand)] border-2 border-card z-10" />
 
                     {/* Card container with alternating margin */}
                     <div

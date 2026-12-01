@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Omnibox } from "@/components/shapeshift/Omnibox";
 import { PolymorphicCard, type CardData } from "@/components/cards/PolymorphicCard";
 import { ImporterModal } from "@/components/importers/ImporterModal";
@@ -9,6 +10,9 @@ import { PairingModal } from "@/components/connections/PairingModal";
 import { ListTabsBar, SubBoardsBar, resolveRootBoardForSlug } from "@/components/lists/ListTabsBar";
 import { CreateListModal } from "@/components/lists/CreateListModal";
 import { SectionGroupView } from "@/components/lists/SectionGroupView";
+import { BoardSearchSortBar } from "@/components/lists/BoardSearchSortBar";
+import { BulkSelectionBar } from "@/components/lists/BulkSelectionBar";
+import { MobileBoardIndexSheet } from "@/components/lists/MobileBoardIndexSheet";
 import { BoardFilterSheet } from "@/components/lists/BoardFilterSheet";
 import { BoardExhibitionModal } from "@/components/lists/BoardExhibitionModal";
 import { CardLightboxModal } from "@/components/lightbox/CardLightboxModal";
@@ -19,6 +23,7 @@ import { OnboardingModal } from "@/components/onboarding/OnboardingModal";
 import { UserNav } from "@/components/layout/UserNav";
 import { CurioLogo, CurioMark } from "@/components/layout/CurioLogo";
 import { McpVaultSheet } from "@/components/mcp/McpVaultSheet";
+import { CommandPalette } from "@/components/navigation/CommandPalette";
 import { CurioLandingVitrine } from "@/components/landing/CurioLandingVitrine";
 import { PullToRefresh } from "@/components/pwa/PullToRefresh";
 import { apiFetch, getApiUrl } from "@/lib/apiClient";
@@ -39,6 +44,17 @@ import {
   type MediaPreferredLayout,
   type PlacesPreferredLayout,
 } from "@/lib/layout/boardViews";
+import {
+  buildCurioUrlSearch,
+  parseCurioUrlState,
+  type CurioUrlViewMode,
+} from "@/lib/navigation/urlState";
+import {
+  countMissingImages,
+  filterAndSortBoardItems,
+  type BoardSortKey,
+} from "@/lib/lists/filterSort";
+import { findOnThisDayMemories } from "@/lib/layout/timelineMemories";
 import {
   DEFAULT_MCP_SCOPES,
   MCP_DOMAIN_DEFS,
@@ -71,6 +87,9 @@ import {
   Lock,
   Heart,
   Settings,
+  CheckSquare,
+  ChevronDown,
+  Calendar,
 } from "lucide-react";
 import { LogBookModal } from "@/components/library/LogBookModal";
 import {
@@ -235,6 +254,7 @@ export default function Home() {
 
   const [mediaViewByBoard, setMediaViewByBoard] = useState<Record<string, MediaPreferredLayout>>({});
   const [mapViewByBoard, setMapViewByBoard] = useState<Record<string, PlacesPreferredLayout>>({});
+  const [streamViewMode, setStreamViewMode] = useState<"stream" | "timeline">("stream");
   const [boardWishOnly, setBoardWishOnly] = useState(false);
   const [mcpScopes, setMcpScopes] = useState<McpScopeMap>({ ...DEFAULT_MCP_SCOPES });
   const [isMcpSheetOpen, setIsMcpSheetOpen] = useState(false);
@@ -242,7 +262,26 @@ export default function Home() {
   const [showBoardActionsMenu, setShowBoardActionsMenu] = useState(false);
   const [showBoardExtras, setShowBoardExtras] = useState(false);
   const [isOrganizingIg, setIsOrganizingIg] = useState(false);
+  const [isGeocodingPlaces, setIsGeocodingPlaces] = useState(false);
+  const [boardSearchQuery, setBoardSearchQuery] = useState("");
+  const [boardSortBy, setBoardSortBy] = useState<BoardSortKey>("default");
+  const [boardMissingImgOnly, setBoardMissingImgOnly] = useState(false);
+  const [isSelectMode, setIsSelectMode] = useState(false);
+  const [selectedSaveIds, setSelectedSaveIds] = useState<Set<string>>(() => new Set());
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isMobileBoardIndexOpen, setIsMobileBoardIndexOpen] = useState(false);
+  const [lightboxHopHistory, setLightboxHopHistory] = useState<
+    Array<{ id: string; title: string }>
+  >([]);
+  const router = useRouter();
   const didSyncDefaultsRef = useRef(false);
+  const urlHydratedRef = useRef(false);
+  const isApplyingPopstateRef = useRef(false);
+  const lastPushedUrlSigRef = useRef<{
+    board: string | null;
+    wishlist: boolean;
+    item: string | null;
+  }>({ board: null, wishlist: false, item: null });
 
   // Sync dismissal of "Bring in your collections" banner & stream inventory filter preferences
   useEffect(() => {
@@ -266,6 +305,9 @@ export default function Home() {
           if (parsed && typeof parsed === "object") {
             setMapViewByBoard(parsed);
           }
+        }
+        if (localStorage.getItem("curio_stream_view_mode") === "timeline") {
+          setStreamViewMode("timeline");
         }
       } catch {
         // Ignore malformed preference
@@ -294,6 +336,13 @@ export default function Home() {
     });
   }, []);
 
+  const handleStreamViewChange = useCallback((next: "stream" | "timeline") => {
+    setStreamViewMode(next);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("curio_stream_view_mode", next);
+    }
+  }, []);
+
   const handleToggleMcpDomain = useCallback(async (domainId: McpDomainId, nextValue: boolean) => {
     let previousScopes: McpScopeMap | null = null;
     setMcpScopes((prev) => {
@@ -305,7 +354,7 @@ export default function Home() {
       const res = await apiFetch("/api/v1/mcp/scopes", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [domainId]: nextValue }),
+        body: JSON.stringify({ scopes: { [domainId]: nextValue } }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -786,10 +835,33 @@ export default function Home() {
     setBoardWishOnly(false);
     setShowBoardActionsMenu(false);
     setShowBoardExtras(false);
+    setBoardSearchQuery("");
+    setBoardSortBy("default");
+    setBoardMissingImgOnly(false);
+    setIsSelectMode(false);
+    setSelectedSaveIds(new Set());
   }, [activeListSlug]);
 
   useEffect(() => {
+    setIsSelectMode(false);
+    setSelectedSaveIds(new Set());
+  }, [wishOnly]);
+
+  const toggleSelectedSaveId = useCallback((saveId: string) => {
+    setSelectedSaveIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(saveId)) next.delete(saveId);
+      else next.add(saveId);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
     if (!prefsHydrated) return;
+    if (activeListSlug === null && streamViewMode === "timeline") {
+      setLayoutEngine("timeline");
+      return;
+    }
     const preferredMediaView: MediaPreferredLayout =
       activeListSlug && mediaViewByBoard[activeListSlug] === "grid" ? "grid" : "stage";
     const preferredMapView: PlacesPreferredLayout =
@@ -814,6 +886,7 @@ export default function Home() {
     isPlacesDescendant,
     mediaViewByBoard,
     mapViewByBoard,
+    streamViewMode,
   ]);
 
   const handleOptimisticStart = useCallback((tempCard: CardData) => {
@@ -893,6 +966,151 @@ export default function Home() {
     },
     [items, activeListDetails]
   );
+
+  // Hydrate board, view, wishlist, and open item from URL on mount + sync browser Back/Forward
+  useEffect(() => {
+    if (!prefsHydrated || urlHydratedRef.current || typeof window === "undefined") return;
+    const parsed = parseCurioUrlState(window.location.search);
+    lastPushedUrlSigRef.current = {
+      board: parsed.board,
+      wishlist: parsed.wishlist,
+      item: parsed.item,
+    };
+    if (parsed.board) {
+      setWishOnly(false);
+      setActiveListSlug(parsed.board);
+      if (parsed.view === "map" || parsed.view === "cards") {
+        handleMapViewChange(parsed.board, parsed.view);
+      } else if (parsed.view === "grid" || parsed.view === "stage") {
+        handleMediaViewChange(parsed.board, parsed.view);
+      }
+    } else if (parsed.wishlist) {
+      setActiveListSlug(null);
+      setWishOnly(true);
+    } else if (parsed.view === "timeline") {
+      handleStreamViewChange("timeline");
+    }
+    urlHydratedRef.current = true;
+    if (parsed.item) {
+      void handleSelectExistingSave(parsed.item);
+    }
+  }, [
+    prefsHydrated,
+    handleMapViewChange,
+    handleMediaViewChange,
+    handleStreamViewChange,
+    handleSelectExistingSave,
+  ]);
+
+  const activeUrlViewMode = useMemo<CurioUrlViewMode | null>(() => {
+    if (!activeListSlug) {
+      return streamViewMode === "timeline" ? "timeline" : null;
+    }
+    if (supportsMapToggle(activeListSlug, isPlacesDescendant)) {
+      return (mapViewByBoard[activeListSlug] ?? "cards") === "map" ? "map" : null;
+    }
+    if (supportsMediaStageToggle(activeListSlug)) {
+      return mediaViewByBoard[activeListSlug] === "grid" ? "grid" : null;
+    }
+    return null;
+  }, [
+    activeListSlug,
+    isPlacesDescendant,
+    mapViewByBoard,
+    mediaViewByBoard,
+    streamViewMode,
+  ]);
+
+  useEffect(() => {
+    if (
+      !urlHydratedRef.current ||
+      isApplyingPopstateRef.current ||
+      typeof window === "undefined" ||
+      !user
+    ) {
+      return;
+    }
+    const itemId = selectedCard?.save.id || null;
+    const nextSearch = buildCurioUrlSearch({
+      board: activeListSlug,
+      wishlist: wishOnly,
+      view: activeUrlViewMode,
+      item: itemId,
+    });
+    if (nextSearch === window.location.search) return;
+
+    const prevSig = lastPushedUrlSigRef.current;
+    const structuralChange =
+      prevSig.board !== activeListSlug ||
+      prevSig.wishlist !== wishOnly ||
+      prevSig.item !== itemId;
+    const nextUrl = `${window.location.pathname}${nextSearch}`;
+
+    if (structuralChange) {
+      window.history.pushState(null, "", nextUrl);
+      lastPushedUrlSigRef.current = {
+        board: activeListSlug,
+        wishlist: wishOnly,
+        item: itemId,
+      };
+    } else {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [user, activeListSlug, wishOnly, activeUrlViewMode, selectedCard?.save.id]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPopState = () => {
+      isApplyingPopstateRef.current = true;
+      const parsed = parseCurioUrlState(window.location.search);
+      lastPushedUrlSigRef.current = {
+        board: parsed.board,
+        wishlist: parsed.wishlist,
+        item: parsed.item,
+      };
+      if (parsed.board) {
+        setWishOnly(false);
+        setActiveListSlug(parsed.board);
+        if (parsed.view === "map" || parsed.view === "cards") {
+          handleMapViewChange(parsed.board, parsed.view);
+        } else if (parsed.view === "grid" || parsed.view === "stage") {
+          handleMediaViewChange(parsed.board, parsed.view);
+        }
+      } else {
+        setActiveListSlug(null);
+        setWishOnly(parsed.wishlist);
+        if (parsed.view === "timeline") {
+          handleStreamViewChange("timeline");
+        } else if (parsed.view === "cards" || parsed.view === null) {
+          handleStreamViewChange("stream");
+        }
+      }
+      setLightboxHopHistory([]);
+      if (!parsed.item) {
+        setSelectedCard(null);
+      } else {
+        void handleSelectExistingSave(parsed.item);
+      }
+      queueMicrotask(() => {
+        isApplyingPopstateRef.current = false;
+      });
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [handleMapViewChange, handleMediaViewChange, handleSelectExistingSave]);
+
+  // Global Cmd+K / Ctrl+K shortcut for Command Palette
+  useEffect(() => {
+    if (!user) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [user]);
 
   const removeConnectionInPlace = useCallback((connectionId: string) => {
     setItems((prev) =>
@@ -1034,6 +1252,11 @@ export default function Home() {
 
   const visibleItems = wishOnly ? items.filter((it) => it.save.wishlist) : items;
 
+  const onThisDayMemories = useMemo(
+    () => (activeListSlug === null && streamViewMode === "timeline" ? findOnThisDayMemories(visibleItems) : []),
+    [activeListSlug, streamViewMode, visibleItems]
+  );
+
   const openCardOrBook = useCallback(
     (card: CardData, presentation?: "standard" | "press") => {
       const isBookCard =
@@ -1049,6 +1272,7 @@ export default function Home() {
         return;
       }
       setLightboxPresentation(presentation || "standard");
+      setLightboxHopHistory([]);
       setSelectedCard(card);
     },
     []
@@ -1328,15 +1552,46 @@ export default function Home() {
     filmSortBy,
   ]);
 
+  const boardMissingImageCount = useMemo(() => {
+    if (!activeListDetails?.sections) return 0;
+    return countMissingImages(activeListDetails.sections.flatMap((s) => s.items));
+  }, [activeListDetails]);
+
   const displayedBoardSections = useMemo(() => {
-    if (!boardWishOnly) return unfilteredBoardSections;
-    return unfilteredBoardSections
-      .map((sec) => ({
-        ...sec,
-        items: sec.items.filter((it) => Boolean(it.save?.wishlist)),
-      }))
-      .filter((sec) => sec.items.length > 0);
-  }, [unfilteredBoardSections, boardWishOnly]);
+    let base = unfilteredBoardSections;
+    if (boardWishOnly) {
+      base = base
+        .map((sec) => ({
+          ...sec,
+          items: sec.items.filter((it) => Boolean(it.save?.wishlist)),
+        }))
+        .filter((sec) => sec.items.length > 0);
+    }
+    if (
+      activeListSlug !== "books" &&
+      activeListSlug !== "films" &&
+      (boardSearchQuery.trim() || boardSortBy !== "default" || boardMissingImgOnly)
+    ) {
+      base = base
+        .map((sec) => ({
+          ...sec,
+          items: filterAndSortBoardItems(sec.items, {
+            query: boardSearchQuery,
+            sortBy: boardSortBy,
+            missingImageOnly: boardMissingImgOnly,
+          }),
+        }))
+        .filter((sec) => sec.items.length > 0);
+    }
+    return base;
+  }, [
+    unfilteredBoardSections,
+    boardWishOnly,
+    activeListSlug,
+    boardSearchQuery,
+    boardSortBy,
+    boardMissingImgOnly,
+  ]);
 
   const orderedBookViews = useMemo(() => {
     if (activeListSlug === "books" && booksBoardData) {
@@ -1467,6 +1722,9 @@ export default function Home() {
       key={item.save.id}
       item={item}
       density={cardDensity}
+      selectable={isSelectMode}
+      selected={selectedSaveIds.has(item.save.id)}
+      onToggleSelect={toggleSelectedSaveId}
       onCardClick={(card) => {
         openCardOrBook(card);
       }}
@@ -1545,21 +1803,16 @@ export default function Home() {
       >
         <button
           type="button"
-          onClick={() => {
-            if (activeListSlug !== null || wishOnly) {
-              setWishOnly(false);
-              setActiveListSlug(null);
-            }
-          }}
-          className={`flex items-center gap-1.5 min-w-0 text-left ${
-            activeListSlug !== null || wishOnly ? "cursor-pointer" : "cursor-default"
-          }`}
+          data-testid="mobile-board-index-trigger"
+          onClick={() => setIsMobileBoardIndexOpen(true)}
+          className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+          aria-label="Open board directory"
         >
           {activeListDetails || wishOnly ? (
             <>
               <CurioMark size={18} variant="compact" />
               <span className="truncate font-serif text-sm text-foreground">
-                {activeListDetails ? `← ${activeListDetails.list.title}` : "Wishlist"}
+                {activeListDetails ? activeListDetails.list.title : "Wishlist"}
               </span>
             </>
           ) : (
@@ -1568,6 +1821,7 @@ export default function Home() {
           <span className="font-mono text-[11px] tabular-nums text-muted-foreground shrink-0">
             · {activeListDetails ? activeListDetails.itemCount : wishOnly ? visibleItems.length : displayedStreamTotal}
           </span>
+          <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
         </button>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -1630,6 +1884,17 @@ export default function Home() {
         </div>
 
         <div className="hidden md:flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="command-palette-trigger"
+            onClick={() => setIsCommandPaletteOpen(true)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-muted-foreground hover:text-foreground hover:border-[var(--brand)]/50 transition-colors duration-150 cursor-pointer"
+            title="Jump to board, item, or action (⌘K)"
+          >
+            <Search className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
+            <span>⌘K</span>
+          </button>
+
           <button
             type="button"
             data-testid="mcp-vault-trigger"
@@ -1831,6 +2096,47 @@ export default function Home() {
                     <span>Wear logs{typeof wearLogCount === "number" ? ` (${wearLogCount})` : ""}</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  data-testid="toggle-select-mode"
+                  aria-pressed={isSelectMode}
+                  onClick={() => {
+                    setIsSelectMode((v) => !v);
+                    setSelectedSaveIds(new Set());
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors duration-150 cursor-pointer ${
+                    isSelectMode
+                      ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                      : "bg-card border-border text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{isSelectMode ? "Done Selecting" : "Select"}</span>
+                </button>
+
+                <div
+                  data-testid="stream-timeline-toggle"
+                  className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono"
+                >
+                  {(["stream", "timeline"] as const).map((mode) => {
+                    const active = streamViewMode === mode;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleStreamViewChange(mode)}
+                        className={`px-3 py-1 rounded-full transition-colors duration-150 cursor-pointer ${
+                          active
+                            ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {mode === "timeline" ? "Timeline" : "Stream"}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
@@ -1867,15 +2173,33 @@ export default function Home() {
               const hasMenuActions = Boolean(activeListDetails);
               const boardRightActions = activeListDetails ? (
                 <div className="hidden md:flex items-center gap-1.5 relative">
-                  {isBoardMcpExposed && (
+                  {boardMcpDomain && (
                     <button
                       type="button"
-                      onClick={() => setIsMcpSheetOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border border-[var(--mcp-scope)]/40 bg-[var(--mcp-scope-soft)] text-[var(--mcp-scope)] hover:border-[var(--mcp-scope)]/70 transition-colors cursor-pointer"
-                      title="Agents can read this board under your current Modular MCP scope"
+                      data-testid="level-b-mcp-toggle"
+                      aria-pressed={isBoardMcpExposed}
+                      disabled={isSavingMcp}
+                      onClick={() =>
+                        void handleToggleMcpDomain(boardMcpDomain, !isBoardMcpExposed)
+                      }
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer disabled:opacity-50 ${
+                        isBoardMcpExposed
+                          ? "border-[var(--mcp-scope)]/45 bg-[var(--mcp-scope-soft)] text-[var(--mcp-scope)] hover:border-[var(--mcp-scope)]/70"
+                          : "border-border bg-card text-muted-foreground hover:text-foreground"
+                      }`}
+                      title={
+                        isBoardMcpExposed
+                          ? "Agents can read this domain — click to lock"
+                          : "Agents cannot read this domain — click to scope"
+                      }
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--mcp-scope)]" aria-hidden="true" />
-                      <span>MCP · Scoped</span>
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          isBoardMcpExposed ? "bg-[var(--mcp-scope)]" : "bg-muted-foreground/40"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span>{isBoardMcpExposed ? "MCP · Scoped" : "MCP · Locked"}</span>
                     </button>
                   )}
 
@@ -2234,6 +2558,43 @@ export default function Home() {
                             </>
                           )}
 
+                          {isPlacesDescendant && (
+                            <button
+                              type="button"
+                              data-testid="geocode-places-btn"
+                              disabled={isGeocodingPlaces}
+                              onClick={async () => {
+                                setShowBoardActionsMenu(false);
+                                setIsGeocodingPlaces(true);
+                                try {
+                                  const res = await apiFetch("/api/v1/places/geocode", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ limit: 15 }),
+                                  });
+                                  if (res.ok) {
+                                    await Promise.all([
+                                      fetchItems({ reset: true }),
+                                      refreshActiveBoard(activeListSlug),
+                                    ]);
+                                  }
+                                } finally {
+                                  setIsGeocodingPlaces(false);
+                                }
+                              }}
+                              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Sparkles
+                                className={`w-3 h-3 text-[var(--brand)] ${
+                                  isGeocodingPlaces ? "animate-pulse" : ""
+                                }`}
+                              />
+                              <span>
+                                {isGeocodingPlaces ? "Geocoding Places..." : "Geocode Missing Places"}
+                              </span>
+                            </button>
+                          )}
+
                           <div className="my-1 border-t border-border" />
 
                           <button
@@ -2298,26 +2659,61 @@ export default function Home() {
                       </p>
                     )}
 
-                  {/* Level C (Generic & Music Boards): Want-to filter & Media Stage toggle (Books/Films inline below) */}
+                  {/* Level C (Generic & Music Boards): Want-to filter, Search/Sort, Select & View toggle */}
                   {activeListSlug !== "books" && activeListSlug !== "films" && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                      <button
-                        type="button"
-                        data-testid="toggle-board-wish"
-                        aria-pressed={boardWishOnly}
-                        onClick={() => setBoardWishOnly((v) => !v)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors duration-150 cursor-pointer ${
-                          boardWishOnly
-                            ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                            : "bg-card border-border text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        <Heart
-                          className={`w-3 h-3 ${boardWishOnly ? "fill-current" : ""}`}
-                          aria-hidden="true"
+                    <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          data-testid="toggle-board-wish"
+                          aria-pressed={boardWishOnly}
+                          onClick={() => setBoardWishOnly((v) => !v)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors duration-150 cursor-pointer ${
+                            boardWishOnly
+                              ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                              : "bg-card border-border text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <Heart
+                            className={`w-3 h-3 ${boardWishOnly ? "fill-current" : ""}`}
+                            aria-hidden="true"
+                          />
+                          <span>{activeWishText}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          data-testid="toggle-board-select-mode"
+                          aria-pressed={isSelectMode}
+                          onClick={() => {
+                            setIsSelectMode((v) => !v);
+                            setSelectedSaveIds(new Set());
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors duration-150 cursor-pointer ${
+                            isSelectMode
+                              ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                              : "bg-card border-border text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <CheckSquare className="w-3 h-3" aria-hidden="true" />
+                          <span>{isSelectMode ? "Done" : "Select"}</span>
+                        </button>
+
+                        <BoardSearchSortBar
+                          query={boardSearchQuery}
+                          sortBy={boardSortBy}
+                          missingImageOnly={boardMissingImgOnly}
+                          missingImageCount={boardMissingImageCount}
+                          onQueryChange={setBoardSearchQuery}
+                          onSortChange={setBoardSortBy}
+                          onToggleMissingImageOnly={() => setBoardMissingImgOnly((v) => !v)}
+                          onReset={() => {
+                            setBoardSearchQuery("");
+                            setBoardSortBy("default");
+                            setBoardMissingImgOnly(false);
+                          }}
                         />
-                        <span>{activeWishText}</span>
-                      </button>
+                      </div>
 
                       {supportsMapToggle(activeListSlug, isPlacesDescendant) && (
                         <div
@@ -2868,6 +3264,9 @@ export default function Home() {
                   childrenBoards={activeListDetails.children}
                   layout={layoutEngine}
                   density={cardDensity}
+                  selectable={isSelectMode}
+                  selectedSaveIds={selectedSaveIds}
+                  onToggleSelect={toggleSelectedSaveId}
                   hideSubBoardsFooter={true}
                   hideShelfBuckets={
                     (activeListSlug === "books" || activeListSlug === "films" || activeListSlug === "music") &&
@@ -3067,7 +3466,58 @@ export default function Home() {
                 )}
 
                 {layoutEngine === "timeline" && (
-                  <TimelineLayout items={visibleItems} renderItem={renderFeedCard} />
+                  <div className="space-y-6">
+                    {activeListSlug === null && onThisDayMemories.length > 0 && (
+                      <section
+                        data-testid="on-this-day-strip"
+                        className="border-b border-border pb-5 space-y-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-[0.12em] text-[var(--brand)]">
+                            <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>On This Day</span>
+                          </span>
+                          <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                            {onThisDayMemories.length} {onThisDayMemories.length === 1 ? "memory" : "memories"}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                          {onThisDayMemories.map(({ card, yearsAgo, eventDate }) => {
+                            const title = card.save.privateTitle || card.entity?.title || "Saved Memory";
+                            return (
+                              <button
+                                key={card.save.id}
+                                type="button"
+                                onClick={() => openCardOrBook(card)}
+                                className="flex items-center gap-3 p-2.5 rounded-xl border border-border bg-card hover:border-[var(--brand)]/50 text-left transition-colors cursor-pointer"
+                              >
+                                {card.entity?.heroImageUrl && (
+                                  <img
+                                    src={card.entity.heroImageUrl}
+                                    alt={title}
+                                    className="w-11 h-11 rounded-lg object-cover shrink-0 border border-border"
+                                  />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-[10px] font-mono tabular-nums text-[var(--brand)]">
+                                    {yearsAgo} {yearsAgo === 1 ? "year" : "years"} ago ·{" "}
+                                    {eventDate.toLocaleDateString(undefined, {
+                                      month: "short",
+                                      day: "numeric",
+                                    })}
+                                  </div>
+                                  <div className="font-serif-editorial text-sm font-medium text-foreground truncate">
+                                    {title}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    )}
+                    <TimelineLayout items={visibleItems} renderItem={renderFeedCard} />
+                  </div>
                 )}
 
                 {layoutEngine === "shelf" && (
@@ -3336,16 +3786,59 @@ export default function Home() {
       />
 
       {/* Deep Inspection & Cultural Mode Lightbox */}
-      <CardLightboxModal
-        card={selectedCard}
-        isOpen={Boolean(selectedCard)}
-        initialPresentation={lightboxPresentation}
-        suppressEscape={isPairingOpen}
-        creatorAffiliateTags={user?.affiliateTags}
-        onClose={() => {
-          setSelectedCard(null);
-          setLightboxPresentation("standard");
-        }}
+      {(() => {
+        const lightboxIdx = selectedCard
+          ? exhibitionItems.findIndex((it) => it.save.id === selectedCard.save.id)
+          : -1;
+        const canStepPrev = lightboxIdx > 0;
+        const canStepNext = lightboxIdx >= 0 && lightboxIdx < exhibitionItems.length - 1;
+        return (
+          <CardLightboxModal
+            card={selectedCard}
+            isOpen={Boolean(selectedCard)}
+            initialPresentation={lightboxPresentation}
+            suppressEscape={isPairingOpen || isCommandPaletteOpen}
+            creatorAffiliateTags={user?.affiliateTags}
+            hasPrev={canStepPrev}
+            hasNext={canStepNext}
+            positionLabel={
+              lightboxIdx >= 0 ? `${lightboxIdx + 1} / ${exhibitionItems.length}` : null
+            }
+            onPrev={() => {
+              if (canStepPrev) {
+                setLightboxHopHistory([]);
+                setSelectedCard(exhibitionItems[lightboxIdx - 1]);
+              }
+            }}
+            onNext={() => {
+              if (canStepNext) {
+                setLightboxHopHistory([]);
+                setSelectedCard(exhibitionItems[lightboxIdx + 1]);
+              }
+            }}
+            hopHistory={lightboxHopHistory}
+            onSelectConnectedSave={(targetSaveId) => {
+              if (selectedCard) {
+                const label =
+                  selectedCard.save.privateTitle ||
+                  selectedCard.entity?.title ||
+                  "Previous";
+                setLightboxHopHistory((prev) => [
+                  ...prev.slice(-7),
+                  { id: selectedCard.save.id, title: label },
+                ]);
+              }
+              void handleSelectExistingSave(targetSaveId);
+            }}
+            onHopBack={(targetSaveId) => {
+              setLightboxHopHistory((prev) => prev.slice(0, -1));
+              void handleSelectExistingSave(targetSaveId);
+            }}
+            onClose={() => {
+              setSelectedCard(null);
+              setLightboxPresentation("standard");
+              setLightboxHopHistory([]);
+            }}
         onConnect={
           selectedCard && !selectedCard.save.isPrivateMemo
             ? (card) => {
@@ -3398,6 +3891,8 @@ export default function Home() {
           if (activeListSlug) refreshActiveBoard(activeListSlug);
         }}
       />
+        );
+      })()}
 
       {/* Authentication Modal */}
       <AuthModal
@@ -3552,6 +4047,52 @@ export default function Home() {
               </div>
             </div>
           )}
+
+          {activeListSlug === null && (
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                Stream Lens
+              </span>
+              <div className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono">
+                {(["stream", "timeline"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => handleStreamViewChange(mode)}
+                    className={`px-2.5 py-1 rounded-full transition-colors cursor-pointer ${
+                      streamViewMode === mode
+                        ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {mode === "timeline" ? "Timeline" : "Stream"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+              Bulk Curation
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setIsMobileFilterOpen(false);
+                setIsSelectMode((v) => !v);
+                setSelectedSaveIds(new Set());
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border cursor-pointer ${
+                isSelectMode
+                  ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
+                  : "bg-card border-border text-foreground"
+              }`}
+            >
+              <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isSelectMode ? "Exit Select Mode" : "Select Items"}</span>
+            </button>
+          </div>
 
           {activeListSlug === null && !wishOnly && (
             <div className="flex flex-wrap gap-2">
@@ -3760,6 +4301,18 @@ export default function Home() {
             <span>Settings · Appearance &amp; Boards</span>
           </Link>
 
+          <button
+            type="button"
+            onClick={() => {
+              setIsMobileFilterOpen(false);
+              setIsCommandPaletteOpen(true);
+            }}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-mono bg-card border border-border text-foreground hover:border-[var(--brand)]/40 transition-colors cursor-pointer"
+          >
+            <Search className="w-3.5 h-3.5 text-[var(--brand)]" />
+            <span>Quick Jump · Boards &amp; Items</span>
+          </button>
+
           {exhibitionItems.length > 0 && (
             <button
               type="button"
@@ -3783,6 +4336,110 @@ export default function Home() {
         onToggleDomain={handleToggleMcpDomain}
         onClose={() => setIsMcpSheetOpen(false)}
       />
+
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        lists={lists}
+        activeListSlug={activeListSlug}
+        isPlacesBoard={supportsMapToggle(activeListSlug, isPlacesDescendant)}
+        isMapViewActive={layoutEngine === "map"}
+        onSelectList={(slug) => {
+          setWishOnly(false);
+          setActiveListSlug(slug);
+        }}
+        onToggleWishlist={() => {
+          setActiveListSlug(null);
+          setWishOnly(true);
+        }}
+        onSelectSave={(saveId) => {
+          setLightboxHopHistory([]);
+          void handleSelectExistingSave(saveId);
+        }}
+        onCreateBoard={() => {
+          setEditingBoard(null);
+          setCreateListParentId(activeListDetails?.list.id || null);
+          setIsCreateListOpen(true);
+        }}
+        onSyncAll={() => void triggerAllSourcesSync()}
+        onToggleMapView={
+          activeListSlug && supportsMapToggle(activeListSlug, isPlacesDescendant)
+            ? () =>
+                handleMapViewChange(
+                  activeListSlug,
+                  (mapViewByBoard[activeListSlug] ?? "cards") === "map" ? "cards" : "map"
+                )
+            : undefined
+        }
+        onOpenExhibition={
+          exhibitionItems.length > 0 ? () => setIsExhibitionOpen(true) : undefined
+        }
+        onOpenSettings={() => router.push("/settings")}
+      />
+
+      <BulkSelectionBar
+        selectedIds={Array.from(selectedSaveIds)}
+        totalVisibleCount={exhibitionItems.length}
+        boards={lists}
+        onSelectAll={() =>
+          setSelectedSaveIds(new Set(exhibitionItems.map((it) => it.save.id)))
+        }
+        onClearSelection={() => {
+          setSelectedSaveIds(new Set());
+          setIsSelectMode(false);
+        }}
+        onComplete={async () => {
+          setSelectedSaveIds(new Set());
+          setIsSelectMode(false);
+          await Promise.all([
+            fetchItems({ reset: true, wishlist: wishOnly }),
+            fetchLists(),
+            ...(activeListSlug ? [refreshActiveBoard(activeListSlug)] : []),
+          ]);
+        }}
+      />
+
+      <MobileBoardIndexSheet
+        isOpen={isMobileBoardIndexOpen}
+        onClose={() => setIsMobileBoardIndexOpen(false)}
+        lists={lists}
+        activeListSlug={activeListSlug}
+        wishlistActive={wishOnly}
+        totalAllSavesCount={displayedStreamTotal}
+        wishlistCount={displayedWishlistCount}
+        onSelectList={(slug) => {
+          setWishOnly(false);
+          setActiveListSlug(slug);
+        }}
+        onToggleWishlist={() => {
+          setActiveListSlug(null);
+          setWishOnly(true);
+        }}
+        onCreateListClick={() => {
+          setEditingBoard(null);
+          setCreateListParentId(activeListDetails?.list.id || null);
+          setIsCreateListOpen(true);
+        }}
+        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+      />
+
+      {mobileBarHidden &&
+        !isSelectMode &&
+        !selectedCard &&
+        !isCommandPaletteOpen &&
+        !isMobileBoardIndexOpen &&
+        !isMobileFilterOpen && (
+          <button
+            type="button"
+            data-testid="mobile-thumb-quick-jump"
+            onClick={() => setIsCommandPaletteOpen(true)}
+            aria-label="Quick Jump and Search"
+            className="md:hidden fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-30 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] shadow-[var(--shadow-float)] text-xs font-mono cursor-pointer"
+          >
+            <Search className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Jump</span>
+          </button>
+        )}
 
       {/* Immersive Mobile & Desktop Scroll-Snap Exhibition Deck */}
       <BoardExhibitionModal

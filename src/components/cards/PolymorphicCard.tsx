@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import { Link2, FolderPlus, Heart, Loader2 } from "lucide-react";
+import { Link2, FolderPlus, Heart, Loader2, Check } from "lucide-react";
 import { wishLabel } from "@/lib/wishlist";
 import { canWishlist } from "@/lib/cards/capabilities";
 import {
@@ -73,6 +73,9 @@ export interface PolymorphicCardProps {
   onAddToList?: (saveId: string) => void;
   onCardClick?: (item: CardData) => void;
   onWishToggled?: (saveId: string, wishlist: boolean) => void;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (saveId: string) => void;
 }
 
 export function PolymorphicCard({
@@ -88,6 +91,9 @@ export function PolymorphicCard({
   onAddToList,
   onCardClick,
   onWishToggled,
+  selectable = false,
+  selected = false,
+  onToggleSelect,
 }: PolymorphicCardProps) {
   const { save, entity, primarySource } = item;
   const effectiveTags = item.creatorAffiliateTags || propCreatorTags;
@@ -260,8 +266,29 @@ export function PolymorphicCard({
       id={`save-${save.id}`}
       className={`group/curio-card relative flex flex-col h-full transition-all duration-200 ${
         isOptimistic ? "opacity-85 animate-pulse" : ""
-      }`}
+      } ${selectable && selected ? "ring-2 ring-[var(--brand)] rounded-xl" : ""}`}
     >
+      {/* Multi-select checkbox */}
+      {selectable && !isOptimistic && (
+        <button
+          type="button"
+          data-testid="card-select-checkbox"
+          aria-pressed={selected}
+          aria-label={selected ? "Deselect item" : "Select item"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleSelect?.(save.id);
+          }}
+          className={`absolute top-2.5 left-2.5 z-30 w-6 h-6 rounded-full flex items-center justify-center border shadow-sm transition-colors cursor-pointer ${
+            selected
+              ? "bg-[var(--brand)] border-[var(--brand)] text-[var(--brand-foreground)]"
+              : "bg-card/90 border-border text-transparent hover:border-[var(--brand)]"
+          }`}
+        >
+          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+      )}
+
       {/* Optimistic Enrichment Indicator */}
       {isOptimistic && (
         <div
@@ -343,8 +370,14 @@ export function PolymorphicCard({
       {/* Silhouette Card Body */}
       <div
         data-card-body="true"
-        className={`flex-1 ${onCardClick ? "cursor-pointer" : ""}`}
-        onClick={() => onCardClick?.(item)}
+        className={`flex-1 ${selectable || onCardClick ? "cursor-pointer" : ""}`}
+        onClick={() => {
+          if (selectable) {
+            onToggleSelect?.(save.id);
+          } else {
+            onCardClick?.(item);
+          }
+        }}
       >
         {renderSilhouette()}
       </div>

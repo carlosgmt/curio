@@ -22,6 +22,7 @@ import { TravelPassCard } from "./silhouettes/TravelPassCard";
 import { CreatorProfileCard } from "./silhouettes/CreatorProfileCard";
 import { PhotoCard } from "./silhouettes/PhotoCard";
 import { WebLinkCard } from "./silhouettes/WebLinkCard";
+import { isLikelyCutoutMedia } from "@/lib/cards/mediaStage";
 
 export type SilhouetteDensity =
   | "micro"
@@ -118,10 +119,7 @@ export function DefaultCompactShell(props: any) {
     humanizeTypePath(props.entity?.typePath || props.save?.typePath) ||
     "";
   const heroUrl = props.entity?.heroImageUrl || "";
-  const isCutout =
-    Boolean(structured.hasCutout) ||
-    heroUrl.includes("/cutouts/") ||
-    heroUrl.toLowerCase().endsWith(".png");
+  const isCutout = isLikelyCutoutMedia(heroUrl, structured);
 
   const timesWorn = Math.max(
     Number(custom.timesWorn ?? structured.timesWorn ?? 0),
@@ -151,8 +149,8 @@ export function DefaultCompactShell(props: any) {
           <img
             src={heroUrl}
             alt={title}
-            className={`w-10 h-10 rounded-lg shrink-0 bg-[var(--well-surface)] ${
-              isCutout ? "object-contain p-1" : "object-cover"
+            className={`w-10 h-10 rounded-lg shrink-0 ${
+              isCutout ? "object-contain p-1 curio-cutout-well" : "object-cover bg-[var(--well-surface)]"
             }`}
           />
         )}

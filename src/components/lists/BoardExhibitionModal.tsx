@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Heart, Maximize2, X } from "lucide-react";
 import type { CardData } from "@/components/cards/PolymorphicCard";
+import { isLikelyCutoutMedia } from "@/lib/cards/mediaStage";
 import {
   formatSpineMeta,
   getDeterministicClothPalette,
@@ -255,10 +256,7 @@ export function BoardExhibitionModal({
               csd.text ||
               csd.quote_text ||
               null;
-            const isCutout =
-              Boolean(csd.hasCutout) ||
-              (typeof imgUrl === "string" &&
-                (imgUrl.includes("/cutouts/") || imgUrl.toLowerCase().endsWith(".png")));
+            const isCutout = isLikelyCutoutMedia(imgUrl, csd);
 
             return (
               <section
@@ -269,18 +267,25 @@ export function BoardExhibitionModal({
                 className="w-full shrink-0 snap-center flex flex-col items-center justify-center px-6 sm:px-14 py-4"
               >
                 {imgUrl ? (
-                  <div className="relative w-full max-w-md max-h-[60dvh] flex items-center justify-center">
-                    <img
-                      src={imgUrl}
-                      alt={meta.title}
-                      referrerPolicy="no-referrer"
-                      className={`max-h-[58dvh] max-w-full rounded-lg ${
-                        isCutout
-                          ? "object-contain drop-shadow-[0_24px_38px_rgba(0,0,0,0.65)]"
-                          : "object-contain shadow-[0_24px_48px_rgba(0,0,0,0.68)]"
-                      }`}
-                    />
-                  </div>
+                  isCutout ? (
+                    <div className="relative w-full max-w-md max-h-[60dvh] rounded-2xl curio-cutout-well p-6 flex items-center justify-center shadow-[0_24px_48px_rgba(0,0,0,0.55)]">
+                      <img
+                        src={imgUrl}
+                        alt={meta.title}
+                        referrerPolicy="no-referrer"
+                        className="max-h-[50dvh] max-w-full object-contain curio-cutout-img"
+                      />
+                    </div>
+                  ) : (
+                    <div className="relative w-full max-w-md max-h-[60dvh] flex items-center justify-center">
+                      <img
+                        src={imgUrl}
+                        alt={meta.title}
+                        referrerPolicy="no-referrer"
+                        className="max-h-[58dvh] max-w-full rounded-lg object-contain shadow-[0_24px_48px_rgba(0,0,0,0.68)]"
+                      />
+                    </div>
+                  )
                 ) : quoteText ? (
                   <blockquote className="max-w-lg text-center px-4">
                     <p className="font-serif-editorial text-2xl sm:text-3xl leading-relaxed text-[#F2EFE9]">

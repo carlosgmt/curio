@@ -4,6 +4,7 @@ import React from "react";
 import { ShoppingBag, Tag, Barcode, Cpu, Shirt, Sparkles } from "lucide-react";
 import { CardFooterWaterfall } from "../CardFooterWaterfall";
 import { DisambiguationBar } from "../DisambiguationBar";
+import { StudioMediaWell } from "../StudioMediaWell";
 import type { SilhouetteCardProps } from "./VinylDiscCard";
 
 export function ProductCard({
@@ -84,21 +85,22 @@ export function ProductCard({
       {/* Main Body */}
       <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between">
         {/* Studio Image Well */}
-        <div className="relative aspect-[4/3.4] w-full overflow-hidden rounded-[8px] bg-[var(--well-surface)] mb-3 flex items-center justify-center">
-          {entity.heroImageUrl ? (
-            <img
-              src={entity.heroImageUrl}
-              alt={entity.title}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
-            />
-          ) : (
+        {entity.heroImageUrl ? (
+          <StudioMediaWell
+            src={entity.heroImageUrl}
+            alt={entity.title}
+            aspectClass="aspect-[4/3.4]"
+            structured={data}
+            className="mb-3"
+          />
+        ) : (
+          <div className="relative aspect-[4/3.4] w-full overflow-hidden rounded-[8px] bg-[var(--well-surface)] mb-3 flex items-center justify-center">
             <div className="flex flex-col items-center justify-center text-muted-foreground p-4 text-center">
               <ShoppingBag className="w-7 h-7 mb-1.5 opacity-60" aria-hidden="true" />
               <span className="text-xs font-mono">{brand}</span>
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* Title, Single Price Placement & Clean Spec Metadata */}
         <div>

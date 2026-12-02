@@ -3,7 +3,10 @@ import Database from "better-sqlite3";
 import { applyV2Schema } from "@/db/v2/ddl";
 import { seedV2Defaults } from "@/db/v2/seeds";
 import { handleV2BulkSaves } from "@/lib/v2/api/bulk";
-import { createCollection } from "@/lib/v2/collections/service";
+import {
+  createCollection,
+  getCollectionBySlugWithItems,
+} from "@/lib/v2/collections/service";
 import { createItem, getItemDetails } from "@/lib/v2/items/service";
 
 const openDbs: Database.Database[] = [];
@@ -181,5 +184,87 @@ describe("handleV2BulkSaves", () => {
       .prepare(`SELECT cached_item_count FROM collections WHERE id = ?`)
       .get(board.id) as { cached_item_count: number };
     expect(colRow.cached_item_count).toBe(0);
+  });
+
+  it("supports remove_from_board (manual and smart exclusion), move_to_board, set_stance, remove_tag, and archive", () => {
+    const { db, ownerId } = setupTestDb();
+    const book = createItem(db, {
+      ownerId,
+      kind: "book",
+      title: "The Eyes of the Skin",
+      stance: "saved_ref",
+      tags: ["architecture", "Design"],
+    });
+    const manualA = createCollection(db, ownerId, {
+      title: "Reading Queue",
+      visibility: "PRIVATE",
+    });
+    const manualB = createCollection(db, ownerId, {
+      title: "Studio Picks",
+      visibility: "PRIVATE",
+    });
+    const smartBooks = createCollection(db, ownerId, {
+      title: "Smart Books",
+      visibility: "PRIVATE",
+      querySpec: { kinds: ["book"] },
+    });
+
+    handleV2BulkSaves(db, ownerId, {
+      action: "add_to_board",
+      saveIds: [book.item.id],
+      boardId: manualA.id,
+    });
+
+    const moveRes = handleV2BulkSaves(db, ownerId, {
+      action: "move_to_board",
+      saveIds: [book.item.id],
+      fromBoardId: manualA.id,
+      toBoardId: manualB.id,
+    });
+    expect(moveRes.status).toBe(200);
+    expect(moveRes.body.affected).toBe(1);
+    expect(
+      getCollectionBySlugWithItems(db, manualA.slug, ownerId)?.itemCount
+    ).toBe(0);
+    expect(
+      getCollectionBySlugWithItems(db, manualB.slug, ownerId)?.itemCount
+    ).toBe(1);
+
+    const excludeSmart = handleV2BulkSaves(db, ownerId, {
+      action: "remove_from_board",
+      saveIds: [book.item.id],
+      boardId: smartBooks.id,
+    });
+    expect(excludeSmart.status).toBe(200);
+    expect(excludeSmart.body.affected).toBe(1);
+    expect(
+      getCollectionBySlugWithItems(db, smartBooks.slug, ownerId)?.itemCount
+    ).toBe(0);
+
+    const stanceRes = handleV2BulkSaves(db, ownerId, {
+      action: "set_stance",
+      saveIds: [book.item.id],
+      stance: "owned",
+    });
+    expect(stanceRes.status).toBe(200);
+    expect(getItemDetails(db, book.item.id)?.item.stance).toBe("owned");
+
+    const rmTagRes = handleV2BulkSaves(db, ownerId, {
+      action: "remove_tag",
+      saveIds: [book.item.id],
+      tag: "#design",
+    });
+    expect(rmTagRes.status).toBe(200);
+    expect(getItemDetails(db, book.item.id)?.tags.map((t) => t.tag)).toEqual([
+      "architecture",
+    ]);
+
+    const archiveRes = handleV2BulkSaves(db, ownerId, {
+      action: "archive",
+      saveIds: [book.item.id],
+    });
+    expect(archiveRes.status).toBe(200);
+    expect(archiveRes.body.affected).toBe(1);
+    expect(getItemDetails(db, book.item.id)?.item.archived_at).not.toBeNull();
   });
 });

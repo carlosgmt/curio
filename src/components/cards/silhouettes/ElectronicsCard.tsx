@@ -4,6 +4,7 @@ import React from "react";
 import { Cpu, Zap, BatteryCharging, Radio, Usb } from "lucide-react";
 import { CardFooterWaterfall } from "../CardFooterWaterfall";
 import { DisambiguationBar } from "../DisambiguationBar";
+import { StudioMediaWell } from "../StudioMediaWell";
 import type { SilhouetteCardProps } from "./VinylDiscCard";
 
 const MAX_PORT_PILLS = 3;
@@ -63,14 +64,13 @@ export function ElectronicsCard({
       <div className="p-3.5 sm:p-4 flex flex-col flex-1">
         {/* Hero Device Media */}
         {entity.heroImageUrl ? (
-          <div className="relative aspect-[16/10] w-full rounded-[8px] overflow-hidden bg-[var(--well-surface)] mb-3">
-            <img
-              src={entity.heroImageUrl}
-              alt={deviceName}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-            />
-          </div>
+          <StudioMediaWell
+            src={entity.heroImageUrl}
+            alt={deviceName}
+            aspectClass="aspect-[16/10]"
+            structured={data}
+            className="mb-3"
+          />
         ) : (
           <div className="w-full aspect-[16/10] rounded-[8px] bg-[var(--well-surface)] flex items-center justify-center text-muted-foreground mb-3">
             <Radio className="w-8 h-8 stroke-1" aria-hidden="true" />

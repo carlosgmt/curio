@@ -1,7 +1,21 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
-import { Link2, FolderPlus, Heart, Loader2, Check } from "lucide-react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import {
+  Archive,
+  Check,
+  CheckSquare,
+  FolderMinus,
+  FolderPlus,
+  Heart,
+  Link2,
+  Loader2,
+  Maximize2,
+  MoreHorizontal,
+  PackageCheck,
+  Bookmark,
+  Trash2,
+} from "lucide-react";
 import { wishLabel } from "@/lib/wishlist";
 import { canWishlist } from "@/lib/cards/capabilities";
 import {
@@ -75,7 +89,11 @@ export interface PolymorphicCardProps {
   onWishToggled?: (saveId: string, wishlist: boolean) => void;
   selectable?: boolean;
   selected?: boolean;
-  onToggleSelect?: (saveId: string) => void;
+  onToggleSelect?: (saveId: string, shiftKey?: boolean) => void;
+  activeBoardId?: string | null;
+  activeBoardTitle?: string | null;
+  onStartSelect?: (saveId: string) => void;
+  onQuickManaged?: () => Promise<void> | void;
 }
 
 export function PolymorphicCard({
@@ -94,15 +112,67 @@ export function PolymorphicCard({
   selectable = false,
   selected = false,
   onToggleSelect,
+  activeBoardId = null,
+  activeBoardTitle = null,
+  onStartSelect,
+  onQuickManaged,
 }: PolymorphicCardProps) {
   const { save, entity, primarySource } = item;
   const effectiveTags = item.creatorAffiliateTags || propCreatorTags;
   const [internalConnections, setInternalConnections] = useState<ConnectedItem[]>(item.connections || []);
   const [isAddToListOpen, setIsAddToListOpen] = useState(false);
   const [showAllInlinePills, setShowAllInlinePills] = useState(false);
+  const [isQuickMenuOpen, setIsQuickMenuOpen] = useState(false);
+  const [confirmQuickDelete, setConfirmQuickDelete] = useState(false);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const quickMenuRef = useRef<HTMLDivElement | null>(null);
   const [wished, setWished] = useState(Boolean(item.save.wishlist));
   useEffect(() => setWished(Boolean(item.save.wishlist)), [item.save.wishlist]);
-  useEffect(() => setShowAllInlinePills(false), [save.id]);
+  useEffect(() => {
+    setShowAllInlinePills(false);
+    setIsQuickMenuOpen(false);
+    setConfirmQuickDelete(false);
+  }, [save.id]);
+
+  useEffect(() => {
+    if (!isQuickMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (quickMenuRef.current && !quickMenuRef.current.contains(e.target as Node)) {
+        setIsQuickMenuOpen(false);
+        setConfirmQuickDelete(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsQuickMenuOpen(false);
+        setConfirmQuickDelete(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isQuickMenuOpen]);
+
+  const runQuickAction = async (payload: Record<string, unknown>) => {
+    setQuickBusy(true);
+    try {
+      const res = await apiFetch("/api/v1/saves/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, saveIds: [save.id] }),
+      });
+      if (res.ok) {
+        setIsQuickMenuOpen(false);
+        setConfirmQuickDelete(false);
+        await onQuickManaged?.();
+      }
+    } finally {
+      setQuickBusy(false);
+    }
+  };
 
   const toggleWish = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -277,7 +347,7 @@ export function PolymorphicCard({
           aria-label={selected ? "Deselect item" : "Select item"}
           onClick={(e) => {
             e.stopPropagation();
-            onToggleSelect?.(save.id);
+            onToggleSelect?.(save.id, e.shiftKey);
           }}
           className={`absolute top-2.5 left-2.5 z-30 w-6 h-6 rounded-full flex items-center justify-center border shadow-sm transition-colors cursor-pointer ${
             selected
@@ -364,6 +434,161 @@ export function PolymorphicCard({
               <span>+ Pair</span>
             </button>
           )}
+          <div ref={quickMenuRef} className="relative">
+            <button
+              type="button"
+              data-testid="card-quick-manage-btn"
+              aria-haspopup="menu"
+              aria-expanded={isQuickMenuOpen}
+              aria-label="Manage save"
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmQuickDelete(false);
+                setIsQuickMenuOpen((v) => !v);
+              }}
+              className="curio-hover-chrome inline-flex items-center justify-center w-8 h-8 sm:w-7 sm:h-7 rounded-full bg-card/95 hover:bg-card text-foreground backdrop-blur-md shadow-sm border border-[var(--gallery-hairline)] transition-colors duration-150 cursor-pointer"
+              title="Manage item"
+            >
+              <MoreHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+
+            {isQuickMenuOpen && (
+              <div
+                role="menu"
+                data-testid="card-quick-manage-menu"
+                onClick={(e) => e.stopPropagation()}
+                className="absolute right-0 top-full mt-1.5 z-40 w-48 rounded-xl bg-popover border border-border p-1.5 shadow-[var(--shadow-float)] flex flex-col gap-0.5 text-left text-xs font-mono"
+              >
+                {onCardClick && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsQuickMenuOpen(false);
+                      onCardClick(item);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer"
+                  >
+                    <Maximize2 className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
+                    <span>Open details</span>
+                  </button>
+                )}
+
+                {onStartSelect && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsQuickMenuOpen(false);
+                      onStartSelect(save.id);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer"
+                  >
+                    <CheckSquare className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
+                    <span>Select item</span>
+                  </button>
+                )}
+
+                {!save.isPrivateMemo && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsQuickMenuOpen(false);
+                      setIsAddToListOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer"
+                  >
+                    <FolderPlus className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
+                    <span>Add to board…</span>
+                  </button>
+                )}
+
+                {activeBoardId && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={quickBusy}
+                    onClick={() =>
+                      void runQuickAction({
+                        action: "remove_from_board",
+                        boardId: activeBoardId,
+                      })
+                    }
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <FolderMinus className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
+                    <span className="truncate">
+                      Remove from {activeBoardTitle || "board"}
+                    </span>
+                  </button>
+                )}
+
+                <div className="my-0.5 border-t border-border" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={quickBusy}
+                  onClick={() =>
+                    void runQuickAction({ action: "set_stance", stance: "owned" })
+                  }
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <PackageCheck className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
+                  <span>Mark Owned</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={quickBusy}
+                  onClick={() =>
+                    void runQuickAction({ action: "set_stance", stance: "saved_ref" })
+                  }
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Bookmark className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
+                  <span>Mark Saved</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  disabled={quickBusy}
+                  onClick={() => void runQuickAction({ action: "archive" })}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Archive className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
+                  <span>Archive</span>
+                </button>
+
+                {confirmQuickDelete ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={quickBusy}
+                    onClick={() => void runQuickAction({ action: "delete" })}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-destructive text-white transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3 h-3" aria-hidden="true" />
+                    <span>Confirm Delete</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={quickBusy}
+                    onClick={() => setConfirmQuickDelete(true)}
+                    className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-destructive/10 text-destructive transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3 h-3" aria-hidden="true" />
+                    <span>Delete</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -371,9 +596,9 @@ export function PolymorphicCard({
       <div
         data-card-body="true"
         className={`flex-1 ${selectable || onCardClick ? "cursor-pointer" : ""}`}
-        onClick={() => {
+        onClick={(e) => {
           if (selectable) {
-            onToggleSelect?.(save.id);
+            onToggleSelect?.(save.id, e.shiftKey);
           } else {
             onCardClick?.(item);
           }

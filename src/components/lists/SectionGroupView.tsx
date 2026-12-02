@@ -34,7 +34,11 @@ export interface SectionGroupViewProps {
   onAddCard?: (sectionName?: string | null) => void;
   selectable?: boolean;
   selectedSaveIds?: Set<string>;
-  onToggleSelect?: (saveId: string) => void;
+  onToggleSelect?: (saveId: string, shiftKey?: boolean) => void;
+  activeBoardId?: string | null;
+  activeBoardTitle?: string | null;
+  onStartSelect?: (saveId: string) => void;
+  onQuickManaged?: () => Promise<void> | void;
 }
 
 export function SectionGroupView({
@@ -63,6 +67,10 @@ export function SectionGroupView({
   selectable = false,
   selectedSaveIds,
   onToggleSelect,
+  activeBoardId = null,
+  activeBoardTitle = null,
+  onStartSelect,
+  onQuickManaged,
 }: SectionGroupViewProps) {
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({});
   const [activeShelfBucket, setActiveShelfBucket] = useState<string>("ALL");
@@ -224,6 +232,10 @@ export function SectionGroupView({
             selectable={selectable}
             selected={Boolean(selectedSaveIds?.has(cardData.save.id))}
             onToggleSelect={onToggleSelect}
+            activeBoardId={activeBoardId}
+            activeBoardTitle={activeBoardTitle}
+            onStartSelect={readOnly ? undefined : onStartSelect}
+            onQuickManaged={readOnly ? undefined : onQuickManaged}
           />
         </div>
       </div>

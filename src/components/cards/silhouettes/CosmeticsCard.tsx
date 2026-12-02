@@ -4,6 +4,7 @@ import React from "react";
 import { Sparkles, ShieldCheck } from "lucide-react";
 import { CardFooterWaterfall } from "../CardFooterWaterfall";
 import { DisambiguationBar } from "../DisambiguationBar";
+import { StudioMediaWell } from "../StudioMediaWell";
 import type { SilhouetteCardProps } from "./VinylDiscCard";
 
 const MAX_SKIN_TYPE_PILLS = 3;
@@ -36,14 +37,13 @@ export function CosmeticsCard({
       <div className="p-3.5 sm:p-4 flex flex-col flex-1">
         {/* Product Hero Image */}
         {entity.heroImageUrl ? (
-          <div className="relative aspect-[4/3.5] w-full rounded-[8px] overflow-hidden bg-[var(--well-surface)] mb-3">
-            <img
-              src={entity.heroImageUrl}
-              alt={productName}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-            />
-          </div>
+          <StudioMediaWell
+            src={entity.heroImageUrl}
+            alt={productName}
+            aspectClass="aspect-[4/3.5]"
+            structured={data}
+            className="mb-3"
+          />
         ) : (
           <div className="w-full aspect-[4/3] rounded-[8px] bg-[var(--well-surface)] flex items-center justify-center mb-3 text-muted-foreground">
             <Sparkles className="w-7 h-7 stroke-1" aria-hidden="true" />

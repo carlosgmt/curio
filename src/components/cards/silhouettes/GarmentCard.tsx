@@ -4,6 +4,7 @@ import React from "react";
 import { Shirt, Droplets } from "lucide-react";
 import { CardFooterWaterfall } from "../CardFooterWaterfall";
 import { DisambiguationBar } from "../DisambiguationBar";
+import { StudioMediaWell } from "../StudioMediaWell";
 import type { SilhouetteCardProps } from "./VinylDiscCard";
 
 export function GarmentCard({
@@ -76,18 +77,15 @@ export function GarmentCard({
       <div className="p-3.5 sm:p-4 flex flex-col flex-1">
         {/* Hero Image */}
         {heroUrl ? (
-          <div className="relative aspect-[4/3.6] w-full rounded-[8px] overflow-hidden mb-3 bg-[var(--well-surface)] flex items-center justify-center">
-            <img
-              src={heroUrl}
-              alt={garmentName}
-              referrerPolicy="no-referrer"
-              className={`w-full h-full group-hover:scale-[1.02] transition-transform duration-300 ${
-                isCutoutImage
-                  ? "object-contain p-4 drop-shadow-[0_10px_18px_rgba(24,22,18,0.14)]"
-                  : "object-cover"
-              }`}
-            />
-          </div>
+          <StudioMediaWell
+            src={heroUrl}
+            alt={garmentName}
+            aspectClass="aspect-[4/3.6]"
+            structured={data}
+            forceCutout={isCutoutImage}
+            paddingClass="p-4"
+            className="mb-3"
+          />
         ) : (
           <div className="w-full aspect-[4/3] rounded-[8px] bg-[var(--well-surface)] flex items-center justify-center text-muted-foreground mb-3">
             <Shirt className="w-8 h-8 stroke-1" aria-hidden="true" />

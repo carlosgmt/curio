@@ -2429,7 +2429,7 @@ export function CardLightboxModal({
               </div>
             </div>
           ) : (
-            <div className="md:col-span-6 flex flex-col p-4 sm:p-6 border-b md:border-b-0 md:border-r border-neutral-200 dark:border-neutral-800 bg-[#f9f8f6] dark:bg-neutral-950/80 md:overflow-y-auto overscroll-contain">
+            <div className="md:col-span-6 flex flex-col p-4 sm:p-6 border-b md:border-b-0 md:border-r border-border bg-secondary/40 md:overflow-y-auto overscroll-contain">
               {typeSwitcher}
 
               {/* Cultural Mode Stage Display + Archived Instagram Reel/Carousel */}

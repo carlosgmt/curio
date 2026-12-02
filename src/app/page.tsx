@@ -50,9 +50,12 @@ import {
   type CurioUrlViewMode,
 } from "@/lib/navigation/urlState";
 import {
+  countActiveFilters,
   countMissingImages,
+  extractFilterFacets,
   filterAndSortBoardItems,
   type BoardSortKey,
+  type StanceFilter,
 } from "@/lib/lists/filterSort";
 import { findOnThisDayMemories } from "@/lib/layout/timelineMemories";
 import {
@@ -266,8 +269,14 @@ export default function Home() {
   const [boardSearchQuery, setBoardSearchQuery] = useState("");
   const [boardSortBy, setBoardSortBy] = useState<BoardSortKey>("default");
   const [boardMissingImgOnly, setBoardMissingImgOnly] = useState(false);
+  const [filterStance, setFilterStance] = useState<StanceFilter>("all");
+  const [filterKind, setFilterKind] = useState<string | null>(null);
+  const [filterTag, setFilterTag] = useState<string | null>(null);
+  const [filterSource, setFilterSource] = useState<string | null>(null);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectedSaveIds, setSelectedSaveIds] = useState<Set<string>>(() => new Set());
+  const lastSelectedSaveIdRef = useRef<string | null>(null);
+  const visibleSelectOrderRef = useRef<string[]>([]);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isMobileBoardIndexOpen, setIsMobileBoardIndexOpen] = useState(false);
   const [lightboxHopHistory, setLightboxHopHistory] = useState<
@@ -831,30 +840,71 @@ export default function Home() {
           activeListDetails.ancestors?.some((a) => a.slug === "places")))
   );
 
+  const resetFacetedFilters = useCallback(() => {
+    setBoardSearchQuery("");
+    setBoardSortBy("default");
+    setBoardMissingImgOnly(false);
+    setFilterStance("all");
+    setFilterKind(null);
+    setFilterTag(null);
+    setFilterSource(null);
+  }, []);
+
   useEffect(() => {
     setBoardWishOnly(false);
     setShowBoardActionsMenu(false);
     setShowBoardExtras(false);
-    setBoardSearchQuery("");
-    setBoardSortBy("default");
-    setBoardMissingImgOnly(false);
+    resetFacetedFilters();
     setIsSelectMode(false);
     setSelectedSaveIds(new Set());
-  }, [activeListSlug]);
+    lastSelectedSaveIdRef.current = null;
+  }, [activeListSlug, resetFacetedFilters]);
 
   useEffect(() => {
     setIsSelectMode(false);
     setSelectedSaveIds(new Set());
+    lastSelectedSaveIdRef.current = null;
   }, [wishOnly]);
 
-  const toggleSelectedSaveId = useCallback((saveId: string) => {
+  const toggleSelectedSaveId = useCallback((saveId: string, shiftKey?: boolean) => {
     setSelectedSaveIds((prev) => {
       const next = new Set(prev);
+      const anchor = lastSelectedSaveIdRef.current;
+      const order = visibleSelectOrderRef.current;
+
+      if (shiftKey && anchor && anchor !== saveId && order.length > 0) {
+        const aIdx = order.indexOf(anchor);
+        const bIdx = order.indexOf(saveId);
+        if (aIdx >= 0 && bIdx >= 0) {
+          const [start, end] = aIdx < bIdx ? [aIdx, bIdx] : [bIdx, aIdx];
+          for (let i = start; i <= end; i++) {
+            next.add(order[i]);
+          }
+          lastSelectedSaveIdRef.current = saveId;
+          return next;
+        }
+      }
+
       if (next.has(saveId)) next.delete(saveId);
       else next.add(saveId);
+      lastSelectedSaveIdRef.current = saveId;
       return next;
     });
   }, []);
+
+  const handleStartSelectItem = useCallback((saveId: string) => {
+    setIsSelectMode(true);
+    setSelectedSaveIds(new Set([saveId]));
+    lastSelectedSaveIdRef.current = saveId;
+  }, []);
+
+  const handleQuickManagedRefresh = useCallback(async () => {
+    await Promise.all([
+      fetchItems({ reset: true, wishlist: wishOnly }),
+      fetchLists(),
+      ...(activeListSlug ? [refreshActiveBoard(activeListSlug)] : []),
+    ]);
+  }, [wishOnly, activeListSlug]);
 
   useEffect(() => {
     if (!prefsHydrated) return;
@@ -1250,7 +1300,52 @@ export default function Home() {
     }
   };
 
-  const visibleItems = wishOnly ? items.filter((it) => it.save.wishlist) : items;
+  const baseVisibleItems = useMemo(
+    () => (wishOnly ? items.filter((it) => it.save.wishlist) : items),
+    [wishOnly, items]
+  );
+
+  const streamFilterFacets = useMemo(
+    () => extractFilterFacets(baseVisibleItems),
+    [baseVisibleItems]
+  );
+
+  const hasActiveFacetFilter =
+    countActiveFilters({
+      query: boardSearchQuery,
+      sortBy: boardSortBy,
+      missingImageOnly: boardMissingImgOnly,
+      stance: filterStance,
+      kind: filterKind,
+      tag: filterTag,
+      source: filterSource,
+    }) > 0;
+
+  const visibleItems = useMemo(() => {
+    if (activeListSlug !== null || !hasActiveFacetFilter) {
+      return baseVisibleItems;
+    }
+    return filterAndSortBoardItems(baseVisibleItems, {
+      query: boardSearchQuery,
+      sortBy: boardSortBy,
+      missingImageOnly: boardMissingImgOnly,
+      stance: filterStance,
+      kind: filterKind,
+      tag: filterTag,
+      source: filterSource,
+    });
+  }, [
+    activeListSlug,
+    hasActiveFacetFilter,
+    baseVisibleItems,
+    boardSearchQuery,
+    boardSortBy,
+    boardMissingImgOnly,
+    filterStance,
+    filterKind,
+    filterTag,
+    filterSource,
+  ]);
 
   const onThisDayMemories = useMemo(
     () => (activeListSlug === null && streamViewMode === "timeline" ? findOnThisDayMemories(visibleItems) : []),
@@ -1552,10 +1647,15 @@ export default function Home() {
     filmSortBy,
   ]);
 
-  const boardMissingImageCount = useMemo(() => {
-    if (!activeListDetails?.sections) return 0;
-    return countMissingImages(activeListDetails.sections.flatMap((s) => s.items));
-  }, [activeListDetails]);
+  const boardFilterFacets = useMemo(
+    () =>
+      unfilteredBoardSections.length > 0
+        ? extractFilterFacets(unfilteredBoardSections.flatMap((s) => s.items))
+        : extractFilterFacets([]),
+    [unfilteredBoardSections]
+  );
+
+  const boardMissingImageCount = boardFilterFacets.missingImageCount;
 
   const displayedBoardSections = useMemo(() => {
     let base = unfilteredBoardSections;
@@ -1570,7 +1670,7 @@ export default function Home() {
     if (
       activeListSlug !== "books" &&
       activeListSlug !== "films" &&
-      (boardSearchQuery.trim() || boardSortBy !== "default" || boardMissingImgOnly)
+      hasActiveFacetFilter
     ) {
       base = base
         .map((sec) => ({
@@ -1579,6 +1679,10 @@ export default function Home() {
             query: boardSearchQuery,
             sortBy: boardSortBy,
             missingImageOnly: boardMissingImgOnly,
+            stance: filterStance,
+            kind: filterKind,
+            tag: filterTag,
+            source: filterSource,
           }),
         }))
         .filter((sec) => sec.items.length > 0);
@@ -1588,9 +1692,14 @@ export default function Home() {
     unfilteredBoardSections,
     boardWishOnly,
     activeListSlug,
+    hasActiveFacetFilter,
     boardSearchQuery,
     boardSortBy,
     boardMissingImgOnly,
+    filterStance,
+    filterKind,
+    filterTag,
+    filterSource,
   ]);
 
   const orderedBookViews = useMemo(() => {
@@ -1725,6 +1834,8 @@ export default function Home() {
       selectable={isSelectMode}
       selected={selectedSaveIds.has(item.save.id)}
       onToggleSelect={toggleSelectedSaveId}
+      onStartSelect={handleStartSelectItem}
+      onQuickManaged={handleQuickManagedRefresh}
       onCardClick={(card) => {
         openCardOrBook(card);
       }}
@@ -1777,6 +1888,7 @@ export default function Home() {
     activeListSlug !== null && activeListDetails
       ? displayedBoardSections.flatMap((sec) => sec.items as unknown as CardData[])
       : visibleItems;
+  visibleSelectOrderRef.current = exhibitionItems.map((it) => it.save.id);
   const hiddenMyStuffCount = !wishOnly && !showMyStuff ? myStuffCount ?? 0 : 0;
 
   return (
@@ -1830,7 +1942,7 @@ export default function Home() {
             onClick={() => setIsMobileFilterOpen(true)}
             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border border-border bg-card text-foreground cursor-pointer"
           >
-            {(wishOnly || boardWishOnly || showCloset || showMyStuff || showWearLogs) && (
+            {(wishOnly || boardWishOnly || showCloset || showMyStuff || showWearLogs || hasActiveFacetFilter) && (
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand)]" aria-hidden="true" />
             )}
             <SlidersHorizontal className="w-3 h-3" />
@@ -2114,6 +2226,27 @@ export default function Home() {
                   <span>{isSelectMode ? "Done Selecting" : "Select"}</span>
                 </button>
 
+                <BoardSearchSortBar
+                  query={boardSearchQuery}
+                  sortBy={boardSortBy}
+                  missingImageOnly={boardMissingImgOnly}
+                  stance={filterStance}
+                  kind={filterKind}
+                  tag={filterTag}
+                  source={filterSource}
+                  facets={streamFilterFacets}
+                  defaultSortLabel="Newest"
+                  placeholder="Filter stream..."
+                  onQueryChange={setBoardSearchQuery}
+                  onSortChange={setBoardSortBy}
+                  onToggleMissingImageOnly={() => setBoardMissingImgOnly((v) => !v)}
+                  onStanceChange={setFilterStance}
+                  onKindChange={setFilterKind}
+                  onTagChange={setFilterTag}
+                  onSourceChange={setFilterSource}
+                  onReset={resetFacetedFilters}
+                />
+
                 <div
                   data-testid="stream-timeline-toggle"
                   className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono"
@@ -2137,6 +2270,31 @@ export default function Home() {
                     );
                   })}
                 </div>
+              </div>
+            )}
+
+            {wishOnly && (
+              <div className="flex flex-wrap items-center gap-2">
+                <BoardSearchSortBar
+                  query={boardSearchQuery}
+                  sortBy={boardSortBy}
+                  missingImageOnly={boardMissingImgOnly}
+                  stance={filterStance}
+                  kind={filterKind}
+                  tag={filterTag}
+                  source={filterSource}
+                  facets={streamFilterFacets}
+                  defaultSortLabel="Newest"
+                  placeholder="Filter wishlist..."
+                  onQueryChange={setBoardSearchQuery}
+                  onSortChange={setBoardSortBy}
+                  onToggleMissingImageOnly={() => setBoardMissingImgOnly((v) => !v)}
+                  onStanceChange={setFilterStance}
+                  onKindChange={setFilterKind}
+                  onTagChange={setFilterTag}
+                  onSourceChange={setFilterSource}
+                  onReset={resetFacetedFilters}
+                />
               </div>
             )}
           </div>
@@ -2704,14 +2862,19 @@ export default function Home() {
                           sortBy={boardSortBy}
                           missingImageOnly={boardMissingImgOnly}
                           missingImageCount={boardMissingImageCount}
+                          stance={filterStance}
+                          kind={filterKind}
+                          tag={filterTag}
+                          source={filterSource}
+                          facets={boardFilterFacets}
                           onQueryChange={setBoardSearchQuery}
                           onSortChange={setBoardSortBy}
                           onToggleMissingImageOnly={() => setBoardMissingImgOnly((v) => !v)}
-                          onReset={() => {
-                            setBoardSearchQuery("");
-                            setBoardSortBy("default");
-                            setBoardMissingImgOnly(false);
-                          }}
+                          onStanceChange={setFilterStance}
+                          onKindChange={setFilterKind}
+                          onTagChange={setFilterTag}
+                          onSourceChange={setFilterSource}
+                          onReset={resetFacetedFilters}
                         />
                       </div>
 
@@ -3267,6 +3430,10 @@ export default function Home() {
                   selectable={isSelectMode}
                   selectedSaveIds={selectedSaveIds}
                   onToggleSelect={toggleSelectedSaveId}
+                  activeBoardId={activeListDetails.list.id}
+                  activeBoardTitle={activeListDetails.list.title}
+                  onStartSelect={handleStartSelectItem}
+                  onQuickManaged={handleQuickManagedRefresh}
                   hideSubBoardsFooter={true}
                   hideShelfBuckets={
                     (activeListSlug === "books" || activeListSlug === "films" || activeListSlug === "music") &&
@@ -3355,16 +3522,34 @@ export default function Home() {
                       ? "No books match the selected filters."
                       : activeListSlug === "films" && (filmSubFilter !== "ALL" || filmDirectorFilter || filmGenreFilter || filmTagFilter || filmSearchQuery.trim())
                       ? "No films match the selected filters."
+                      : hasActiveFacetFilter || boardWishOnly
+                      ? "No items on this board match the active filters."
                       : "This board is currently empty."}
                   </p>
                   <p className="text-neutral-400 text-xs max-w-sm mx-auto mb-4">
                     {activeListSlug === "wardrobe" && (garmentCategoryFilter !== "ALL" || garmentSeasonFilter !== "ALL")
                       ? "Try selecting a different category or season combination."
                       : (activeListSlug === "books" && (bookSubFilter !== "ALL" || bookAuthorFilter || bookTagFilter || bookSearchQuery.trim())) ||
-                        (activeListSlug === "films" && (filmSubFilter !== "ALL" || filmDirectorFilter || filmGenreFilter || filmTagFilter || filmSearchQuery.trim()))
-                      ? "Clear the active sub-board filters to view the full board."
+                        (activeListSlug === "films" && (filmSubFilter !== "ALL" || filmDirectorFilter || filmGenreFilter || filmTagFilter || filmSearchQuery.trim())) ||
+                        hasActiveFacetFilter ||
+                        boardWishOnly
+                      ? "Clear or adjust the active filters to view the full board."
                       : "Capture an item above while viewing this board, or click Board on any card."}
                   </p>
+                  {(hasActiveFacetFilter || boardWishOnly) &&
+                    activeListSlug !== "books" &&
+                    activeListSlug !== "films" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBoardWishOnly(false);
+                          resetFacetedFilters();
+                        }}
+                        className="px-4 py-2 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] transition cursor-pointer"
+                      >
+                        Reset Board Filters
+                      </button>
+                    )}
                   {activeListSlug === "wardrobe" && (garmentCategoryFilter !== "ALL" || garmentSeasonFilter !== "ALL") && (
                     <button
                       onClick={() => {
@@ -3421,7 +3606,9 @@ export default function Home() {
             ) : visibleItems.length === 0 ? (
               <div className="text-center py-20 border border-dashed border-border rounded-2xl bg-card/40 p-8">
                 <p className="text-foreground font-medium text-sm mb-1">
-                  {wishOnly
+                  {hasActiveFacetFilter
+                    ? "No items match the active filters."
+                    : wishOnly
                     ? "Your wishlist is empty. Tap the heart on any card."
                     : hiddenWearLogCount > 0
                     ? `Your ${hiddenWearLogCount} daily ${
@@ -3430,10 +3617,23 @@ export default function Home() {
                     : "No items in your collections yet."}
                 </p>
                 <p className="text-neutral-400 text-xs max-w-sm mx-auto">
-                  {hiddenWearLogCount > 0
+                  {hasActiveFacetFilter
+                    ? "Reset or loosen a filter pill above to see more of your stream."
+                    : hiddenWearLogCount > 0
                     ? "Capture a new save above, browse your Outfits board, or include wear logs in this stream."
                     : "Capture a new thought above or import a CSV export from Letterboxd or Goodreads to seed your library."}
                 </p>
+                {hasActiveFacetFilter && (
+                  <div className="mt-4">
+                    <button
+                      type="button"
+                      onClick={resetFacetedFilters}
+                      className="px-4 py-1.5 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] transition cursor-pointer"
+                    >
+                      Reset Filters
+                    </button>
+                  </div>
+                )}
                 {hiddenWearLogCount > 0 && (
                   <div className="mt-4 flex items-center justify-center gap-2">
                     <button
@@ -4048,6 +4248,35 @@ export default function Home() {
             </div>
           )}
 
+          {(activeListSlug === null || (activeListSlug !== "books" && activeListSlug !== "films")) && (
+            <div className="pb-3 border-b border-border space-y-2">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground block">
+                Filter &amp; Sort
+              </span>
+              <BoardSearchSortBar
+                mode="inline"
+                query={boardSearchQuery}
+                sortBy={boardSortBy}
+                missingImageOnly={boardMissingImgOnly}
+                stance={filterStance}
+                kind={filterKind}
+                tag={filterTag}
+                source={filterSource}
+                facets={activeListSlug === null ? streamFilterFacets : boardFilterFacets}
+                defaultSortLabel={activeListSlug === null ? "Newest" : "Board Order"}
+                placeholder={activeListSlug === null ? "Filter stream..." : "Filter this board..."}
+                onQueryChange={setBoardSearchQuery}
+                onSortChange={setBoardSortBy}
+                onToggleMissingImageOnly={() => setBoardMissingImgOnly((v) => !v)}
+                onStanceChange={setFilterStance}
+                onKindChange={setFilterKind}
+                onTagChange={setFilterTag}
+                onSourceChange={setFilterSource}
+                onReset={resetFacetedFilters}
+              />
+            </div>
+          )}
+
           {activeListSlug === null && (
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
               <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -4381,6 +4610,11 @@ export default function Home() {
         selectedIds={Array.from(selectedSaveIds)}
         totalVisibleCount={exhibitionItems.length}
         boards={lists}
+        activeBoardId={activeListDetails?.list.id || null}
+        activeBoardTitle={activeListDetails?.list.title || null}
+        availableTags={(activeListSlug ? boardFilterFacets : streamFilterFacets).tags.map(
+          (t) => t.tag
+        )}
         onSelectAll={() =>
           setSelectedSaveIds(new Set(exhibitionItems.map((it) => it.save.id)))
         }

@@ -10,6 +10,8 @@ import {
   Shirt,
 } from "lucide-react";
 import { CardFooterWaterfall } from "../CardFooterWaterfall";
+import { StudioMediaWell } from "../StudioMediaWell";
+import { isLikelyCutoutMedia } from "@/lib/cards/mediaStage";
 import type { SilhouetteCardProps } from "./VinylDiscCard";
 
 interface OutfitGarmentItem {
@@ -72,8 +74,7 @@ export function OutfitCard({
   const visibleThumbPhotos = garmentPhotos.slice(0, MAX_OUTFIT_THUMBS);
   const overflowThumbCount = Math.max(0, garmentPhotos.length - visibleThumbPhotos.length);
   const activePhoto = garmentPhotos[selectedPhotoIdx] || garmentPhotos[0];
-  const isTransparentAsset = (url?: string | null) =>
-    Boolean(url && (url.includes("/cutouts/") || url.includes("/covers/") || url.toLowerCase().endsWith(".png")));
+  const isTransparentAsset = (url?: string | null) => isLikelyCutoutMedia(url);
 
   const renderWeatherIcon = (w?: string) => {
     if (!w) return null;
@@ -99,23 +100,21 @@ export function OutfitCard({
       <div className="p-3.5 sm:p-4 flex flex-col flex-1">
         {/* Outfit Photo Visual Hero */}
         {activePhoto ? (
-          <div className="relative aspect-[4/3.6] w-full rounded-[8px] overflow-hidden mb-3 bg-[var(--well-surface)] flex items-center justify-center">
-            <img
-              src={activePhoto.url}
-              alt={activePhoto.title}
-              className={`w-full h-full group-hover:scale-[1.02] transition-transform duration-300 ${
-                isTransparentAsset(activePhoto.url)
-                  ? "object-contain p-3 drop-shadow-[0_10px_18px_rgba(24,22,18,0.14)]"
-                  : "object-cover"
-              }`}
-            />
+          <StudioMediaWell
+            src={activePhoto.url}
+            alt={activePhoto.title}
+            aspectClass="aspect-[4/3.6]"
+            forceCutout={isTransparentAsset(activePhoto.url)}
+            paddingClass="p-3"
+            className="mb-3"
+          >
             {selectedPhotoIdx > 0 && (
               <div className="absolute bottom-2 left-2 right-2 px-2.5 py-1 rounded-md bg-black/70 backdrop-blur-md text-white text-[10px] font-mono flex items-center justify-between gap-2">
                 <span className="truncate font-semibold">{activePhoto.brand}</span>
                 <span className="truncate opacity-80">{activePhoto.title}</span>
               </div>
             )}
-          </div>
+          </StudioMediaWell>
         ) : (
           <div className="w-full aspect-[4/3] rounded-[8px] bg-[var(--well-surface)] flex items-center justify-center text-muted-foreground mb-3">
             <Shirt className="w-8 h-8 stroke-1" aria-hidden="true" />
@@ -133,7 +132,9 @@ export function OutfitCard({
                   e.stopPropagation();
                   setSelectedPhotoIdx(idx);
                 }}
-                className={`relative w-9 h-9 rounded-md overflow-hidden shrink-0 border transition-colors duration-150 cursor-pointer bg-[var(--well-surface)] ${
+                className={`relative w-9 h-9 rounded-md overflow-hidden shrink-0 border transition-colors duration-150 cursor-pointer ${
+                  isTransparentAsset(photo.url) ? "curio-cutout-well" : "bg-[var(--well-surface)]"
+                } ${
                   selectedPhotoIdx === idx
                     ? "border-[var(--brand)] ring-1 ring-[var(--brand)]/25"
                     : "border-[var(--gallery-hairline)] opacity-75 hover:opacity-100"
@@ -198,8 +199,10 @@ export function OutfitCard({
                       <img
                         src={item.photoUrl}
                         alt={item.title}
-                        className={`w-5 h-5 rounded shrink-0 bg-[var(--well-surface)] ${
-                          isTransparentAsset(item.photoUrl) ? "object-contain p-0.5" : "object-cover"
+                        className={`w-5 h-5 rounded shrink-0 ${
+                          isTransparentAsset(item.photoUrl)
+                            ? "object-contain p-0.5 curio-cutout-well"
+                            : "object-cover bg-[var(--well-surface)]"
                         }`}
                       />
                     ) : (

@@ -14,14 +14,39 @@ const bulkSchema = z.discriminatedUnion("action", [
     boardId: z.string().min(1),
   }),
   z.object({
+    action: z.literal("remove_from_board"),
+    saveIds: z.array(z.string().min(1)).min(1).max(200),
+    boardId: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal("move_to_board"),
+    saveIds: z.array(z.string().min(1)).min(1).max(200),
+    fromBoardId: z.string().min(1),
+    toBoardId: z.string().min(1),
+  }),
+  z.object({
     action: z.literal("wishlist"),
     saveIds: z.array(z.string().min(1)).min(1).max(200),
     wishlist: z.boolean(),
   }),
   z.object({
+    action: z.literal("set_stance"),
+    saveIds: z.array(z.string().min(1)).min(1).max(200),
+    stance: z.enum(["owned", "wishlist", "saved_ref"]),
+  }),
+  z.object({
     action: z.literal("add_tag"),
     saveIds: z.array(z.string().min(1)).min(1).max(200),
     tag: z.string().trim().min(1).max(48),
+  }),
+  z.object({
+    action: z.literal("remove_tag"),
+    saveIds: z.array(z.string().min(1)).min(1).max(200),
+    tag: z.string().trim().min(1).max(48),
+  }),
+  z.object({
+    action: z.literal("archive"),
+    saveIds: z.array(z.string().min(1)).min(1).max(200),
   }),
   z.object({
     action: z.literal("delete"),

@@ -21,6 +21,7 @@ export interface InferEdgesResult {
     brandCompat: number;
     mediaReference: number;
     vectorPair: number;
+    creatorWork: number;
   };
 }
 
@@ -91,6 +92,22 @@ const TITLE_STOPWORDS = new Set([
   "rear",
   "front",
 ]);
+
+const CAMERA_BODY_RE =
+  /\b(sony\s+a7[a-z0-9]*|sony\s+a6\d00|sony\s+fx\d|fujifilm\s+x[-a-z0-9]+|fujifilm\s+gfx|leica\s+[mqsl]\d*|canon\s+eos|nikon\s+z\d*|ricoh\s+gr|hasselblad|camera\s+body)\b/i;
+const CAMERA_MOUNT_RE = /\b(lens|tripod|nd\s*filter|filter|flash|speedlight|teleconverter|gimbal|cage)\b/i;
+const CAMERA_ACC_RE = /\b(camera\s+(?:strap|bag|sling)|sd\s+card|cfexpress|camera\s+battery|lens\s+cap|peak\s+design\s+leash)\b/i;
+
+const COFFEE_HERO_RE =
+  /\b(la\s+marzocco|lelit|rocket\s+espresso|breville|sage\s+barista|gaggia|rancilio|profitec|decent\s+de1|chemex|hario\s+v60|aeropress|moccamaster|espresso\s+machine)\b/i;
+const COFFEE_ACC_RE =
+  /\b(coffee\s+grinder|espresso\s+grinder|niche\s+zero|df64|comandante|fellow\s+ode|tamper|bottomless\s+portafilter|portafilter|acaia|coffee\s+scale|gooseneck\s+kettle|milk\s+pitcher|wdt\s+tool|dosing\s+funnel|specialty\s+coffee)\b/i;
+
+const OFFICE_HERO_RE =
+  /\b(standing\s+desk|studio\s+display|macbook\s+pro|macbook\s+air|mac\s+mini|mac\s+studio|thinkpad|dell\s+ultrasharp|lg\s+ultragear|4k\s+monitor)\b/i;
+const OFFICE_MOUNT_RE = /\b(monitor\s+arm|vesa\s+mount|ergotron|webcam|monitor\s+light\s+bar)\b/i;
+const OFFICE_ACC_RE =
+  /\b(thunderbolt\s+dock|caldigit|mechanical\s+keyboard|ergonomic\s+chair|herman\s+miller|steelcase|mx\s+master|trackpad|desk\s+mat|desk\s+lamp)\b/i;
 
 export function isHeroBicycle(item: Pick<V2ItemRow, "kind" | "subtype" | "title">): boolean {
   if (item.kind !== "product") return false;
@@ -174,7 +191,7 @@ function runInference(
       scannedItems: 0,
       createdCount: 0,
       skippedExistingOrDismissed: 0,
-      byRule: { heroKit: 0, brandCompat: 0, mediaReference: 0, vectorPair: 0 },
+      byRule: { heroKit: 0, brandCompat: 0, mediaReference: 0, vectorPair: 0, creatorWork: 0 },
     };
   }
 
@@ -216,7 +233,7 @@ function runInference(
     vectorSnapshot = null;
   }
 
-  const byRule = { heroKit: 0, brandCompat: 0, mediaReference: 0, vectorPair: 0 };
+  const byRule = { heroKit: 0, brandCompat: 0, mediaReference: 0, vectorPair: 0, creatorWork: 0 };
   let createdCount = 0;
   let skippedExistingOrDismissed = 0;
 
@@ -295,6 +312,125 @@ function runInference(
           rule: "hero_kit",
           domain: "cycling",
         });
+      }
+    }
+  }
+
+  // Rule 1B: Photography, Coffee/Espresso & Home Office Hero Kits
+  const ownedProducts = items.filter(
+    (i) => (i.stance === "owned" || i.stance === "wishlist") && i.kind === "product" && i.primary_domain !== "cycling" && !bikeIdSet.has(i.id)
+  );
+  const ownedOnlyProducts = ownedProducts.filter((i) => i.stance === "owned");
+
+  const cameraHeroes = ownedOnlyProducts.filter(
+    (i) => CAMERA_BODY_RE.test(i.title) && !CAMERA_MOUNT_RE.test(i.title) && !CAMERA_ACC_RE.test(i.title)
+  );
+  if (cameraHeroes.length > 0) {
+    const heroCamera = cameraHeroes[0];
+    for (const gear of ownedProducts) {
+      if (gear.id === heroCamera.id) continue;
+      if (CAMERA_MOUNT_RE.test(gear.title)) {
+        tryCreate("heroKit", gear.id, heroCamera.id, "MOUNTED_ON", false, 0.85, {
+          rule: "hero_kit",
+          domain: "photography",
+        });
+      } else if (CAMERA_ACC_RE.test(gear.title)) {
+        tryCreate("heroKit", gear.id, heroCamera.id, "ACCESSORY_FOR", false, 0.8, {
+          rule: "hero_kit",
+          domain: "photography",
+        });
+      }
+    }
+  }
+
+  const coffeeHeroes = ownedOnlyProducts.filter(
+    (i) => COFFEE_HERO_RE.test(i.title) && !COFFEE_ACC_RE.test(i.title)
+  );
+  if (coffeeHeroes.length > 0) {
+    const heroBrewer = coffeeHeroes[0];
+    for (const gear of ownedProducts) {
+      if (gear.id === heroBrewer.id) continue;
+      if (COFFEE_ACC_RE.test(gear.title)) {
+        const rel = /\b(portafilter|tamper|funnel)\b/i.test(gear.title)
+          ? "ACCESSORY_FOR"
+          : "USED_WITH";
+        tryCreate("heroKit", gear.id, heroBrewer.id, rel, rel === "USED_WITH", 0.82, {
+          rule: "hero_kit",
+          domain: "coffee",
+        });
+      }
+    }
+  }
+
+  const officeHeroes = ownedOnlyProducts.filter(
+    (i) => OFFICE_HERO_RE.test(i.title) && !OFFICE_MOUNT_RE.test(i.title) && !OFFICE_ACC_RE.test(i.title)
+  );
+  if (officeHeroes.length > 0) {
+    const heroDesk = officeHeroes[0];
+    for (const gear of ownedProducts) {
+      if (gear.id === heroDesk.id) continue;
+      if (OFFICE_MOUNT_RE.test(gear.title)) {
+        tryCreate("heroKit", gear.id, heroDesk.id, "MOUNTED_ON", false, 0.84, {
+          rule: "hero_kit",
+          domain: "home_office",
+        });
+      } else if (OFFICE_ACC_RE.test(gear.title)) {
+        tryCreate("heroKit", gear.id, heroDesk.id, "USED_WITH", true, 0.8, {
+          rule: "hero_kit",
+          domain: "home_office",
+        });
+      }
+    }
+  }
+
+  // Rule 1C: Creator <-> Works Linking (CREATED_BY, DESIGNED_BY, PRODUCED_BY)
+  const creators = items.filter((i) => i.kind === "creator" && normalizeText(i.title).length >= 4);
+  if (creators.length > 0) {
+    const workItems = items.filter(
+      (i) =>
+        i.kind === "book" ||
+        i.kind === "film" ||
+        i.kind === "music" ||
+        i.kind === "artwork" ||
+        i.kind === "product" ||
+        i.kind === "wine"
+    );
+    for (const creator of creators) {
+      const creatorNorm = normalizeText(creator.title);
+      for (const work of workItems) {
+        let matchedName = work.brand_or_creator ?? "";
+        let isDesignWork = false;
+        if (work.kind === "product") {
+          try {
+            const facets = JSON.parse(work.facets_json || "{}") as Record<string, any>;
+            if (facets.design && typeof facets.design === "object") {
+              isDesignWork = true;
+              if (typeof facets.design.designer === "string" && facets.design.designer.trim()) {
+                matchedName = facets.design.designer;
+              }
+            }
+          } catch {}
+        } else if (work.kind === "wine") {
+          try {
+            const facets = JSON.parse(work.facets_json || "{}") as Record<string, any>;
+            if (typeof facets.winery === "string" && facets.winery.trim()) {
+              matchedName = facets.winery;
+            }
+          } catch {}
+        }
+        const workCreatorNorm = normalizeText(matchedName);
+        if (!workCreatorNorm) continue;
+        if (workCreatorNorm === creatorNorm || workCreatorNorm.includes(creatorNorm) || creatorNorm.includes(workCreatorNorm)) {
+          const relType = isDesignWork
+            ? "DESIGNED_BY"
+            : work.kind === "wine"
+            ? "PRODUCED_BY"
+            : "CREATED_BY";
+          tryCreate("creatorWork", work.id, creator.id, relType, false, 0.9, {
+            rule: "creator_work",
+            creatorTitle: creator.title,
+          });
+        }
       }
     }
   }

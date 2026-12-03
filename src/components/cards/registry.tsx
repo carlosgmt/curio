@@ -22,6 +22,7 @@ import { TravelPassCard } from "./silhouettes/TravelPassCard";
 import { CreatorProfileCard } from "./silhouettes/CreatorProfileCard";
 import { PhotoCard } from "./silhouettes/PhotoCard";
 import { WebLinkCard } from "./silhouettes/WebLinkCard";
+import { SoftwareAppCard } from "./silhouettes/SoftwareAppCard";
 import { isLikelyCutoutMedia } from "@/lib/cards/mediaStage";
 
 export type SilhouetteDensity =
@@ -53,7 +54,8 @@ export type CanonicalArchetypeId =
   | "travel"
   | "creator"
   | "photo"
-  | "link";
+  | "link"
+  | "software_app";
 
 export type CulturalPresentationMode =
   | "gallery"
@@ -256,6 +258,7 @@ export class SilhouetteRegistry {
     this.register("creator", "standard", CreatorProfileCard);
     this.register("photo", "standard", PhotoCard);
     this.register("link", "standard", WebLinkCard);
+    this.register("software_app", "standard", SoftwareAppCard);
   }
 
   public register(
@@ -427,6 +430,9 @@ export class SilhouetteRegistry {
       path.startsWith("/product/electronics")
     ) {
       return "electronics";
+    }
+    if (path.includes("software") || path.startsWith("/product/software")) {
+      return "software_app";
     }
     if (
       path.includes("quote") ||

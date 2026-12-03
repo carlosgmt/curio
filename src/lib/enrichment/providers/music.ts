@@ -14,20 +14,23 @@ export interface ResolvedMusic {
   coverUrl?: string;
   recordLabel?: string;
   summary?: string;
-  typePath: "/media/music/album" | "/media/music/song" | "/media/music/vinyl";
+  typePath: "/media/music/album" | "/media/music/song" | "/media/music/vinyl" | "/media/music/playlist";
   coreType: "MEDIA";
   canonicalExternalId: string;
   canonicalUrl: string;
-  priceCents: number;
+  priceCents: number | null;
   coreStructuredData: {
     artist: string;
-    album: string;
+    album?: string;
+    musicType?: "album" | "track" | "playlist";
     releaseYear?: number;
-    rpm?: string;
     recordLabel?: string;
-    format?: "album" | "song" | "vinyl";
+    format?: string;
     tracklist?: MusicTrack[];
     trackCount?: number;
+    durationSec?: number;
+    isrc?: string;
+    genres?: string[];
   };
 }
 
@@ -127,6 +130,9 @@ export async function fetchItunesMusicMetadata(
   coverUrl?: string;
   tracklist?: MusicTrack[];
   trackCount?: number;
+  durationSec?: number;
+  genres?: string[];
+  canonicalUrl?: string;
   score?: number;
 } | null> {
   const fetchFn = options?.fetchFn ?? fetch;
@@ -244,11 +250,17 @@ export async function fetchItunesMusicMetadata(
       return {
         title: cleanItunesTitle,
         artist: item.artistName,
-        album: cleanItunesTitle || item.collectionName,
+        album: entity === "song" ? item.collectionName || cleanItunesTitle : cleanItunesTitle || item.collectionName,
         releaseYear,
         coverUrl,
         tracklist,
         trackCount,
+        durationSec:
+          typeof item.trackTimeMillis === "number" && item.trackTimeMillis > 0
+            ? Math.round(item.trackTimeMillis / 1000)
+            : undefined,
+        genres: item.primaryGenreName ? [String(item.primaryGenreName)] : undefined,
+        canonicalUrl: item.trackViewUrl || item.collectionViewUrl || undefined,
         score: bestPick?.score ?? 50,
       };
     }
@@ -268,8 +280,11 @@ export async function resolveSpotifyUrl(
 ): Promise<ResolvedMusic | null> {
   const fetchFn = options?.fetchFn ?? fetch;
   const timeoutMs = options?.timeoutMs ?? 5000;
+  const isPlaylist = /spotify\.com\/(?:intl-[a-z]+\/)?playlist\//i.test(url);
   const isTrack = /spotify\.com\/(?:intl-[a-z]+\/)?track\//i.test(url);
-  const targetTypePath: ResolvedMusic["typePath"] = isTrack
+  const targetTypePath: ResolvedMusic["typePath"] = isPlaylist
+    ? "/media/music/playlist"
+    : isTrack
     ? "/media/music/song"
     : "/media/music/album";
 
@@ -319,19 +334,20 @@ export async function resolveSpotifyUrl(
         artist: finalArtist,
         releaseYear,
         coverUrl,
-        summary: `${isTrack ? "Song" : "Album"} by ${finalArtist}${releaseYear ? ` (${releaseYear})` : ""}`,
+        summary: `${isPlaylist ? "Playlist" : isTrack ? "Track" : "Album"} by ${finalArtist}${releaseYear ? ` (${releaseYear})` : ""}`,
         typePath: targetTypePath,
         coreType: "MEDIA",
-        canonicalExternalId: `spotify:${isTrack ? "track" : "album"}:${spotifyId}`,
+        canonicalExternalId: `spotify:${isPlaylist ? "playlist" : isTrack ? "track" : "album"}:${spotifyId}`,
         canonicalUrl: url,
-        priceCents: isTrack ? 129 : 2999,
+        priceCents: null,
         coreStructuredData: {
           artist: finalArtist,
-          album: itunesMeta?.album || title,
+          album: itunesMeta?.album || (isTrack ? undefined : title),
+          musicType: isPlaylist ? "playlist" : isTrack ? "track" : "album",
           ...(releaseYear ? { releaseYear } : {}),
-          rpm: "33",
-          recordLabel: "Spotify",
-          format: isTrack ? "song" : "album",
+          format: isPlaylist ? "playlist" : isTrack ? "track" : "album",
+          ...(itunesMeta?.durationSec ? { durationSec: itunesMeta.durationSec } : {}),
+          ...(itunesMeta?.genres ? { genres: itunesMeta.genres } : {}),
           ...(itunesMeta?.tracklist ? { tracklist: itunesMeta.tracklist } : {}),
           ...(itunesMeta?.trackCount ? { trackCount: itunesMeta.trackCount } : {}),
         },
@@ -371,8 +387,8 @@ export async function resolveMusicBrainz(
     query.replace(/\b(?:vinyl|album|record|lp|cd|song|track)\b/gi, "").trim() ||
     query.trim();
 
-  // Fetch iTunes high-res cover art & MusicBrainz release candidates in parallel
-  const [itunesMeta, mbRelease] = await Promise.all([
+  // Fetch iTunes high-res cover art & MusicBrainz candidates (recording for tracks, release for albums)
+  const [itunesMeta, mbCandidate] = await Promise.all([
     fetchItunesMusicMetadata(cleanQuery, {
       artistHint: options?.creatorHint,
       subType: isExplicitSong ? "song" : "album",
@@ -386,7 +402,8 @@ export async function resolveMusicBrainz(
         const mbSearchQuery = options?.creatorHint
           ? `${cleanQuery} AND artist:${options.creatorHint}`
           : cleanQuery;
-        const mbUrl = `https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(
+        const mbEndpoint = isExplicitSong ? "recording" : "release";
+        const mbUrl = `https://musicbrainz.org/ws/2/${mbEndpoint}/?query=${encodeURIComponent(
           mbSearchQuery
         )}&fmt=json&limit=5`;
         const res = await fetchFn(mbUrl, {
@@ -396,24 +413,30 @@ export async function resolveMusicBrainz(
         clearTimeout(timer);
         if (res.ok) {
           const data = await res.json();
-          const releases: any[] = Array.isArray(data?.releases) ? data.releases : [];
-          if (releases.length === 0) return null;
+          const list: any[] = isExplicitSong
+            ? Array.isArray(data?.recordings)
+              ? data.recordings
+              : []
+            : Array.isArray(data?.releases)
+            ? data.releases
+            : [];
+          if (list.length === 0) return null;
 
-          let bestRel: any = null;
+          let bestItem: any = null;
           let bestScore = -Infinity;
-          for (let i = 0; i < releases.length; i++) {
-            const rel = releases[i];
-            const relTitle = rel.title || "";
-            const relArtist = rel["artist-credit"]?.[0]?.artist?.name || "";
+          for (let i = 0; i < list.length; i++) {
+            const item = list[i];
+            const itemTitle = item.title || "";
+            const itemArtist = item["artist-credit"]?.[0]?.artist?.name || "";
             const s =
-              scoreMusicCandidate(relTitle, relArtist, cleanQuery, options?.creatorHint) +
-              (releases.length - i) * 2;
+              scoreMusicCandidate(itemTitle, itemArtist, cleanQuery, options?.creatorHint) +
+              (list.length - i) * 2;
             if (s > bestScore) {
               bestScore = s;
-              bestRel = { ...rel, _score: s };
+              bestItem = { ...item, _score: s, _isRecording: isExplicitSong };
             }
           }
-          return bestRel;
+          return bestItem;
         }
       } catch {
         // Ignore MusicBrainz network error
@@ -422,17 +445,17 @@ export async function resolveMusicBrainz(
     })(),
   ]);
 
-  const mbScore = mbRelease?._score ?? -Infinity;
+  const mbScore = mbCandidate?._score ?? -Infinity;
   const itunesScore = itunesMeta?.score ?? -Infinity;
 
-  // Check whether iTunes and MusicBrainz resolved the SAME artist/album before merging
+  // Check whether iTunes and MusicBrainz resolved the SAME artist/title before merging
   const canMergeItunesAndMb = (() => {
-    if (!mbRelease?.title || !itunesMeta?.title) return false;
+    if (!mbCandidate?.title || !itunesMeta?.title) return false;
     const mbArtist = normalizeEntityString(
-      mbRelease["artist-credit"]?.[0]?.artist?.name || ""
+      mbCandidate["artist-credit"]?.[0]?.artist?.name || ""
     );
     const itArtist = normalizeEntityString(itunesMeta.artist || "");
-    const mbTitle = normalizeEntityString(mbRelease.title);
+    const mbTitle = normalizeEntityString(mbCandidate.title);
     const itTitle = normalizeEntityString(itunesMeta.title);
     const titleMatches =
       mbTitle === itTitle || mbTitle.includes(itTitle) || itTitle.includes(mbTitle);
@@ -448,50 +471,66 @@ export async function resolveMusicBrainz(
     return titleMatches && artistMatches;
   })();
 
-  if (mbRelease && mbRelease.title && (mbScore >= itunesScore || canMergeItunesAndMb)) {
-    const title = stripMusicEditionNoise(mbRelease.title, cleanQuery);
+  if (mbCandidate && mbCandidate.title && (mbScore >= itunesScore || canMergeItunesAndMb)) {
+    const title = stripMusicEditionNoise(mbCandidate.title, cleanQuery);
     const artist =
-      mbRelease["artist-credit"]?.[0]?.artist?.name ||
+      mbCandidate["artist-credit"]?.[0]?.artist?.name ||
       (canMergeItunesAndMb ? itunesMeta?.artist : undefined) ||
       options?.creatorHint ||
       "Unknown Artist";
-    const dateStr = mbRelease.date;
-    const yearMatch = dateStr?.match(/\b(19\d\d|20\d\d)\b/);
+    const firstRecRelease = mbCandidate._isRecording ? mbCandidate.releases?.[0] : undefined;
+    const dateStr = mbCandidate.date || mbCandidate["first-release-date"] || firstRecRelease?.date;
+    const yearMatch = typeof dateStr === "string" ? dateStr.match(/\b(19\d\d|20\d\d)\b/) : null;
     const releaseYear = yearMatch
       ? parseInt(yearMatch[1], 10)
       : canMergeItunesAndMb
       ? itunesMeta?.releaseYear
       : undefined;
-    const label = mbRelease["label-info"]?.[0]?.label?.name || "Record Label";
-    const mbid = mbRelease.id;
+    const label = mbCandidate["label-info"]?.[0]?.label?.name || undefined;
+    const mbid = mbCandidate.id;
+    const isrc = Array.isArray(mbCandidate.isrcs) && mbCandidate.isrcs[0] ? String(mbCandidate.isrcs[0]) : undefined;
+    const durationSec =
+      typeof mbCandidate.length === "number" && mbCandidate.length > 0
+        ? Math.round(mbCandidate.length / 1000)
+        : canMergeItunesAndMb
+        ? itunesMeta?.durationSec
+        : undefined;
+    const albumName =
+      (mbCandidate._isRecording ? firstRecRelease?.title : undefined) ||
+      (canMergeItunesAndMb ? itunesMeta?.album : undefined) ||
+      (mbCandidate._isRecording ? undefined : title);
 
+    const coverReleaseId = mbCandidate._isRecording ? firstRecRelease?.id : mbid;
     const coverUrl =
       (canMergeItunesAndMb ? itunesMeta?.coverUrl : undefined) ||
-      `https://coverartarchive.org/release/${mbid}/front-500`;
+      (coverReleaseId ? `https://coverartarchive.org/release/${coverReleaseId}/front-500` : undefined);
 
     return {
       title,
       artist,
       releaseYear,
       coverUrl,
-      recordLabel: label,
-      summary: `${isExplicitSong ? "Song" : "Album"} by ${artist}${
+      ...(label ? { recordLabel: label } : {}),
+      summary: `${isExplicitSong ? "Track" : "Album"} by ${artist}${
         releaseYear ? ` (${releaseYear})` : ""
       }`,
       typePath: targetTypePath,
       coreType: "MEDIA",
       canonicalExternalId: `musicbrainz:${mbid}`,
-      canonicalUrl: `https://musicbrainz.org/release/${mbid}`,
-      priceCents: isExplicitSong ? 129 : 2999,
+      canonicalUrl: `https://musicbrainz.org/${mbCandidate._isRecording ? "recording" : "release"}/${mbid}`,
+      priceCents: null,
       coreStructuredData: {
         artist,
-        album: (canMergeItunesAndMb ? itunesMeta?.album : undefined) || title,
-        releaseYear,
-        rpm: "33",
-        recordLabel: label,
-        format: isExplicitSong ? "song" : "album",
-        tracklist: canMergeItunesAndMb ? itunesMeta?.tracklist : undefined,
-        trackCount: canMergeItunesAndMb ? itunesMeta?.trackCount : undefined,
+        ...(albumName ? { album: albumName } : {}),
+        musicType: isExplicitSong ? "track" : "album",
+        ...(releaseYear ? { releaseYear } : {}),
+        ...(label ? { recordLabel: label } : {}),
+        format: isExplicitSong ? "track" : "album",
+        ...(durationSec ? { durationSec } : {}),
+        ...(isrc ? { isrc } : {}),
+        ...(canMergeItunesAndMb && itunesMeta?.genres ? { genres: itunesMeta.genres } : {}),
+        ...(canMergeItunesAndMb && itunesMeta?.tracklist ? { tracklist: itunesMeta.tracklist } : {}),
+        ...(canMergeItunesAndMb && itunesMeta?.trackCount ? { trackCount: itunesMeta.trackCount } : {}),
       },
     };
   }
@@ -506,42 +545,44 @@ export async function resolveMusicBrainz(
       artist,
       releaseYear,
       coverUrl: itunesMeta.coverUrl,
-      summary: `${isExplicitSong ? "Song" : "Album"} by ${artist}${
+      summary: `${isExplicitSong ? "Track" : "Album"} by ${artist}${
         releaseYear ? ` (${releaseYear})` : ""
       }`,
       typePath: targetTypePath,
       coreType: "MEDIA",
       canonicalExternalId: `itunes:${normalizeEntityString(`${artist} ${title}`).replace(/\s+/g, "-")}`,
-      canonicalUrl: `https://open.spotify.com/search/${encodeURIComponent(`${artist} ${title}`)}`,
-      priceCents: isExplicitSong ? 129 : 2999,
+      canonicalUrl: itunesMeta.canonicalUrl || "",
+      priceCents: null,
       coreStructuredData: {
         artist,
-        album: itunesMeta.album || title,
-        releaseYear,
-        rpm: "33",
-        format: isExplicitSong ? "song" : "album",
-        tracklist: itunesMeta.tracklist,
-        trackCount: itunesMeta.trackCount,
+        ...(itunesMeta.album ? { album: itunesMeta.album } : isExplicitSong ? {} : { album: title }),
+        musicType: isExplicitSong ? "track" : "album",
+        ...(releaseYear ? { releaseYear } : {}),
+        format: isExplicitSong ? "track" : "album",
+        ...(itunesMeta.durationSec ? { durationSec: itunesMeta.durationSec } : {}),
+        ...(itunesMeta.genres ? { genres: itunesMeta.genres } : {}),
+        ...(itunesMeta.tracklist ? { tracklist: itunesMeta.tracklist } : {}),
+        ...(itunesMeta.trackCount ? { trackCount: itunesMeta.trackCount } : {}),
       },
     };
   }
 
-  // Graceful fallback for music queries
-  const fallbackArtist = options?.creatorHint || "Various Artists";
+  // Graceful fallback for music queries (zero fabricated label/RPM/price/search-URL stubs)
+  const fallbackArtist = options?.creatorHint || "";
   return {
     title: cleanQuery,
     artist: fallbackArtist,
-    summary: `${isExplicitSong ? "Song" : "Album"}: ${cleanQuery}`,
+    summary: `${isExplicitSong ? "Track" : "Album"}: ${cleanQuery}`,
     typePath: targetTypePath,
     coreType: "MEDIA",
     canonicalExternalId: `music:${cleanQuery.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
-    canonicalUrl: `https://open.spotify.com/search/${encodeURIComponent(cleanQuery)}`,
-    priceCents: isExplicitSong ? 129 : 2999,
+    canonicalUrl: "",
+    priceCents: null,
     coreStructuredData: {
       artist: fallbackArtist,
-      album: cleanQuery,
-      rpm: "33",
-      format: isExplicitSong ? "song" : "album",
+      ...(isExplicitSong ? {} : { album: cleanQuery }),
+      musicType: isExplicitSong ? "track" : "album",
+      format: isExplicitSong ? "track" : "album",
     },
   };
 }

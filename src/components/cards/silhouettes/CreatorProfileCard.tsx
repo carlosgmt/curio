@@ -1,7 +1,18 @@
 "use client";
 
 import React from "react";
-import { User, Sparkles, BookOpen, Film, Music, Palette, ExternalLink, Calendar } from "lucide-react";
+import {
+  User,
+  Sparkles,
+  BookOpen,
+  Film,
+  Music,
+  Palette,
+  Compass,
+  Building2,
+  Wine,
+  Gamepad2,
+} from "lucide-react";
 import { CardFooterWaterfall } from "../CardFooterWaterfall";
 import { DisambiguationBar } from "../DisambiguationBar";
 import type { SilhouetteCardProps } from "./VinylDiscCard";
@@ -32,6 +43,14 @@ export function CreatorProfileCard({
         return <Music className="w-3.5 h-3.5" />;
       case "ARTIST":
         return <Palette className="w-3.5 h-3.5" />;
+      case "DESIGNER":
+        return <Compass className="w-3.5 h-3.5" />;
+      case "ARCHITECT":
+        return <Building2 className="w-3.5 h-3.5" />;
+      case "WINERY":
+        return <Wine className="w-3.5 h-3.5" />;
+      case "STUDIO":
+        return <Gamepad2 className="w-3.5 h-3.5" />;
       default:
         return <Sparkles className="w-3.5 h-3.5" />;
     }

@@ -21,7 +21,8 @@ export type ArchetypeId =
   | "travel"
   | "creator"
   | "photo"
-  | "link";
+  | "link"
+  | "software_app";
 
 export function mapV2KindToLegacy(
   kind: ItemKind,
@@ -61,7 +62,7 @@ export function mapV2KindToLegacy(
     case "game":
       return { coreType: "MEDIA", typePath: "/media/videogame" };
     case "software":
-      return { coreType: "PRODUCT", typePath: "/product" };
+      return { coreType: "PRODUCT", typePath: "/product/software" };
     case "recipe":
       return { coreType: "CULINARY", typePath: "/culinary/recipe" };
     case "place":
@@ -70,7 +71,7 @@ export function mapV2KindToLegacy(
       if (sub === "image") return { coreType: "MEDIA", typePath: "/media/image" };
       return { coreType: "LINK", typePath: "/link" };
     case "kit":
-      return { coreType: "PRODUCT", typePath: "/product" };
+      return { coreType: "PRODUCT", typePath: "/product/kit" };
     case "note":
       if (sub === "memo") return { coreType: "MEMO", typePath: "/memo" };
       return { coreType: "QUOTE", typePath: "/quote" };
@@ -127,6 +128,7 @@ export function mapLegacyTypePathToV2Kind(
   if (p.startsWith("/product/electronics")) return { kind: "product", subtype: "electronics" };
   if (p.startsWith("/product/furniture")) return { kind: "product", subtype: "furniture" };
   if (p.startsWith("/product/software")) return { kind: "software", subtype: "app" };
+  if (p === "/product/kit" || p.startsWith("/kit")) return { kind: "kit", subtype: "kit" };
   if (p.startsWith("/product")) return { kind: "product", subtype: null };
   if (p.startsWith("/culinary")) return { kind: "recipe", subtype: "recipe" };
   if (p.startsWith("/place")) return { kind: "place", subtype: "place" };
@@ -179,10 +181,11 @@ export function resolveArchetypeFromV2(
       if (sub === "checklist" || sil === "checklist") return "checklist";
       return "quote";
     case "software":
-      return "product";
+      return "software_app";
     case "kit":
       return "product";
     case "product":
+      if (sub === "software") return "software_app";
       if (sub === "electronics") return "electronics";
       if (sub === "cosmetics") return "cosmetics";
       if (sub === "wine") return "wine";

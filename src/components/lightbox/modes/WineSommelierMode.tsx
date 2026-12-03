@@ -6,68 +6,118 @@ import {
   Thermometer,
   Clock,
   Calendar,
-  Sparkles,
   MapPin,
   UtensilsCrossed,
-  Award,
   Play,
   Pause,
   RotateCcw,
+  Plus,
+  Minus,
 } from "lucide-react";
+import { apiFetch } from "@/lib/apiClient";
 import type { CulturalModeProps } from "./CinemaCulturalMode";
+
+export interface TastingLogEntry {
+  date: string;
+  note: string;
+  score?: number;
+}
+
+export interface WineSommelierModeProps extends CulturalModeProps {
+  readOnly?: boolean;
+  onWineUpdated?: (patch: { bottleQty?: number; tastingLogs?: TastingLogEntry[] }) => void;
+  onQuickLink?: (relationType: "PAIRS_WITH" | "CONSUMED_AT") => void;
+}
 
 export function WineSommelierMode({
   save,
   entity,
-  primarySource,
-  creatorAffiliateTags,
-}: CulturalModeProps) {
+  readOnly = false,
+  onWineUpdated,
+  onQuickLink,
+}: WineSommelierModeProps) {
   const data = (typeof entity?.coreStructuredData === "object" && entity?.coreStructuredData) || {};
-  const producer = data.producer || entity?.brandOrCreator || null;
+  const userVals = (typeof save?.userCustomValues === "object" && save?.userCustomValues) || {};
+
+  const producer = data.winery || data.producer || entity?.brandOrCreator || null;
   const cuvee = data.cuvee || entity?.title || null;
-  const vintage = data.vintage || null;
+  const vintage = data.vintage || data.releaseYear || null;
   const appellation = data.appellation || null;
   const region = data.region
     ? data.country
       ? `${data.region}, ${data.country}`
       : data.region
-    : null;
-  const varietal = data.varietal || null;
+    : data.country || null;
+  const varietal =
+    data.varietal ||
+    (Array.isArray(data.varietals) && data.varietals.length > 0 ? data.varietals.join(", ") : null);
+  const colorStyle = typeof data.colorStyle === "string" && data.colorStyle ? data.colorStyle : null;
+  const abv = typeof data.abv === "number" ? `${data.abv}% ABV` : null;
 
   // Sommelier Tasting Radar Specs — only when explicitly supplied
-  const explicitRadar = data.tastingRadar && typeof data.tastingRadar === "object"
-    ? data.tastingRadar
-    : (data.tannin !== undefined ||
-        data.acidity !== undefined ||
-        data.body !== undefined ||
-        data.fruit !== undefined ||
-        data.minerality !== undefined ||
-        data.oak !== undefined)
-      ? {
-          ...(data.tannin !== undefined ? { tannin: data.tannin } : {}),
-          ...(data.acidity !== undefined ? { acidity: data.acidity } : {}),
-          ...(data.body !== undefined ? { body: data.body } : {}),
-          ...(data.fruit !== undefined ? { fruit: data.fruit } : {}),
-          ...(data.minerality !== undefined ? { minerality: data.minerality } : {}),
-          ...(data.oak !== undefined ? { oak: data.oak } : {}),
-        }
-      : null;
+  const explicitRadar =
+    data.tastingRadar && typeof data.tastingRadar === "object"
+      ? data.tastingRadar
+      : data.tannin !== undefined ||
+          data.acidity !== undefined ||
+          data.body !== undefined ||
+          data.fruit !== undefined ||
+          data.minerality !== undefined ||
+          data.oak !== undefined
+        ? {
+            ...(data.tannin !== undefined ? { tannin: data.tannin } : {}),
+            ...(data.acidity !== undefined ? { acidity: data.acidity } : {}),
+            ...(data.body !== undefined ? { body: data.body } : {}),
+            ...(data.fruit !== undefined ? { fruit: data.fruit } : {}),
+            ...(data.minerality !== undefined ? { minerality: data.minerality } : {}),
+            ...(data.oak !== undefined ? { oak: data.oak } : {}),
+          }
+        : null;
 
   const tastingNotes: string[] = Array.isArray(data.tastingNotes)
     ? data.tastingNotes.filter((n: unknown): n is string => typeof n === "string" && n.trim().length > 0)
     : [];
 
   // Temperature, Decanting & Cellaring
-  const servingTemp = data.servingTemp || null;
+  const servingTemp =
+    data.servingTemp ||
+    (typeof data.servingTempC === "number" ? `${data.servingTempC}°C` : null);
   const decantingMinutes =
     typeof data.decantingMinutes === "number" && data.decantingMinutes > 0
       ? data.decantingMinutes
       : null;
-  const drinkingWindow = data.drinkingWindow || null;
+  const drinkingWindow =
+    data.drinkingWindow ||
+    (data.drinkingWindowFrom || data.drinkingWindowTo
+      ? [data.drinkingWindowFrom, data.drinkingWindowTo].filter(Boolean).join(" – ")
+      : null);
   const terroir = data.terroir || null;
   const pairings: string[] = Array.isArray(data.cellarPairings)
     ? data.cellarPairings.filter((p: unknown): p is string => typeof p === "string" && p.trim().length > 0)
     : [];
+
+  // Cellar Inventory & Tasting Logs (owner-only state)
+  const initialBottleQty =
+    typeof userVals.bottleQty === "number" && userVals.bottleQty >= 0 ? userVals.bottleQty : 0;
+  const initialLogs: TastingLogEntry[] = Array.isArray(userVals.tastingLogs)
+    ? userVals.tastingLogs.filter((l: any) => l && typeof l.note === "string")
+    : [];
+
+  const [bottleQty, setBottleQty] = useState<number>(initialBottleQty);
+  const [tastingLogs, setTastingLogs] = useState<TastingLogEntry[]>(initialLogs);
+  const [isSavingState, setIsSavingState] = useState(false);
+  const [isLogOpen, setIsLogOpen] = useState(false);
+  const [logNote, setLogNote] = useState("");
+  const [logScore, setLogScore] = useState("");
+
+  useEffect(() => {
+    setBottleQty(initialBottleQty);
+  }, [initialBottleQty, save?.id]);
+
+  useEffect(() => {
+    setTastingLogs(initialLogs);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [save?.id]);
 
   // Interactive Decanting Timer
   const [secondsRemaining, setSecondsRemaining] = useState((decantingMinutes ?? 0) * 60);
@@ -79,7 +129,7 @@ export function WineSommelierMode({
   }, [decantingMinutes]);
 
   useEffect(() => {
-    let interval: any = null;
+    let interval: ReturnType<typeof setInterval> | null = null;
     if (timerRunning && secondsRemaining > 0) {
       interval = setInterval(() => {
         setSecondsRemaining((prev) => Math.max(0, prev - 1));
@@ -87,7 +137,9 @@ export function WineSommelierMode({
     } else if (secondsRemaining === 0) {
       setTimerRunning(false);
     }
-    return () => clearInterval(interval);
+    return () => {
+      if (interval) clearInterval(interval);
+    };
   }, [timerRunning, secondsRemaining]);
 
   const formatTimer = (secs: number) => {
@@ -96,65 +148,229 @@ export function WineSommelierMode({
     return `${mins.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
   };
 
+  const persistWinePrivateState = async (patch: {
+    bottleQty?: number;
+    tastingLogs?: TastingLogEntry[];
+  }) => {
+    if (!save?.id || readOnly) return;
+    setIsSavingState(true);
+    try {
+      const res = await apiFetch(`/api/v1/items/${encodeURIComponent(save.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(patch.bottleQty !== undefined && patch.bottleQty > 0 ? { stance: "owned" } : {}),
+          privateStatePatch: patch,
+        }),
+      });
+      if (res.ok) {
+        onWineUpdated?.(patch);
+      }
+    } finally {
+      setIsSavingState(false);
+    }
+  };
+
+  const handleAdjustBottles = async (delta: number) => {
+    const nextQty = Math.max(0, bottleQty + delta);
+    setBottleQty(nextQty);
+    await persistWinePrivateState({ bottleQty: nextQty });
+  };
+
+  const handleAddTastingLog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = logNote.trim();
+    if (!trimmed) return;
+    const scoreNum = logScore.trim() ? Number(logScore) : undefined;
+    const nextEntry: TastingLogEntry = {
+      date: new Date().toISOString().slice(0, 10),
+      note: trimmed,
+      ...(typeof scoreNum === "number" && Number.isFinite(scoreNum) && scoreNum >= 0 && scoreNum <= 10
+        ? { score: scoreNum }
+        : {}),
+    };
+    const nextLogs = [nextEntry, ...tastingLogs];
+    setTastingLogs(nextLogs);
+    setLogNote("");
+    setLogScore("");
+    setIsLogOpen(false);
+    await persistWinePrivateState({ tastingLogs: nextLogs });
+  };
+
+  const metaLine = [appellation, region, colorStyle, abv].filter(Boolean).join(" · ");
+
   return (
     <div
       data-testid="wine-sommelier-mode"
-      className="flex flex-col h-full bg-[#181514] text-stone-100 rounded-3xl overflow-y-auto border border-stone-800 shadow-2xl p-6"
+      className="flex flex-col h-full bg-card text-foreground rounded-2xl overflow-y-auto border border-[var(--gallery-hairline)] p-5 sm:p-6 space-y-5"
     >
       {/* Header Crest */}
-      <div className="flex items-start justify-between pb-4 border-b border-stone-800/80 mb-5">
-        <div>
-          <div className="flex items-center gap-1.5 text-amber-500/90 text-xs font-mono uppercase tracking-widest mb-1">
-            <Wine className="w-4 h-4" />
-            <span>Sommelier Lightbox Stage</span>
-          </div>
+      <div className="flex items-start justify-between gap-4 pb-4 border-b border-[var(--gallery-hairline)]">
+        <div className="min-w-0">
           {producer && (
-            <h2 className="font-serif text-2xl font-bold tracking-tight text-stone-50">
+            <p className="text-xs font-mono text-muted-foreground mb-1 truncate">
               {producer}
-            </h2>
+            </p>
           )}
           {(cuvee || vintage) && (
-            <div className="flex items-baseline gap-2 mt-0.5">
-              {cuvee && <span className="font-serif text-lg text-stone-200">{cuvee}</span>}
-              {vintage && <span className="font-serif text-lg italic text-amber-500 font-semibold">{vintage}</span>}
+            <div className="flex items-baseline gap-2.5 flex-wrap">
+              {cuvee && (
+                <h2 className="font-serif-editorial text-2xl font-medium tracking-tight text-foreground leading-snug">
+                  {cuvee}
+                </h2>
+              )}
+              {vintage && (
+                <span className="font-serif italic text-lg tabular-nums text-[var(--brand)] font-semibold">
+                  {vintage}
+                </span>
+              )}
             </div>
           )}
-          {(appellation || region) && (
-            <div className="flex items-center gap-1.5 text-xs text-stone-400 font-mono mt-1">
-              <MapPin className="w-3.5 h-3.5 text-stone-500" />
-              <span>{[appellation, region].filter(Boolean).join(" • ")}</span>
+          {metaLine && (
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-mono mt-1.5">
+              <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{metaLine}</span>
             </div>
           )}
         </div>
 
-        <div className="w-12 h-12 rounded-2xl bg-amber-950/60 border border-amber-800/60 flex items-center justify-center text-amber-400 shrink-0 shadow-inner">
-          <Award className="w-6 h-6 stroke-[1.5]" />
+        <div className="w-10 h-10 rounded-full bg-[var(--well-surface)] border border-[var(--gallery-hairline)] flex items-center justify-center text-[var(--brand)] shrink-0">
+          <Wine className="w-4 h-4" aria-hidden="true" />
         </div>
       </div>
 
+      {/* Owner Cellar Stepper & Quick Actions */}
+      {!readOnly && (
+        <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs text-muted-foreground">Cellar stock</span>
+            <div className="inline-flex items-center rounded-full border border-[var(--gallery-hairline)] bg-[var(--well-surface)]">
+              <button
+                type="button"
+                data-testid="wine-bottle-decrement"
+                disabled={isSavingState || bottleQty <= 0}
+                onClick={() => handleAdjustBottles(-1)}
+                aria-label="Decrease bottle count"
+                className="px-2.5 py-1 text-muted-foreground hover:text-foreground disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+              >
+                <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <span
+                data-testid="wine-bottle-count"
+                className="px-2 text-xs font-mono tabular-nums font-medium text-foreground"
+              >
+                {bottleQty} btl
+              </span>
+              <button
+                type="button"
+                data-testid="wine-bottle-increment"
+                disabled={isSavingState}
+                onClick={() => handleAdjustBottles(1)}
+                aria-label="Increase bottle count"
+                className="px-2.5 py-1 text-muted-foreground hover:text-foreground disabled:opacity-40 transition-colors duration-150 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            {typeof userVals.cellarLocation === "string" && userVals.cellarLocation.trim() && (
+              <span className="text-xs font-mono text-muted-foreground">
+                · {userVals.cellarLocation.trim()}
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="wine-log-tasting-toggle"
+              onClick={() => setIsLogOpen((v) => !v)}
+              className="px-3 py-1 rounded-full text-xs font-medium bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-foreground hover:border-[var(--line-strong)] transition-colors duration-150 cursor-pointer"
+            >
+              {isLogOpen ? "Cancel note" : "Log tasting"}
+            </button>
+            {onQuickLink && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onQuickLink("PAIRS_WITH")}
+                  className="px-3 py-1 rounded-full text-xs font-medium bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-foreground hover:border-[var(--line-strong)] transition-colors duration-150 cursor-pointer"
+                >
+                  Pair recipe
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onQuickLink("CONSUMED_AT")}
+                  className="px-3 py-1 rounded-full text-xs font-medium bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-foreground hover:border-[var(--line-strong)] transition-colors duration-150 cursor-pointer"
+                >
+                  Link place
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!readOnly && isLogOpen && (
+        <form
+          onSubmit={handleAddTastingLog}
+          className="pt-3 border-t border-[var(--gallery-hairline)] space-y-2.5"
+        >
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={logNote}
+              onChange={(e) => setLogNote(e.target.value)}
+              placeholder="Aromas, palate, vintage impression..."
+              className="flex-1 px-3 py-1.5 rounded-lg bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-xs text-foreground focus:outline-none focus:border-[var(--brand)]"
+            />
+            <input
+              type="number"
+              step="0.5"
+              min="0"
+              max="10"
+              value={logScore}
+              onChange={(e) => setLogScore(e.target.value)}
+              placeholder="Score /10"
+              className="w-24 px-3 py-1.5 rounded-lg bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-xs font-mono tabular-nums text-foreground focus:outline-none focus:border-[var(--brand)]"
+            />
+            <button
+              type="submit"
+              disabled={isSavingState || !logNote.trim()}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--brand)] text-[var(--brand-foreground)] disabled:opacity-45 cursor-pointer"
+            >
+              Save note
+            </button>
+          </div>
+        </form>
+      )}
+
       {/* Sommelier Tasting Radar & Notes */}
       {(explicitRadar || varietal || tastingNotes.length > 0) && (
-        <div className="mb-6 p-4 rounded-2xl bg-stone-900/60 border border-stone-800/80">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-mono uppercase tracking-wider text-amber-400/90 font-bold">
+        <div className="pt-4 border-t border-[var(--gallery-hairline)] space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-foreground">
               {explicitRadar ? "Sommelier Tasting Radar" : "Varietal & Tasting Profile"}
             </span>
-            {varietal && <span className="text-[10px] font-mono text-stone-400">{varietal}</span>}
+            {varietal && (
+              <span className="text-xs font-mono text-muted-foreground">{varietal}</span>
+            )}
           </div>
 
           {explicitRadar && (
             <div data-testid="tasting-radar-grid" className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {Object.entries(explicitRadar).map(([metric, score]) => (
-                <div key={metric} className="p-2.5 rounded-xl bg-stone-950/70 border border-stone-800">
-                  <div className="flex justify-between items-center text-[10px] font-mono uppercase text-stone-400 mb-1">
-                    <span>{metric}</span>
-                    <span className="text-amber-400 font-bold">{String(score)}/10</span>
+                <div key={metric} className="p-2.5 rounded-lg bg-[var(--well-surface)]">
+                  <div className="flex justify-between items-center text-[11px] font-mono text-muted-foreground mb-1.5">
+                    <span className="capitalize">{metric}</span>
+                    <span className="text-[var(--brand)] font-semibold tabular-nums">
+                      {String(score)}/10
+                    </span>
                   </div>
-                  <div className="w-full h-1.5 rounded-full bg-stone-800 overflow-hidden">
+                  <div className="w-full h-1.5 rounded-full bg-background overflow-hidden">
                     <div
                       data-testid={`radar-bar-${metric}`}
-                      className="h-full bg-gradient-to-r from-amber-600 to-amber-400 rounded-full"
-                      style={{ width: `${(Number(score) / 10) * 100}%` }}
+                      className="h-full bg-[var(--brand)] rounded-full transition-all duration-150"
+                      style={{ width: `${Math.min(100, Math.max(0, (Number(score) / 10) * 100))}%` }}
                     />
                   </div>
                 </div>
@@ -163,11 +379,11 @@ export function WineSommelierMode({
           )}
 
           {tastingNotes.length > 0 && (
-            <div className={`flex flex-wrap gap-1.5 ${explicitRadar ? "mt-3" : ""}`}>
+            <div className="flex flex-wrap gap-1.5">
               {tastingNotes.map((note, idx) => (
                 <span
                   key={idx}
-                  className="px-2.5 py-1 rounded-full bg-stone-950/70 border border-stone-800 text-[11px] font-mono text-stone-300"
+                  className="px-2.5 py-0.5 rounded-full bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-[11px] text-muted-foreground"
                 >
                   {note}
                 </span>
@@ -179,31 +395,31 @@ export function WineSommelierMode({
 
       {/* Sommelier Service Telemetry: Temp, Decant, Window */}
       {(servingTemp || decantingMinutes !== null || drinkingWindow) && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-4 border-t border-[var(--gallery-hairline)]">
           {servingTemp && (
-            <div data-testid="serving-temperature" className="p-3.5 rounded-2xl bg-stone-900/60 border border-stone-800 flex flex-col justify-between">
-              <div className="flex items-center gap-1.5 text-xs text-amber-400/80 font-mono uppercase mb-2">
-                <Thermometer className="w-4 h-4 text-rose-400" />
+            <div data-testid="serving-temperature" className="p-3 rounded-lg bg-[var(--well-surface)]">
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mb-1.5">
+                <Thermometer className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
                 <span>Serving Temp</span>
               </div>
-              <div className="font-mono text-sm font-bold text-stone-100">
+              <div className="font-mono tabular-nums text-sm font-semibold text-foreground">
                 {servingTemp}
               </div>
             </div>
           )}
 
           {decantingMinutes !== null && (
-            <div data-testid="decanting-guide" className="p-3.5 rounded-2xl bg-stone-900/60 border border-stone-800 flex flex-col justify-between">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-1.5 text-xs text-amber-400/80 font-mono uppercase">
-                  <Clock className="w-4 h-4 text-amber-400" />
+            <div data-testid="decanting-guide" className="p-3 rounded-lg bg-[var(--well-surface)]">
+              <div className="flex items-center justify-between mb-1.5">
+                <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <Clock className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
                   <span>Decanting Guide</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setTimerRunning(!timerRunning)}
-                    className="p-1 rounded-md bg-stone-800 hover:bg-stone-700 text-stone-300 transition cursor-pointer"
+                    className="p-1 rounded bg-background hover:bg-muted text-foreground transition-colors duration-150 cursor-pointer"
                     title={timerRunning ? "Pause timer" : "Start timer"}
                   >
                     {timerRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
@@ -214,30 +430,31 @@ export function WineSommelierMode({
                       setTimerRunning(false);
                       setSecondsRemaining(decantingMinutes * 60);
                     }}
-                    className="p-1 rounded-md bg-stone-800 hover:bg-stone-700 text-stone-300 transition cursor-pointer"
+                    className="p-1 rounded bg-background hover:bg-muted text-foreground transition-colors duration-150 cursor-pointer"
                     title="Reset timer"
                   >
                     <RotateCcw className="w-3 h-3" />
                   </button>
                 </div>
               </div>
-              <div className="font-mono text-base font-bold text-amber-300">
+              <div className="font-mono tabular-nums text-base font-semibold text-[var(--brand)]">
                 {formatTimer(secondsRemaining)}
               </div>
-              <span className="text-[10px] text-stone-500 mt-1">Recommended: {decantingMinutes} mins</span>
+              <span className="text-[11px] text-muted-foreground block mt-0.5 tabular-nums">
+                Recommended: {decantingMinutes} mins
+              </span>
             </div>
           )}
 
           {drinkingWindow && (
-            <div data-testid="drinking-window" className="p-3.5 rounded-2xl bg-stone-900/60 border border-stone-800 flex flex-col justify-between">
-              <div className="flex items-center gap-1.5 text-xs text-amber-400/80 font-mono uppercase mb-2">
-                <Calendar className="w-4 h-4 text-emerald-400" />
+            <div data-testid="drinking-window" className="p-3 rounded-lg bg-[var(--well-surface)]">
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground mb-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
                 <span>Cellar Window</span>
               </div>
-              <div className="font-mono text-sm font-bold text-stone-100">
+              <div className="font-mono tabular-nums text-sm font-semibold text-foreground">
                 {drinkingWindow}
               </div>
-              <span className="text-[10px] text-stone-500 mt-1">Optimal longevity</span>
             </div>
           )}
         </div>
@@ -245,34 +462,49 @@ export function WineSommelierMode({
 
       {/* Terroir & Weather Notes */}
       {terroir && (
-        <div className="mb-6 p-4 rounded-2xl bg-stone-900/40 border border-stone-800 text-xs">
-          <span className="text-[10px] font-mono uppercase tracking-widest text-stone-400 block mb-1">
-            Terroir & Weather Profile
+        <div className="pt-4 border-t border-[var(--gallery-hairline)] text-xs">
+          <span className="text-[11px] font-medium text-muted-foreground block mb-1">
+            Terroir Profile
           </span>
-          <p className="text-stone-300 leading-relaxed font-serif text-sm italic">
-            "{terroir}"
+          <p className="text-foreground/90 leading-relaxed font-serif-editorial text-sm italic">
+            {terroir}
           </p>
+        </div>
+      )}
+
+      {/* Owner Tasting Log History */}
+      {!readOnly && tastingLogs.length > 0 && (
+        <div data-testid="wine-tasting-logs" className="pt-4 border-t border-[var(--gallery-hairline)] space-y-2">
+          <span className="text-[11px] font-medium text-muted-foreground block">
+            Tasting Journal
+          </span>
+          <div className="space-y-2">
+            {tastingLogs.map((log, idx) => (
+              <div key={idx} className="text-xs flex items-baseline justify-between gap-3">
+                <p className="font-serif-editorial text-sm text-foreground">{log.note}</p>
+                <span className="text-[11px] font-mono tabular-nums text-muted-foreground shrink-0">
+                  {[log.score !== undefined ? `${log.score}/10` : null, log.date].filter(Boolean).join(" · ")}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
       {/* Cellar Pairing Suggestions */}
       {pairings.length > 0 && (
-        <div data-testid="cellar-pairings" className="p-4 rounded-2xl bg-stone-900/60 border border-stone-800">
-          <div className="flex items-center gap-1.5 text-xs font-mono uppercase text-amber-400/90 font-bold mb-2.5">
-            <UtensilsCrossed className="w-4 h-4 text-amber-400" />
+        <div data-testid="cellar-pairings" className="pt-4 border-t border-[var(--gallery-hairline)] space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <UtensilsCrossed className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
             <span>Cellar Gastronomic Pairings</span>
           </div>
-          <div className="space-y-1.5">
+          <ul className="space-y-1 text-xs text-muted-foreground">
             {pairings.map((pairing: string, idx: number) => (
-              <div
-                key={idx}
-                className="flex items-center gap-2 p-2 rounded-xl bg-stone-950/60 border border-stone-800/60 text-xs text-stone-300"
-              >
-                <Sparkles className="w-3 h-3 text-amber-500 shrink-0" />
-                <span>{pairing}</span>
-              </div>
+              <li key={idx} className="py-0.5 text-foreground/90">
+                {pairing}
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       )}
     </div>

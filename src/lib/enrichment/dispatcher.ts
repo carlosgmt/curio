@@ -19,6 +19,10 @@ import {
 } from "./providers/commercial";
 import { resolvePlace, isAcceptableWikiPlace, hasVenueWords, type ResolvedPlace } from "./providers/places";
 import { resolveCreator, type ResolvedCreator } from "./providers/creators";
+import { resolveDesignObject } from "./providers/design";
+import { resolveArtwork } from "./providers/artworks";
+import { resolveGame } from "./providers/games";
+import { resolveSoftware } from "./providers/software";
 import { parseTransitPass, type ParsedTransitPass } from "./providers/travel";
 import { lookupByCanonicalIdentity } from "../ingest/cacheLookup";
 import { routeKnownDomainUrl } from "./urlRouter";
@@ -289,21 +293,27 @@ async function hydrateSpecialist(
         coreType: "MEDIA",
         typePath: effectiveMusicTypePath,
         canonicalExternalId: musicRes.canonicalExternalId || winningCandidate?.conceptUri,
-        canonicalUrl:
-          musicRes.canonicalUrl ||
-          winningCandidate?.url ||
-          `https://www.discogs.com/search/?q=${encodeURIComponent(musicRes.title)}`,
+        canonicalUrl: musicRes.canonicalUrl || winningCandidate?.url || "",
         brandOrCreator: musicRes.artist || winningCandidate?.creator,
         priceCents: musicRes.priceCents,
         coreStructuredData: {
           ...musicRes.coreStructuredData,
           wikidataUri: winningCandidate?.conceptUri,
         },
-        primarySource: {
-          sellerName: "Discogs",
-          sourceUrl: `https://www.discogs.com/search/?q=${encodeURIComponent(musicRes.title)}&type=release`,
-          priceCents: musicRes.priceCents,
-        },
+        ...(musicRes.canonicalUrl
+          ? {
+              primarySource: {
+                sellerName: musicRes.canonicalUrl.includes("musicbrainz.org")
+                  ? "MusicBrainz"
+                  : musicRes.canonicalUrl.includes("discogs.com")
+                  ? "Discogs"
+                  : musicRes.canonicalUrl.includes("spotify.com")
+                  ? "Spotify"
+                  : "Listen",
+                sourceUrl: musicRes.canonicalUrl,
+              },
+            }
+          : {}),
         runnerUpCandidates,
       };
     }
@@ -315,7 +325,7 @@ async function hydrateSpecialist(
       coreType: "MEDIA",
       typePath: effectiveMusicTypePath,
       canonicalExternalId: winningCandidate?.conceptUri,
-      canonicalUrl: winningCandidate?.url || `https://www.discogs.com/search/?q=${encodeURIComponent(targetTitle)}`,
+      canonicalUrl: winningCandidate?.url || "",
       brandOrCreator: winningCandidate?.creator,
       priceCents: isSong ? 129 : 2999,
       currency: "USD",
@@ -453,6 +463,37 @@ async function hydrateSpecialist(
 
   // Video Games
   if (typePath === "/media/videogame") {
+    const game = await resolveGame(targetTitle, { fetchFn }).catch(() => null);
+    if (game) {
+      return {
+        title: game.title,
+        summary: game.summary || winningCandidate?.snippet || `Video game: ${targetTitle}`,
+        heroImageUrl: game.heroImageUrl || winningCandidate?.thumbnailUrl || null,
+        coreType: "VIDEOGAME",
+        typePath: "/media/videogame",
+        canonicalExternalId: game.canonicalExternalId || winningCandidate?.conceptUri,
+        canonicalUrl: game.canonicalUrl || winningCandidate?.url || "",
+        brandOrCreator: game.developer || game.publisher || winningCandidate?.creator,
+        priceCents: null,
+        coreStructuredData: {
+          title: game.title,
+          developer: game.developer || winningCandidate?.creator,
+          publisher: game.publisher,
+          platforms: game.platforms,
+          genres: game.genres,
+          multiplayer: game.multiplayer,
+          estimatedHoursMain: game.estimatedHoursMain,
+          metacriticScore: game.metacriticScore,
+          releaseYear: game.releaseYear ?? winningCandidate?.year,
+          steamAppId: game.steamAppId,
+          rawgId: game.rawgId,
+          wikidataUri: game.wikidataQid
+            ? `https://www.wikidata.org/wiki/${game.wikidataQid}`
+            : winningCandidate?.conceptUri,
+        },
+        runnerUpCandidates,
+      };
+    }
     return {
       title: winningCandidate?.title || targetTitle,
       summary: winningCandidate?.snippet || `Video game: ${targetTitle}`,
@@ -472,13 +513,81 @@ async function hydrateSpecialist(
     };
   }
 
+  // Software & Apps
+  if (typePath === "/product/software") {
+    const sw = await resolveSoftware(targetTitle, { fetchFn }).catch(() => null);
+    if (sw) {
+      return {
+        title: sw.title,
+        summary: sw.summary || winningCandidate?.snippet || `Software: ${targetTitle}`,
+        heroImageUrl: sw.heroImageUrl || winningCandidate?.thumbnailUrl || null,
+        coreType: "PRODUCT",
+        typePath: "/product/software",
+        canonicalExternalId: sw.canonicalExternalId || winningCandidate?.conceptUri,
+        canonicalUrl: sw.canonicalUrl || winningCandidate?.url || "",
+        brandOrCreator: sw.developer || winningCandidate?.creator,
+        priceCents: null,
+        coreStructuredData: {
+          title: sw.title,
+          platform: sw.platform,
+          platforms: sw.platforms,
+          licenseType: sw.licenseType,
+          billingCycle: sw.billingCycle,
+          category: sw.category,
+          openSourceRepoUrl: sw.openSourceRepoUrl,
+          pricingModel: sw.pricingModel,
+          githubRepo: sw.githubRepo,
+          appstoreId: sw.appstoreId,
+          bundleId: sw.bundleId,
+          homebrewCask: sw.homebrewCask,
+        },
+        runnerUpCandidates,
+      };
+    }
+  }
+
   // Art & Paintings
-  if (typePath === "/product/art") {
+  if (typePath === "/product/art" || typePath.startsWith("/art")) {
+    const artwork = await resolveArtwork(targetTitle, {
+      artistHint: winningCandidate?.creator ?? undefined,
+      wikidataUriHint: winningCandidate?.conceptUri ?? undefined,
+      fetchFn,
+    }).catch(() => null);
+    if (artwork) {
+      return {
+        title: artwork.title,
+        summary: artwork.summary || winningCandidate?.snippet || `Artwork: ${targetTitle}`,
+        heroImageUrl: artwork.heroImageUrl || winningCandidate?.thumbnailUrl || null,
+        coreType: "ART",
+        typePath: "/product/art",
+        canonicalExternalId: artwork.canonicalExternalId,
+        canonicalUrl: artwork.canonicalUrl,
+        brandOrCreator: artwork.artist || winningCandidate?.creator,
+        priceCents: null,
+        coreStructuredData: {
+          title: artwork.title,
+          artist: artwork.artist || winningCandidate?.creator,
+          yearCreated: artwork.yearCreated ?? (winningCandidate?.year ? String(winningCandidate.year) : undefined),
+          medium: artwork.medium,
+          dimensionsCm: artwork.dimensionsCm,
+          movement: artwork.movement,
+          collectionOrMuseum: artwork.collectionOrMuseum,
+          accessionNumber: artwork.accessionNumber,
+          iiifImageUrl: artwork.iiifImageUrl,
+          metObjectId: artwork.metObjectId,
+          aicId: artwork.aicId,
+          wikidataUri: artwork.wikidataQid
+            ? `https://www.wikidata.org/wiki/${artwork.wikidataQid}`
+            : winningCandidate?.conceptUri,
+        },
+        runnerUpCandidates,
+      };
+    }
     return {
       title: winningCandidate?.title || targetTitle,
       summary: winningCandidate?.snippet || `Artwork: ${targetTitle}`,
       heroImageUrl: winningCandidate?.thumbnailUrl || null,
-      coreType: "PRODUCT",
+      coreType: "ART",
       typePath: "/product/art",
       canonicalExternalId: winningCandidate?.conceptUri,
       canonicalUrl: winningCandidate?.url || winningCandidate?.conceptUri || "",
@@ -487,10 +596,34 @@ async function hydrateSpecialist(
       coreStructuredData: {
         wikidataUri: winningCandidate?.conceptUri,
         artist: winningCandidate?.creator,
-        year: winningCandidate?.year,
+        yearCreated: winningCandidate?.year ? String(winningCandidate.year) : undefined,
       },
       runnerUpCandidates,
     };
+  }
+
+  // Furniture, Lighting & Design Objects
+  if (typePath === "/product/furniture") {
+    const designObj = await resolveDesignObject(targetTitle, { fetchFn });
+    if (designObj) {
+      return {
+        title: designObj.title,
+        summary: designObj.summary || winningCandidate?.snippet || `Design object: ${targetTitle}`,
+        heroImageUrl: designObj.heroImageUrl || winningCandidate?.thumbnailUrl || null,
+        coreType: "PRODUCT",
+        typePath: "/product/furniture",
+        canonicalExternalId: designObj.canonicalExternalId,
+        canonicalUrl: designObj.canonicalUrl,
+        brandOrCreator: designObj.manufacturer || designObj.designFacets.designer || winningCandidate?.creator || null,
+        priceCents: null,
+        coreStructuredData: {
+          title: designObj.title,
+          design: designObj.designFacets,
+          subtype: designObj.subtype,
+        },
+        runnerUpCandidates,
+      };
+    }
   }
 
   // Culinary & Recipes

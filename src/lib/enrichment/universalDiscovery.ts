@@ -129,7 +129,33 @@ export function mapDescriptionToOntology(description: string, title?: string): {
   }
 
   if (
-    /\b(?:historical figure|philosopher|architect|photographer|fashion designer|curator|filosofo|arquitecto|fotografo|disenador)\b/i.test(d)
+    /\b(?:architect|architecture firm|architecture studio|arquitecto|arquitecta)\b/i.test(d)
+  ) {
+    return { coreType: "CREATOR", typePath: "/person/architect", badgeLabel: "ARCHITECT" };
+  }
+
+  if (
+    /\b(?:industrial designer|furniture designer|fashion designer|graphic designer|product designer|disenador)\b/i.test(d)
+  ) {
+    return { coreType: "CREATOR", typePath: "/person/designer", badgeLabel: "DESIGNER" };
+  }
+
+  if (
+    /\b(?:winery|vineyard estate|wine producer|bodega|negociant)\b/i.test(d) &&
+    !/\b(?:vintage|cuvee|bottle)\b/i.test(d)
+  ) {
+    return { coreType: "CREATOR", typePath: "/person/winery", badgeLabel: "WINERY" };
+  }
+
+  if (
+    /\b(?:video game developer|game studio|game developer|development studio|videojuego)\b/i.test(d) &&
+    !/\b(?:video game|computer game|action game|rpg)\b/i.test(d)
+  ) {
+    return { coreType: "CREATOR", typePath: "/person/studio", badgeLabel: "STUDIO" };
+  }
+
+  if (
+    /\b(?:historical figure|philosopher|photographer|curator|filosofo|fotografo)\b/i.test(d)
   ) {
     return { coreType: "CREATOR", typePath: "/person", badgeLabel: "CREATOR" };
   }
@@ -206,7 +232,14 @@ export function mapDescriptionToOntology(description: string, title?: string): {
     return { coreType: "CULINARY", typePath: "/article/recipe", badgeLabel: "RECIPE" };
   }
 
-  // 10. Watches & Horology
+  // 10b. Furniture, Lighting & Industrial Design Objects
+  if (
+    /\b(?:armchair|lounge chair|chair designed|dining chair|floor lamp|table lamp|pendant lamp|luminaire|bookshelf|sideboard|credenza|coffee table|desk designed)\b/i.test(
+      d
+    )
+  ) {
+    return { coreType: "PRODUCT", typePath: "/product/furniture", badgeLabel: "DESIGN" };
+  }
   if (
     /\b(?:wristwatch|watchmaker|watch manufacturer|watch brand|clockmaker|horology|timepiece|chronograph|luxury watch|diving watch|mechanical watch|automatic watch|swiss watch|reloj|relojeria|reloj de pulsera)\b/i.test(
       d

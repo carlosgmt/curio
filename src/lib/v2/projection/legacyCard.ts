@@ -97,8 +97,22 @@ export function toLegacyCardProjectionFromDetails(details: V2ItemDetails): CardD
   if (item.kind === "wine") {
     const winery =
       (typeof facets.winery === "string" && facets.winery) || item.brand_or_creator || undefined;
-    if (winery) coreStructuredData.winery = winery;
+    if (winery) {
+      coreStructuredData.winery = winery;
+      coreStructuredData.producer = winery;
+    }
     if (item.year) coreStructuredData.vintage = item.year;
+    if (Array.isArray(facets.varietals) && facets.varietals.length > 0) {
+      coreStructuredData.varietal = facets.varietals.join(", ");
+    }
+    if (typeof facets.servingTempC === "number") {
+      coreStructuredData.servingTemp = `${facets.servingTempC}°C`;
+    }
+    if (facets.drinkingWindowFrom || facets.drinkingWindowTo) {
+      coreStructuredData.drinkingWindow = [facets.drinkingWindowFrom, facets.drinkingWindowTo]
+        .filter(Boolean)
+        .join(" – ");
+    }
   }
   if (item.year) coreStructuredData.releaseYear = item.year;
   if (item.color) coreStructuredData.color = item.color;
@@ -135,6 +149,25 @@ export function toLegacyCardProjectionFromDetails(details: V2ItemDetails): CardD
     if (privateState.inLaundry !== undefined) userCustomValues.inLaundry = privateState.inLaundry;
     if (privateState.lastWornAt !== undefined) userCustomValues.lastWorn = privateState.lastWornAt;
     if (facets.size !== undefined) userCustomValues.size = facets.size;
+  } else if (item.kind === "wine") {
+    if (privateState.bottleQty !== undefined) userCustomValues.bottleQty = privateState.bottleQty;
+    if (privateState.bottleFormatMl !== undefined) userCustomValues.bottleFormatMl = privateState.bottleFormatMl;
+    if (privateState.cellarLocation !== undefined) userCustomValues.cellarLocation = privateState.cellarLocation;
+    if (Array.isArray(privateState.tastingLogs)) userCustomValues.tastingLogs = privateState.tastingLogs;
+  } else if (item.kind === "artwork") {
+    if (item.consumption_state === "consumed") userCustomValues.seenInPerson = true;
+    if (item.consumed_at) userCustomValues.seenDate = item.consumed_at;
+  } else if (item.kind === "game") {
+    if (item.consumption_state === "consumed" || item.consumption_state === "in_progress" || item.consumption_state === "queued") {
+      userCustomValues.playStatus = item.consumption_state;
+    }
+    if (privateState.ownedPlatform !== undefined) userCustomValues.ownedPlatform = privateState.ownedPlatform;
+    if (privateState.hoursPlayed !== undefined) userCustomValues.hoursPlayed = privateState.hoursPlayed;
+    if (privateState.completionPct !== undefined) userCustomValues.completionPct = privateState.completionPct;
+  } else if (item.kind === "software") {
+    if (privateState.renewalDate !== undefined) userCustomValues.renewalDate = privateState.renewalDate;
+    if (privateState.seatCount !== undefined) userCustomValues.seatCount = privateState.seatCount;
+    if (privateState.licenseRef !== undefined) userCustomValues.licenseRef = privateState.licenseRef;
   }
 
   const preferredOffer = details.offers.find((o) => o.is_preferred === 1) ?? details.offers[0] ?? null;
@@ -227,8 +260,25 @@ export function toLegacyCardProjectionFromPublic(
       (typeof publicItem.facets.winery === "string" && publicItem.facets.winery) ||
       publicItem.brandOrCreator ||
       undefined;
-    if (winery) coreStructuredData.winery = winery;
+    if (winery) {
+      coreStructuredData.winery = winery;
+      coreStructuredData.producer = winery;
+    }
     if (publicItem.year) coreStructuredData.vintage = publicItem.year;
+    if (Array.isArray(publicItem.facets.varietals) && publicItem.facets.varietals.length > 0) {
+      coreStructuredData.varietal = publicItem.facets.varietals.join(", ");
+    }
+    if (typeof publicItem.facets.servingTempC === "number") {
+      coreStructuredData.servingTemp = `${publicItem.facets.servingTempC}°C`;
+    }
+    if (publicItem.facets.drinkingWindowFrom || publicItem.facets.drinkingWindowTo) {
+      coreStructuredData.drinkingWindow = [
+        publicItem.facets.drinkingWindowFrom,
+        publicItem.facets.drinkingWindowTo,
+      ]
+        .filter(Boolean)
+        .join(" – ");
+    }
   }
   if (publicItem.year) coreStructuredData.releaseYear = publicItem.year;
   if (publicItem.model) coreStructuredData.modelNumber = publicItem.model;

@@ -1,4 +1,8 @@
 export type ClipDestination = "closet" | "chef" | "my-stuff" | "curio";
+import { isWineHost } from "../enrichment/providers/wines";
+import { isDesignHost } from "../enrichment/providers/design";
+import { isGameHost } from "../enrichment/providers/games";
+import { isSoftwareHost } from "../enrichment/providers/software";
 
 export interface ClippedRecipeData {
   servings?: string | number;
@@ -315,6 +319,58 @@ export function classifyClipDestination(clip: UniversalClipPayload): ClipClassif
       targetPath: "/curio",
       reason: "Place metadata detected",
       tags: ["clipped", "place"],
+    };
+  }
+
+  // 3b. Wine merchants & Vivino -> Curio Wine Vault
+  if (isWineHost(clip.url)) {
+    return {
+      destination: "curio",
+      coreType: "PRODUCT",
+      typePath: "/product/beverage/wine",
+      label: "Curio",
+      targetPath: "/curio",
+      reason: `Wine source detected (${hostLabel || "wine"})`,
+      tags: ["clipped", "wine"],
+    };
+  }
+
+  // 3c. Furniture, Lighting & Design stores -> Curio Design Archive
+  if (isDesignHost(clip.url)) {
+    return {
+      destination: "curio",
+      coreType: "PRODUCT",
+      typePath: "/product/furniture",
+      label: "Curio",
+      targetPath: "/curio",
+      reason: `Design store detected (${hostLabel || "design"})`,
+      tags: ["clipped", "design", "furniture"],
+    };
+  }
+
+  // 3d. Video Games -> Curio Game Archive
+  if (isGameHost(clip.url)) {
+    return {
+      destination: "curio",
+      coreType: "VIDEOGAME",
+      typePath: "/media/videogame",
+      label: "Curio",
+      targetPath: "/curio",
+      reason: `Game store/index detected (${hostLabel || "game"})`,
+      tags: ["clipped", "game"],
+    };
+  }
+
+  // 3e. Software, Apps & Open Source Repositories -> Curio Software
+  if (isSoftwareHost(clip.url)) {
+    return {
+      destination: "curio",
+      coreType: "PRODUCT",
+      typePath: "/product/software",
+      label: "Curio",
+      targetPath: "/curio",
+      reason: `Software source detected (${hostLabel || "software"})`,
+      tags: ["clipped", "software"],
     };
   }
 

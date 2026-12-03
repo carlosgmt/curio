@@ -72,14 +72,15 @@ import { RecipeCulturalMode } from "./modes/RecipeCulturalMode";
 import { apiFetch, getApiUrl } from "@/lib/apiClient";
 import { PlaceCulturalMode } from "./modes/PlaceCulturalMode";
 import { WineSommelierMode } from "./modes/WineSommelierMode";
-import { ArtFrameCard } from "../cards/silhouettes/ArtFrameCard";
+import { GalleryPlateMode } from "./modes/GalleryPlateMode";
+import { GameCulturalMode } from "./modes/GameCulturalMode";
 import { PrivateMemoCard } from "../cards/silhouettes/PrivateMemoCard";
 import { ProductCard } from "../cards/silhouettes/ProductCard";
 import { GarmentCard } from "../cards/silhouettes/GarmentCard";
 import { OutfitCard } from "../cards/silhouettes/OutfitCard";
-import { VideoGameCard } from "../cards/silhouettes/VideoGameCard";
 import { CosmeticsCard } from "../cards/silhouettes/CosmeticsCard";
 import { ElectronicsCard } from "../cards/silhouettes/ElectronicsCard";
+import { SoftwareAppCard } from "../cards/silhouettes/SoftwareAppCard";
 import { QuoteCard } from "../cards/silhouettes/QuoteCard";
 import { ChecklistCard } from "../cards/silhouettes/ChecklistCard";
 import { TravelPassCard } from "../cards/silhouettes/TravelPassCard";
@@ -194,6 +195,7 @@ const BUILTIN_ARCHETYPES: ArchetypeOption[] = [
   { id: "outfit", label: "Outfit", typePath: "/style/outfit", icon: <Layers className="w-3.5 h-3.5" /> },
   { id: "cosmetics", label: "Cosmetics", typePath: "/product/cosmetics", icon: <Sparkles className="w-3.5 h-3.5" /> },
   { id: "electronics", label: "Electronics", typePath: "/product/electronics", icon: <Cpu className="w-3.5 h-3.5" /> },
+  { id: "software_app", label: "Software", typePath: "/product/software", icon: <Layers className="w-3.5 h-3.5" /> },
   { id: "wine", label: "Wine", typePath: "/product/beverage/wine", icon: <Wine className="w-3.5 h-3.5" /> },
   { id: "recipe", label: "Recipe", typePath: "/culinary/recipe", icon: <UtensilsCrossed className="w-3.5 h-3.5" /> },
   { id: "place", label: "Place", typePath: "/place", icon: <MapPin className="w-3.5 h-3.5" /> },
@@ -266,6 +268,9 @@ function detectInitialArchetypeId(card: CardData): string {
   }
   if (typePath.includes("electronics") || typePath.includes("hardware") || typePath.includes("gadget")) {
     return "electronics";
+  }
+  if (typePath.includes("software") || typePath.startsWith("/product/software")) {
+    return "software_app";
   }
   if (typePath.includes("wine") || typePath.includes("beverage")) {
     return "wine";
@@ -349,6 +354,10 @@ export function CardLightboxModal({
   const [promotingOwned, setPromotingOwned] = useState(false);
   const [promoteOwnedMsg, setPromoteOwnedMsg] = useState<string | null>(null);
   const [isWearHistoryOpen, setIsWearHistoryOpen] = useState(false);
+  const [isKitPickerOpen, setIsKitPickerOpen] = useState(false);
+  const [availableKits, setAvailableKits] = useState<Array<{ id: string; title: string; memberCount: number }>>([]);
+  const [newKitTitle, setNewKitTitle] = useState("");
+  const [kitBusy, setKitBusy] = useState(false);
   const [showAllWearLinks, setShowAllWearLinks] = useState(false);
   const [showAllAutoCoWear, setShowAllAutoCoWear] = useState(false);
   const [igCarouselIdx, setIgCarouselIdx] = useState(0);
@@ -884,10 +893,46 @@ export function CardLightboxModal({
       case "album":
       case "song":
       case "vinyl":
-        return <VinylCulturalMode save={card.save} entity={previewEntity} primarySource={card.primarySource} creatorAffiliateTags={creatorAffiliateTags} />;
+        return (
+          <VinylCulturalMode
+            save={card.save}
+            entity={previewEntity}
+            primarySource={card.primarySource}
+            creatorAffiliateTags={creatorAffiliateTags}
+            readOnly={readOnly}
+            onVinylUpdated={(patch) => {
+              const nextCustom = {
+                ...(card.save.userCustomValues || {}),
+                owned: patch.isOwned,
+              };
+              onCardUpdated?.({ ...card.save, userCustomValues: nextCustom }, card.entity);
+            }}
+            onQuickLink={onConnect ? () => onConnect(card) : undefined}
+          />
+        );
       case "videogame":
+        return (
+          <GameCulturalMode
+            save={card.save}
+            entity={previewEntity}
+            primarySource={card.primarySource}
+            creatorAffiliateTags={creatorAffiliateTags}
+            readOnly={readOnly}
+            onGameUpdated={(patch) => {
+              const nextCustom = {
+                ...(card.save.userCustomValues || {}),
+                ...(patch.playStatus !== undefined ? { playStatus: patch.playStatus } : {}),
+                ...(patch.hoursPlayed !== undefined ? { hoursPlayed: patch.hoursPlayed } : {}),
+                ...(patch.ownedPlatform !== undefined ? { ownedPlatform: patch.ownedPlatform } : {}),
+              };
+              onCardUpdated?.({ ...card.save, userCustomValues: nextCustom }, card.entity);
+            }}
+            onQuickLink={onConnect ? () => onConnect(card) : undefined}
+          />
+        );
+      case "software_app":
         return previewEntity ? (
-          <VideoGameCard
+          <SoftwareAppCard
             save={card.save}
             entity={previewEntity as any}
             primarySource={card.primarySource}
@@ -964,14 +1009,41 @@ export function CardLightboxModal({
             entity={previewEntity as any}
             primarySource={card.primarySource}
             creatorAffiliateTags={creatorAffiliateTags}
+            readOnly={readOnly}
+            onWineUpdated={(patch) => {
+              const nextCustom = {
+                ...(card.save.userCustomValues || {}),
+                ...(patch.bottleQty !== undefined ? { bottleQty: patch.bottleQty } : {}),
+                ...(patch.tastingLogs !== undefined ? { tastingLogs: patch.tastingLogs } : {}),
+              };
+              onCardUpdated?.({ ...card.save, userCustomValues: nextCustom }, card.entity);
+            }}
+            onQuickLink={onConnect ? () => onConnect(card) : undefined}
           />
         );
       case "art":
         return (
-          <ArtFrameCard
+          <GalleryPlateMode
             save={card.save}
             entity={previewEntity as any}
             primarySource={card.primarySource}
+            readOnly={readOnly}
+            onArtworkUpdated={(patch) => {
+              const nextCustom = {
+                ...(card.save.userCustomValues || {}),
+                seenInPerson: patch.seenInPerson,
+              };
+              onCardUpdated?.({ ...card.save, userCustomValues: nextCustom }, card.entity);
+            }}
+            onArtistLinked={() => {
+              apiFetch(`/api/v1/connections?saveId=${card.save.id}`)
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data) => {
+                  if (data?.connections) setConnections(data.connections);
+                })
+                .catch(() => {});
+            }}
+            onQuickLink={onConnect ? () => onConnect(card) : undefined}
           />
         );
       case "quote":
@@ -1501,7 +1573,108 @@ export function CardLightboxModal({
                 <span>+ Pair</span>
               </button>
             )}
+            {!readOnly &&
+              !card.save.isPrivateMemo &&
+              ["product", "electronics", "garment", "software_app"].includes(activeArchetype) && (
+                <button
+                  type="button"
+                  data-testid="lightbox-add-kit-btn"
+                  onClick={async () => {
+                    const nextOpen = !isKitPickerOpen;
+                    setIsKitPickerOpen(nextOpen);
+                    if (nextOpen && availableKits.length === 0) {
+                      const res = await apiFetch("/api/v1/kits").catch(() => null);
+                      if (res?.ok) {
+                        const data = await res.json().catch(() => null);
+                        if (Array.isArray(data?.kits)) setAvailableKits(data.kits);
+                      }
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-[var(--well-surface)] text-foreground border border-[var(--gallery-hairline)] hover:border-foreground/30 transition-colors duration-150 cursor-pointer"
+                >
+                  <Layers className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
+                  <span>Add to Kit</span>
+                </button>
+              )}
           </div>
+          {isKitPickerOpen && !readOnly && (
+            <div
+              data-testid="kit-picker-drawer"
+              className="mt-2.5 p-3 rounded-xl bg-[var(--well-surface)] border border-[var(--gallery-hairline)] space-y-2 text-xs"
+            >
+              {availableKits.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {availableKits.map((k) => (
+                    <button
+                      key={k.id}
+                      type="button"
+                      disabled={kitBusy}
+                      onClick={async () => {
+                        setKitBusy(true);
+                        try {
+                          const r = await apiFetch("/api/v1/kits", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ kitId: k.id, memberItemId: card.save.id }),
+                          });
+                          if (r.ok) {
+                            const connRes = await apiFetch(`/api/v1/connections?saveId=${card.save.id}`);
+                            const connData = connRes.ok ? await connRes.json().catch(() => null) : null;
+                            if (connData?.connections) setConnections(connData.connections);
+                            setIsKitPickerOpen(false);
+                          }
+                        } finally {
+                          setKitBusy(false);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded-full bg-card border border-[var(--gallery-hairline)] hover:border-[var(--brand)] text-foreground transition-colors duration-150 cursor-pointer"
+                    >
+                      {k.title} ({k.memberCount})
+                    </button>
+                  ))}
+                </div>
+              )}
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const t = newKitTitle.trim();
+                  if (!t || kitBusy) return;
+                  setKitBusy(true);
+                  try {
+                    const r = await apiFetch("/api/v1/kits", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ title: t, memberItemIds: [card.save.id] }),
+                    });
+                    if (r.ok) {
+                      const data = await r.json().catch(() => null);
+                      if (data?.kit) setAvailableKits((prev) => [data.kit, ...prev]);
+                      setNewKitTitle("");
+                      setIsKitPickerOpen(false);
+                    }
+                  } finally {
+                    setKitBusy(false);
+                  }
+                }}
+                className="flex items-center gap-1.5"
+              >
+                <input
+                  type="text"
+                  value={newKitTitle}
+                  onChange={(e) => setNewKitTitle(e.target.value)}
+                  placeholder="New kit name (e.g. Travel Camera Kit)..."
+                  className="flex-1 px-2.5 py-1 rounded bg-card border border-[var(--gallery-hairline)] text-foreground focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--brand)]"
+                />
+                <button
+                  type="submit"
+                  disabled={kitBusy || !newKitTitle.trim()}
+                  className="px-2.5 py-1 rounded bg-[var(--brand)] text-[var(--brand-foreground)] font-medium disabled:opacity-50 cursor-pointer"
+                >
+                  Create
+                </button>
+              </form>
+            </div>
+          )}
         </div>
       )}
 

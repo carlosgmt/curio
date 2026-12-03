@@ -18,8 +18,10 @@ export function ProductCard({
   const ext = (typeof entity.extendedAttributes === "object" && entity.extendedAttributes) || {};
   const userVals = (typeof save.userCustomValues === "object" && save.userCustomValues) || {};
 
+  const typePath = (entity.typePath || save.typePath || "").toLowerCase();
+  const isKit = ext.v2Kind === "kit" || typePath === "/product/kit";
   const brand =
-    data.brand || ext.brand || entity.brandOrCreator || userVals.brand || "Object";
+    data.brand || ext.brand || entity.brandOrCreator || userVals.brand || (isKit ? null : "Object");
   const model = data.model || ext.model || data.modelNumber || ext.modelNumber || userVals.model;
   const ean = data.ean || ext.ean || data.upc || data.asin || data.sku;
   const eanLabel = data.asin
@@ -40,7 +42,6 @@ export function ProductCard({
       ? data.retailer.trim()
       : null;
 
-  const typePath = (entity.typePath || save.typePath || "").toLowerCase();
   const isGarment = typePath.includes("garment") || typePath.includes("apparel") || typePath.includes("clothing");
   const isCosmetics = typePath.includes("cosmetic") || typePath.includes("beauty") || typePath.includes("skincare");
   const isElectronics = typePath.includes("electronic") || typePath.includes("tech") || typePath.includes("hardware");
@@ -97,7 +98,7 @@ export function ProductCard({
           <div className="relative aspect-[4/3.4] w-full overflow-hidden rounded-[8px] bg-[var(--well-surface)] mb-3 flex items-center justify-center">
             <div className="flex flex-col items-center justify-center text-muted-foreground p-4 text-center">
               <ShoppingBag className="w-7 h-7 mb-1.5 opacity-60" aria-hidden="true" />
-              <span className="text-xs font-mono">{brand}</span>
+              <span className="text-xs font-mono">{brand || (isKit ? "Kit" : "Object")}</span>
             </div>
           </div>
         )}
@@ -132,6 +133,37 @@ export function ProductCard({
           {specChips.length > 0 && (
             <p className="mt-1 text-[11px] font-mono tabular-nums text-muted-foreground/85 truncate">
               {specChips.map((chip) => chip.label).join(" · ")}
+            </p>
+          )}
+
+          {data.design && typeof data.design === "object" && (() => {
+            const d = data.design as Record<string, any>;
+            const designSpecs = [
+              d.designer || null,
+              d.designYear ? String(d.designYear) : null,
+              d.dimensionsCm || null,
+              Array.isArray(d.materials) && d.materials.length > 0 ? String(d.materials[0]) : null,
+              d.room || null,
+            ].filter(Boolean);
+            if (designSpecs.length === 0) return null;
+            return (
+              <p
+                data-testid="product-design-specs"
+                className="mt-2 pt-2 border-t border-[var(--gallery-hairline)] text-[11px] font-mono tabular-nums text-muted-foreground truncate"
+              >
+                {designSpecs.join(" · ")}
+              </p>
+            );
+          })()}
+
+          {(ext.v2Kind === "kit" || entity.typePath === "/product/kit") && (
+            <p
+              data-testid="product-kit-summary"
+              className="mt-2 pt-2 border-t border-[var(--gallery-hairline)] text-[11px] font-mono tabular-nums text-[var(--brand)]"
+            >
+              {typeof data.memberCount === "number"
+                ? `Kit · ${data.memberCount} items`
+                : "Anchorless Kit"}
             </p>
           )}
 

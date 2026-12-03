@@ -4,6 +4,7 @@ import React from "react";
 import { Wine, MapPin } from "lucide-react";
 import { CardFooterWaterfall } from "../CardFooterWaterfall";
 import { DisambiguationBar } from "../DisambiguationBar";
+import { StudioMediaWell } from "../StudioMediaWell";
 import type { SilhouetteCardProps } from "./VinylDiscCard";
 
 export function WineLabelCard({
@@ -14,25 +15,37 @@ export function WineLabelCard({
   onSwapped,
 }: SilhouetteCardProps) {
   const data = (typeof entity.coreStructuredData === "object" && entity.coreStructuredData) || {};
-  const producer = data.producer || entity.brandOrCreator || null;
+  const userVals = (typeof save.userCustomValues === "object" && save.userCustomValues) || {};
+  const producer = data.winery || data.producer || entity.brandOrCreator || null;
   const cuvee = data.cuvee || entity.title;
-  const vintage = data.vintage || null;
+  const vintage = data.vintage || data.releaseYear || null;
   const appellation = data.appellation || null;
   const region = data.region
     ? data.country
       ? `${data.region}, ${data.country}`
       : data.region
     : data.country || null;
-  const varietal = data.varietal || null;
+  const varietal =
+    data.varietal ||
+    (Array.isArray(data.varietals) && data.varietals.length > 0 ? data.varietals.join(", ") : null);
+  const colorStyle = typeof data.colorStyle === "string" && data.colorStyle ? data.colorStyle : null;
   const farming = data.farming || null;
   const abv = data.abv ? `${data.abv}% ABV` : null;
+  const bottleQty =
+    typeof userVals.bottleQty === "number" && userVals.bottleQty >= 0 ? userVals.bottleQty : null;
 
-  const originText = [appellation, region].filter(Boolean).join(" · ");
+  const regionLower = typeof data.region === "string" ? data.region.toLowerCase().trim() : "";
+  const appellationClean =
+    appellation && (!regionLower || String(appellation).toLowerCase().trim() !== regionLower)
+      ? appellation
+      : null;
+  const originText = [appellationClean, region].filter(Boolean).join(" · ");
   const specEntries = [
-    varietal ? { label: "Varietal", value: varietal } : null,
-    farming ? { label: "Farming", value: farming } : null,
+    varietal ? { label: "Varietal", value: varietal } : colorStyle ? { label: "Style", value: colorStyle } : null,
+    farming ? { label: "Farming", value: farming } : bottleQty !== null ? { label: "Cellar", value: `${bottleQty} btl` } : null,
     abv ? { label: "Alc / Vol", value: abv } : null,
   ].filter((x): x is { label: string; value: string } => Boolean(x));
+  const isVivinoUrl = typeof entity.canonicalUrl === "string" && /vivino\.com/i.test(entity.canonicalUrl);
 
   return (
     <div
@@ -41,9 +54,19 @@ export function WineLabelCard({
     >
       {/* Editorial Wine Label Slip */}
       <div className="p-5 sm:p-6 relative flex flex-col items-center text-center flex-1">
-        <div className="w-8 h-8 rounded-full border border-[var(--gallery-hairline)] bg-[var(--well-surface)] flex items-center justify-center text-[var(--brand)] mb-3">
-          <Wine className="w-4 h-4" aria-hidden="true" />
-        </div>
+        {entity.heroImageUrl ? (
+          <StudioMediaWell
+            src={entity.heroImageUrl}
+            alt={cuvee}
+            aspectClass="aspect-[4/3]"
+            structured={data}
+            className="mb-3"
+          />
+        ) : (
+          <div className="w-8 h-8 rounded-full border border-[var(--gallery-hairline)] bg-[var(--well-surface)] flex items-center justify-center text-[var(--brand)] mb-3">
+            <Wine className="w-4 h-4" aria-hidden="true" />
+          </div>
+        )}
 
         {producer && (
           <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-muted-foreground mb-1">
@@ -101,7 +124,7 @@ export function WineLabelCard({
           }}
           primarySource={primarySource}
           creatorAffiliateTags={creatorAffiliateTags}
-          customUtilityLabel="Vivino Review"
+          customUtilityLabel={isVivinoUrl ? "Vivino Review" : undefined}
           isWishlist={Boolean(save.wishlist)}
         />
       </div>

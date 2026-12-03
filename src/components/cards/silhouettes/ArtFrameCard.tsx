@@ -16,10 +16,11 @@ export function ArtFrameCard({
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const data = (typeof entity.coreStructuredData === "object" && entity.coreStructuredData) || {};
   const artist = data.artist || entity.brandOrCreator || null;
-  const year = data.year || null;
+  const year = data.yearCreated || data.year || data.releaseYear || null;
   const medium = data.medium || null;
-  const dimensions = data.dimensions || null;
-  const collection = data.galleryOrMuseum || null;
+  const dimensions = data.dimensionsCm || data.dimensions || null;
+  const collection = data.collectionOrMuseum || data.galleryOrMuseum || null;
+  const displayImageUrl = entity.heroImageUrl || data.iiifImageUrl || null;
 
   const plaqueDetails = [medium, dimensions].filter(Boolean).join(" · ");
 
@@ -31,9 +32,9 @@ export function ArtFrameCard({
       {/* Clean Museum Print Frame */}
       <div className="p-3.5 sm:p-4 flex flex-col flex-1">
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-[6px] bg-[var(--well-surface)]">
-          {entity.heroImageUrl ? (
+          {displayImageUrl ? (
             <img
-              src={entity.heroImageUrl}
+              src={displayImageUrl}
               alt={entity.title}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
@@ -55,6 +56,11 @@ export function ArtFrameCard({
           {(artist || plaqueDetails) && (
             <p className="text-xs text-muted-foreground mt-0.5 truncate">
               {[artist, plaqueDetails].filter(Boolean).join(" · ")}
+            </p>
+          )}
+          {collection && (
+            <p className="text-[11px] font-mono text-muted-foreground/80 mt-0.5 truncate">
+              {collection}
             </p>
           )}
         </div>

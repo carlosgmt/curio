@@ -5,6 +5,10 @@ import type { ImportedFilm } from "./letterboxd";
 import type { ImportedBook } from "./goodreads";
 import type { ImportedBookmark } from "./bookmarks";
 import type { ImportedKeepNote, ImportedPlace } from "./takeout";
+import type { ImportedWine } from "./wines";
+import type { ImportedMusic } from "./music";
+import type { ImportedGame } from "./games";
+import type { ImportedSoftware } from "./software";
 import { resolveFilm } from "../enrichment/providers/cinema";
 import { resolveBook } from "../enrichment/providers/books";
 import { cleanCommercialBookTitle, isOwnedBook } from "../books/library";
@@ -16,7 +20,11 @@ export type AnyImportedItem =
   | ImportedBook
   | ImportedBookmark
   | ImportedKeepNote
-  | ImportedPlace;
+  | ImportedPlace
+  | ImportedWine
+  | ImportedMusic
+  | ImportedGame
+  | ImportedSoftware;
 
 /**
  * Deterministically hydrates films via TMDB API, iTunes Movie API, or Wikipedia Summary REST API.

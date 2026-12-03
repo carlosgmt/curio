@@ -3,6 +3,14 @@ import { parseLetterboxdCSV } from "@/lib/importers/letterboxd";
 import { parseGoodreadsCSV } from "@/lib/importers/goodreads";
 import { parseBookmarksHTML, hydrateTopBookmarks } from "@/lib/importers/bookmarks";
 import { parseGoogleKeepTakeout, parseGoogleMapsSavedPlaces } from "@/lib/importers/takeout";
+import { parseCellarTrackerCSV, parseVivinoCSV } from "@/lib/importers/wines";
+import {
+  parseExportifyCSV,
+  parseSpotifyLibrary,
+  parseYouTubeMusicCSV,
+} from "@/lib/importers/music";
+import { parseBackloggdCSV, parseHltbCSV } from "@/lib/importers/games";
+import { parseBrewfile } from "@/lib/importers/software";
 import { importInstagramExport } from "@/lib/importers/instagramExport";
 import { ingestImportedItems, type AnyImportedItem } from "@/lib/importers/batchIngest";
 import { requireAuth, AuthError } from "@/lib/auth/service";
@@ -60,6 +68,22 @@ export async function POST(req: NextRequest) {
       }
     } else if (platform === "maps") {
       items = parseGoogleMapsSavedPlaces(String(rawContent), body.format || "auto");
+    } else if (platform === "vivino") {
+      items = parseVivinoCSV(String(rawContent));
+    } else if (platform === "cellartracker") {
+      items = parseCellarTrackerCSV(String(rawContent));
+    } else if (platform === "exportify") {
+      items = parseExportifyCSV(String(rawContent));
+    } else if (platform === "youtube_music") {
+      items = parseYouTubeMusicCSV(String(rawContent));
+    } else if (platform === "spotify") {
+      items = parseSpotifyLibrary(typeof rawContent === "string" ? rawContent : JSON.stringify(rawContent));
+    } else if (platform === "backloggd") {
+      items = parseBackloggdCSV(String(rawContent));
+    } else if (platform === "hltb") {
+      items = parseHltbCSV(String(rawContent));
+    } else if (platform === "brewfile") {
+      items = parseBrewfile(String(rawContent));
     } else {
       // Auto-detection engine
       const contentStr = typeof rawContent === "string" ? rawContent : JSON.stringify(rawContent);
@@ -103,11 +127,38 @@ export async function POST(req: NextRequest) {
       } else if (contentStr.includes("Google Maps URL") || (contentStr.includes("Address") && contentStr.includes("Place Name"))) {
         detectedPlatform = "maps";
         items = parseGoogleMapsSavedPlaces(contentStr, "csv");
+      } else if (contentStr.includes("iWine") && (contentStr.includes("BeginConsume") || contentStr.includes("MasterVarietal"))) {
+        detectedPlatform = "cellartracker";
+        items = parseCellarTrackerCSV(contentStr);
+      } else if (contentStr.includes("Winery") && (contentStr.includes("Regional wine style") || contentStr.includes("Average rating"))) {
+        detectedPlatform = "vivino";
+        items = parseVivinoCSV(contentStr);
+      } else if (contentStr.includes("Track Name") && contentStr.includes("Artist Name(s)")) {
+        detectedPlatform = "exportify";
+        items = parseExportifyCSV(contentStr);
+      } else if (contentStr.includes("Song Title") && (contentStr.includes("Video ID") || contentStr.includes("Playlist"))) {
+        detectedPlatform = "youtube_music";
+        items = parseYouTubeMusicCSV(contentStr);
+      } else if (
+        contentStr.includes('"tracks"') &&
+        (contentStr.includes("spotify:track:") || contentStr.includes('"trackName"'))
+      ) {
+        detectedPlatform = "spotify";
+        items = parseSpotifyLibrary(contentStr);
+      } else if (contentStr.includes("Backloggd URI") || (contentStr.includes("Platforms") && contentStr.includes("Hours Played"))) {
+        detectedPlatform = "backloggd";
+        items = parseBackloggdCSV(contentStr);
+      } else if (contentStr.includes("Main Story") && contentStr.includes("Completionist")) {
+        detectedPlatform = "hltb";
+        items = parseHltbCSV(contentStr);
+      } else if (/^(?:brew|cask|mas)\s+["']/m.test(contentStr)) {
+        detectedPlatform = "brewfile";
+        items = parseBrewfile(contentStr);
       } else {
         return NextResponse.json(
           {
             error:
-              "Could not auto-detect format. Specify platform as 'letterboxd', 'goodreads', 'bookmarks', 'keep', or 'maps'.",
+              "Could not auto-detect format. Specify platform as 'letterboxd', 'goodreads', 'bookmarks', 'keep', 'maps', 'vivino', 'cellartracker', 'exportify', 'spotify', 'youtube_music', 'backloggd', 'hltb', or 'brewfile'.",
           },
           { status: 400 }
         );

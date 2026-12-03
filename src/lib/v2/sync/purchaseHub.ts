@@ -15,6 +15,9 @@ import {
   upsertObservation,
 } from "@/lib/v2/ingest/resolver";
 import type { V2SyncRecord } from "./engine";
+import { extractWineFromClip, isWineHost } from "@/lib/enrichment/providers/wines";
+import { extractDesignFromClip, isDesignHost } from "@/lib/enrichment/providers/design";
+import { extractSoftwareFromClip, isSoftwareHost } from "@/lib/enrichment/providers/software";
 
 export interface PurchaseHubRawItem {
   product_id: string;
@@ -89,16 +92,59 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
   let subtype: string | null = null;
   let silhouette = "product_card";
   let primaryDomain: string | null = null;
+  let year: number | null = null;
+  let facets: Record<string, unknown> = {};
+
+  const isWineReceipt =
+    catLower === "wine" ||
+    /\b(provini|lavinia|decantalo|bodeboca|vinoteca|wine)\b/.test((raw.retailers ?? "").toLowerCase()) ||
+    (raw.source_url ? isWineHost(raw.source_url) : false);
 
   if (isApparel) {
     kind = "garment";
     subtype = "garment";
     silhouette = "tall_portrait";
     primaryDomain = "wardrobe";
-  } else if (raw.retailers === "google_play" || /\bkomoot\b/i.test(raw.canonical_name)) {
+  } else if (isWineReceipt) {
+    const wineMeta = extractWineFromClip({
+      url: raw.source_url ?? "",
+      name: raw.canonical_name,
+      brand: raw.brand ?? undefined,
+      description: raw.notes ?? undefined,
+    });
+    kind = "wine";
+    subtype = "wine";
+    silhouette = "tall_portrait";
+    primaryDomain = "cooking";
+    year = wineMeta.vintage ?? null;
+    facets = {
+      ...(wineMeta.winery ? { winery: wineMeta.winery } : raw.brand ? { winery: raw.brand } : {}),
+      ...(wineMeta.country ? { country: wineMeta.country } : {}),
+      ...(wineMeta.region ? { region: wineMeta.region } : {}),
+      ...(wineMeta.appellation ? { appellation: wineMeta.appellation } : {}),
+      ...(wineMeta.varietals?.length ? { varietals: wineMeta.varietals } : {}),
+      ...(wineMeta.colorStyle ? { colorStyle: wineMeta.colorStyle } : {}),
+      ...(wineMeta.abv !== undefined ? { abv: wineMeta.abv } : {}),
+    };
+  } else if (
+    raw.retailers === "google_play" ||
+    /\b(?:komoot|1password|raycast|notion|figma|setapp|jetbrains|adobe|spotify|apple one)\b/i.test(textProbe) ||
+    catLower === "software" ||
+    (raw.source_url ? isSoftwareHost(raw.source_url) : false)
+  ) {
     kind = "software";
     subtype = "app";
-    primaryDomain = /\b(komoot|bike|cycling)\b/i.test(textProbe) ? "cycling" : null;
+    primaryDomain = /\b(komoot|bike|cycling)\b/i.test(textProbe) ? "cycling" : "home_office";
+    const swClip = extractSoftwareFromClip({
+      url: raw.source_url ?? "",
+      name: raw.canonical_name,
+      description: raw.notes ?? undefined,
+    });
+    facets = {
+      ...(swClip.platforms ? { platforms: swClip.platforms } : {}),
+      ...(swClip.openSourceRepoUrl ? { openSourceRepoUrl: swClip.openSourceRepoUrl } : {}),
+      ...(swClip.pricingModel ? { pricingModel: swClip.pricingModel } : {}),
+    };
   } else if (catLower === "books & media" || catLower === "books and media") {
     if (/\b(nvme|ssd|usb|cable|kindle|tablet)\b/.test(textProbe)) {
       kind = "product";
@@ -130,9 +176,24 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
   } else if (catLower === "electronics") {
     subtype = "electronics";
     primaryDomain = "home_office";
-  } else if (catLower === "furniture") {
-    subtype = "furniture";
+  } else if (
+    catLower === "furniture" ||
+    /\b(zarahome|zara home|tylko|ikea|vitra|hay|flos|artemide|fritz hansen)\b/.test(
+      (raw.retailers ?? "").toLowerCase()
+    ) ||
+    (raw.source_url ? isDesignHost(raw.source_url) : false)
+  ) {
+    const designMeta = extractDesignFromClip({
+      url: raw.source_url ?? "",
+      name: raw.canonical_name,
+      brand: raw.brand ?? undefined,
+      description: raw.notes ?? undefined,
+    });
+    subtype = designMeta.subtype;
     primaryDomain = "home";
+    if (Object.keys(designMeta.design).length > 0) {
+      facets = { design: designMeta.design };
+    }
   } else if (catLower === "appliances") {
     subtype = "appliance";
     primaryDomain = "home";
@@ -176,6 +237,7 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
     title: raw.canonical_name,
     brandOrCreator: raw.brand ?? null,
     model: raw.model_number ?? null,
+    year,
     primaryDomain,
     domains: primaryDomain ? [primaryDomain] : [],
     heroImageUrl: raw.image_url ?? null,
@@ -186,9 +248,9 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
     pricePaidCents,
     pricePaidCurrency: pricePaidCents !== null ? (raw.native_currency ?? "CHF") : null,
     acquiredAt: raw.first_bought ?? raw.last_bought ?? null,
-    warrantyUntil: kind === "software" ? null : (raw.warranty_until ?? null),
+    warrantyUntil: kind === "software" || kind === "wine" ? null : (raw.warranty_until ?? null),
     personalNotes: raw.notes ?? null,
-    facets: {},
+    facets,
     privateState: {
       retailerPurchasedFrom: raw.retailers ?? undefined,
       hasManual: raw.has_manual ?? undefined,

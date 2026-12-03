@@ -9,7 +9,8 @@ const securityHeaders = [
     key: "Content-Security-Policy",
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://pay.google.com",
+      // Keep 'unsafe-inline' for Next.js static layout bootstrap scripts; strip 'unsafe-eval'.
+      "script-src 'self' 'unsafe-inline' https://js.stripe.com https://pay.google.com",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data: https: blob:",

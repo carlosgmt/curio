@@ -292,9 +292,9 @@ export default function SettingsPage() {
         },
         {
           id: "music-digest",
-          name: "Music Digest (Spotify + YT Music)",
+          name: "Music Connectors (Spotify, YT Music, Discovery & CH Concerts)",
           description:
-            "Private clean listening digest, discovery queue, and Zürich / Switzerland concerts (kids music excluded).",
+            "Host-isolated music ingestion feeding your private Music Digest board (kids audio excluded).",
           configured: Boolean(
             musicDigest.lastSyncedAt ||
               (musicDigest.connectorStatus?.status &&
@@ -304,15 +304,16 @@ export default function SettingsPage() {
           statusLabel:
             musicDigest.connectorStatus?.status === "expired"
               ? "Auth Expired"
-              : musicDigest.lastSyncedAt
-              ? "Connected"
-              : "Not Configured",
+              : [
+                  musicDigest.sourcesStatus?.spotify?.status === "ok" ? "Spotify: OK" : "Spotify: Off",
+                  musicDigest.sourcesStatus?.youtube_music?.status === "ok" ? "YTM: OK" : "YTM: Off",
+                ].join(" · "),
           lastSyncedAt:
             musicDigest.lastSyncedAt ||
             musicDigest.connectorStatus?.lastSyncedAt ||
             null,
           lastError: musicDigest.connectorStatus?.lastError || null,
-          externalHref: "/curio/music",
+          externalHref: "/curio/settings/music",
         },
       ]);
     } finally {

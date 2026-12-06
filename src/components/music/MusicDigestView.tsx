@@ -295,7 +295,7 @@ export function MusicDigestView() {
               Personal Music Digest
             </h1>
             <Link
-              href="/settings"
+              href="/settings/music"
               className="text-xs font-mono text-muted-foreground hover:text-foreground transition-colors duration-150"
             >
               Connector settings →
@@ -466,7 +466,7 @@ export function MusicDigestView() {
                     ) : (
                       <ol className="divide-y divide-border border-b border-border">
                         {(activePeriodBucket.top_artists ?? [])
-                          .slice(0, 20)
+                          .slice(0, 50)
                           .map((artist, idx) => (
                             <li
                               key={`${artist.name}-${idx}`}
@@ -515,7 +515,7 @@ export function MusicDigestView() {
                     ) : (
                       <ol className="divide-y divide-border border-b border-border">
                         {(activePeriodBucket.top_albums ?? [])
-                          .slice(0, 20)
+                          .slice(0, 30)
                           .map((album, idx) => (
                             <li
                               key={`${album.title}-${album.artist}-${idx}`}
@@ -561,7 +561,7 @@ export function MusicDigestView() {
                     ) : (
                       <ol className="divide-y divide-border border-b border-border">
                         {(activePeriodBucket.top_tracks ?? [])
-                          .slice(0, 25)
+                          .slice(0, 50)
                           .map((track, idx) => (
                             <li
                               key={`${track.title}-${track.artist}-${idx}`}
@@ -608,7 +608,7 @@ export function MusicDigestView() {
                     ) : (
                       <ul className="divide-y divide-border border-b border-border">
                         {(activePeriodBucket.top_playlists ?? [])
-                          .slice(0, 20)
+                          .slice(0, 30)
                           .map((pl, idx) => (
                             <li
                               key={`${pl.name}-${idx}`}

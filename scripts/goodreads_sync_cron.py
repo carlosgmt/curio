@@ -21,12 +21,6 @@ SYNC_SECRET_PATH = Path(
         str(Path.home() / "dockermounts/curio/.sync-secret"),
     )
 )
-GOODREADS_ENV_PATH = Path(
-    os.environ.get(
-        "GOODREADS_ENV_PATH",
-        str(Path.home() / "Utilities/secrets/goodreads.env"),
-    )
-)
 LETTERBOXD_ENV_PATH = Path(
     os.environ.get(
         "LETTERBOXD_ENV_PATH",
@@ -101,39 +95,7 @@ def main() -> int:
 
     had_error = False
 
-    # 1. Goodreads Sync
-    gr_env = load_env_file(GOODREADS_ENV_PATH)
-    gr_payload: dict[str, str] = {}
-    if gr_env.get("GOODREADS_USER_ID"):
-        gr_payload["goodreadsUserId"] = gr_env["GOODREADS_USER_ID"]
-    if gr_env.get("GOODREADS_COOKIE"):
-        gr_payload["cookie"] = gr_env["GOODREADS_COOKIE"]
-
-    try:
-        code, body = post_sync("/api/v1/library/goodreads-sync", gr_payload, sync_secret)
-        if code == 200:
-            print(
-                f"[{ts}] Goodreads sync complete: "
-                f"processed={body.get('recordsProcessed', 0)} "
-                f"created={body.get('createdSaves', 0)} "
-                f"updated={body.get('updatedSaves', 0)}"
-            )
-        elif code == 400 and (
-            body.get("code") == "GOODREADS_COOKIE_REQUIRED"
-            or "Valid numeric Goodreads User ID" in str(body.get("error", ""))
-        ):
-            print(f"[{ts}] Goodreads not configured yet; skipping.")
-        else:
-            print(
-                f"[{ts}] Goodreads sync HTTP {code}: {body.get('error', 'unknown error')}",
-                file=sys.stderr,
-            )
-            had_error = True
-    except Exception as err:
-        print(f"[{ts}] Goodreads sync error: {err}", file=sys.stderr)
-        had_error = True
-
-    # 2. Letterboxd Sync
+    # Letterboxd Sync
     lb_env = load_env_file(LETTERBOXD_ENV_PATH)
     lb_payload: dict[str, str] = {}
     if lb_env.get("LETTERBOXD_USERNAME"):

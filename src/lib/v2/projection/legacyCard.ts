@@ -171,6 +171,9 @@ export function toLegacyCardProjectionFromDetails(details: V2ItemDetails): CardD
   }
 
   const preferredOffer = details.offers.find((o) => o.is_preferred === 1) ?? details.offers[0] ?? null;
+  const igObs = details.observations.find((o) => o.source_system === "instagram");
+  const igState = igObs ? safeParseJson<Record<string, unknown>>(igObs.source_state_json, {}) : null;
+  const hasIgState = Boolean(igState && Object.keys(igState).length > 0);
 
   return {
     save: {
@@ -206,6 +209,7 @@ export function toLegacyCardProjectionFromDetails(details: V2ItemDetails): CardD
         v2Kind: item.kind,
         v2Subtype: item.subtype,
         v2Silhouette: item.silhouette,
+        ...(hasIgState ? { instagram: igState } : {}),
         observations: details.observations.map((o) => ({
           sourceSystem: o.source_system,
           sourceRole: o.source_role,

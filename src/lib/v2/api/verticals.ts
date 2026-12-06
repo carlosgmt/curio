@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import type Database from "better-sqlite3";
 import crypto from "crypto";
+import type { ItemKind } from "@/db/v2/facets";
 import { cleanCommercialBookTitle, normalizeDateString, readingStatusToShelf } from "@/lib/books/library";
 import { resolveBook } from "@/lib/enrichment/providers/books";
 import { resolveFilm } from "@/lib/enrichment/providers/cinema";
@@ -7,18 +10,38 @@ import { normalizeEntityString } from "@/lib/enrichment/universalDiscovery";
 import { parseFilmAffinityCSV, parseFilmAffinityHtml } from "@/lib/importers/filmaffinity";
 import { parseGoodreadsCSV } from "@/lib/importers/goodreads";
 import { parseLetterboxdCSV } from "@/lib/importers/letterboxd";
+import { releaseLocalLlmModel } from "@/lib/llm/client";
+import type { SyncFetchFn } from "@/lib/sync/engine";
 import {
   clearInstagramAuthRecord,
   getInstagramAuthRecord,
   setInstagramAuthRecord,
 } from "@/lib/sync/instagramAuthStore";
-import { fetchInstagramSavedPosts } from "@/lib/sync/instagramClient";
+import {
+  fetchInstagramSavedPosts,
+  InstagramAuthExpiredError,
+  InstagramChallengeError,
+  type InstagramSavedPost,
+} from "@/lib/sync/instagramClient";
+import { classifyInstagramPost, type UserBoardHint } from "@/lib/sync/instagramClassifier";
+import {
+  archiveInstagramPostMedia,
+  resolveInstagramMediaBaseDir,
+  type ArchivedInstagramMedia,
+  type ArchivedMediaItem,
+} from "@/lib/sync/instagramMedia";
 import { INSTAGRAM_ROOT_BOARD_SLUG, slugifyCollectionName } from "@/lib/sync/instagram";
 import { handleV2BatchImport, handleV2InstagramImport } from "@/lib/v2/api/capture";
 import type { HandlerResponse } from "@/lib/v2/api/items";
-import { addItemToCollection, createCollection } from "@/lib/v2/collections/service";
+import {
+  addItemToCollection,
+  createCollection,
+  refreshCollectionItemCount,
+} from "@/lib/v2/collections/service";
 import { captureV2Item } from "@/lib/v2/ingest/capture";
+import { upsertCommerceOffer } from "@/lib/v2/ingest/resolver";
 import { archiveItem, getItemDetails, updateItem } from "@/lib/v2/items/service";
+import { mapLegacyTypePathToV2Kind } from "@/lib/v2/projection/archetypeMap";
 import {
   getV2CinemaFilmsPayload,
   getV2LibraryBooksPayload,
@@ -232,10 +255,130 @@ export function handleV2InstagramDelete(db: Database.Database, ownerId: string) 
   return { success: true };
 }
 
+const V2_SILHOUETTE_BY_KIND: Record<ItemKind, string> = {
+  place: "map_pass",
+  recipe: "recipe_card",
+  book: "book_jacket",
+  film: "tall_portrait",
+  game: "tall_portrait",
+  music: "square_sleeve",
+  garment: "garment_hanger",
+  outfit: "outfit_card",
+  wine: "wine_bottle",
+  artwork: "art_frame",
+  note: "quote_card",
+  media_clip: "landscape_label",
+  product: "product_card",
+  software: "product_card",
+  kit: "product_card",
+  creator: "product_card",
+};
+
+function mapIgTypePathToV2(typePath: string): {
+  kind: ItemKind;
+  subtype: string | null;
+  silhouette: string;
+} {
+  const normalized = typePath.trim().toLowerCase();
+  if (normalized === "/product/watch") {
+    return { kind: "product", subtype: "watch", silhouette: "product_card" };
+  }
+  if (normalized === "/product/cosmetics") {
+    return { kind: "product", subtype: "cosmetics", silhouette: "product_card" };
+  }
+  const { kind, subtype } = mapLegacyTypePathToV2Kind(typePath);
+  const silhouette =
+    kind === "media_clip" && subtype === "image"
+      ? "art_frame"
+      : V2_SILHOUETTE_BY_KIND[kind] ?? "product_card";
+  return { kind, subtype, silhouette };
+}
+
+function buildStrictIgFacets(
+  kind: ItemKind,
+  post: InstagramSavedPost,
+  archived: {
+    coverUrl: string | null;
+    videoUrl: string | null;
+    carouselItems: ArchivedMediaItem[];
+  }
+): Record<string, unknown> {
+  if (kind === "media_clip") {
+    const localMediaPaths = Array.from(
+      new Set(
+        [
+          archived.coverUrl,
+          archived.videoUrl,
+          ...archived.carouselItems.map((c) => c.url),
+        ].filter((u): u is string => Boolean(u))
+      )
+    );
+    return {
+      platform: "instagram",
+      authorHandle: post.authorUsername,
+      ...(post.authorFullName ? { authorName: post.authorFullName } : {}),
+      mediaType: post.mediaType,
+      ...(post.caption ? { caption: post.caption } : {}),
+      ...(post.takenAt ? { publishedAt: post.takenAt } : {}),
+      ...(post.location?.name ? { locationName: post.location.name } : {}),
+      ...(localMediaPaths.length > 0 ? { localMediaPaths } : {}),
+    };
+  }
+  if (kind === "place") {
+    const cityVal = post.location?.city || post.location?.name;
+    return {
+      ...(post.location?.address ? { address: post.location.address } : {}),
+      ...(cityVal ? { city: cityVal } : {}),
+      ...(typeof post.location?.lat === "number" ? { lat: post.location.lat } : {}),
+      ...(typeof post.location?.lng === "number" ? { lng: post.location.lng } : {}),
+    };
+  }
+  if (kind === "note") {
+    return {
+      ...(post.caption ? { quoteText: post.caption.slice(0, 400) } : {}),
+    };
+  }
+  return {};
+}
+
+function isRemoteExpiringIgUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  if (/^https?:\/\/[^/]*(?:fbcdn\.net|cdninstagram\.com)/i.test(url)) return true;
+  return !url.startsWith("/curio/api/v1/media/instagram/");
+}
+
+function needsStubRepair(row: {
+  kind: string;
+  subtype: string | null;
+  hero_image_url: string | null;
+  tag_count: number;
+}): boolean {
+  if (!row.hero_image_url || isRemoteExpiringIgUrl(row.hero_image_url)) {
+    return true;
+  }
+  return row.kind === "media_clip" && row.subtype === "social_post" && row.tag_count === 0;
+}
+
+function hostnameLabel(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).hostname.replace(/^www\./i, "") || "Link";
+  } catch {
+    return "Link";
+  }
+}
+
 export async function handleV2InstagramPost(
   db: Database.Database,
   ownerId: string,
-  body: Record<string, any>
+  body: Record<string, any>,
+  opts?: {
+    fetchFn?: SyncFetchFn;
+    mediaFetchFn?: SyncFetchFn;
+    delayFn?: (ms: number) => Promise<void>;
+    mediaBaseDir?: string;
+    skipMediaArchive?: boolean;
+    preloadedPosts?: InstagramSavedPost[];
+  }
 ): Promise<HandlerResponse> {
   if (body?.exportJson !== undefined) {
     const res = await handleV2InstagramImport(db, ownerId, body.exportJson);
@@ -264,7 +407,7 @@ export async function handleV2InstagramPost(
   }
 
   const existingAuth = getInstagramAuthRecord(ownerId);
-  if (!existingAuth?.cookie) {
+  if (!opts?.preloadedPosts && !existingAuth?.cookie) {
     return {
       status: 400,
       body: {
@@ -275,13 +418,106 @@ export async function handleV2InstagramPost(
     };
   }
 
-  const fetched = await fetchInstagramSavedPosts(existingAuth, {
-    maxPages: typeof body?.maxPages === "number" ? body.maxPages : 5,
-    startMaxId:
-      typeof body?.startMaxId === "string" && body.startMaxId.trim()
-        ? body.startMaxId.trim()
-        : null,
-  });
+  interface ExistingIgRow {
+    shortcode: string;
+    item_id: string;
+    kind: string;
+    subtype: string | null;
+    hero_image_url: string | null;
+    tag_count: number;
+    obs_source_state: string | null;
+  }
+
+  const existingRows = db
+    .prepare(
+      `SELECT idf.value AS shortcode, i.id AS item_id, i.kind, i.subtype, i.hero_image_url,
+              (SELECT COUNT(*) FROM item_tags t WHERE t.item_id = i.id) AS tag_count,
+              (SELECT o.source_state_json FROM item_observations o
+               WHERE o.item_id = i.id AND o.owner_id = idf.owner_id AND o.source_system = 'instagram'
+               LIMIT 1) AS obs_source_state
+       FROM item_identifiers idf
+       JOIN items i ON i.id = idf.item_id
+       WHERE idf.owner_id = ? AND idf.namespace = 'ig_shortcode' AND i.archived_at IS NULL`
+    )
+    .all(ownerId) as ExistingIgRow[];
+
+  const existingByShortcode = new Map<string, ExistingIgRow>();
+  const knownShortcodes = new Set<string>();
+  for (const row of existingRows) {
+    if (!row.shortcode) continue;
+    existingByShortcode.set(row.shortcode, row);
+    if (!needsStubRepair(row)) {
+      knownShortcodes.add(row.shortcode);
+    }
+  }
+
+  const manualCollections = db
+    .prepare(
+      `SELECT slug, title FROM collections
+       WHERE owner_id = ? AND query_spec_json IS NULL`
+    )
+    .all(ownerId) as UserBoardHint[];
+
+  const manualUserBoards = manualCollections.filter(
+    (c) =>
+      c.slug !== INSTAGRAM_ROOT_BOARD_SLUG &&
+      !c.slug.startsWith("instagram-") &&
+      !c.slug.startsWith("ig-")
+  );
+  const manualBoardSlugSet = new Set(manualUserBoards.map((b) => b.slug));
+
+  let posts: InstagramSavedPost[];
+  let pagesFetched = 0;
+  let stoppedEarly = false;
+  let nextMaxId: string | null = null;
+  let moreAvailable = false;
+
+  try {
+    if (opts?.preloadedPosts) {
+      posts = opts.preloadedPosts;
+    } else {
+      const fetched = await fetchInstagramSavedPosts(existingAuth!, {
+        maxPages: typeof body?.maxPages === "number" ? body.maxPages : 5,
+        startMaxId:
+          typeof body?.startMaxId === "string" && body.startMaxId.trim()
+            ? body.startMaxId.trim()
+            : null,
+        knownShortcodes,
+        incremental: body?.incremental !== false,
+        fetchFn: opts?.fetchFn,
+        delayFn: opts?.delayFn,
+        onCookieUpdate: (mergedCookie) => {
+          setInstagramAuthRecord(ownerId, {
+            cookie: mergedCookie,
+            igUsername: existingAuth?.igUsername,
+          });
+        },
+      });
+      posts = fetched.posts;
+      pagesFetched = fetched.pagesFetched;
+      stoppedEarly = fetched.stoppedEarly;
+      nextMaxId = fetched.nextMaxId;
+      moreAvailable = fetched.moreAvailable;
+    }
+  } catch (err) {
+    if (err instanceof InstagramAuthExpiredError) {
+      upsertV2ConnectorState(db, ownerId, "instagram", {
+        status: "expired",
+        lastError: err.message,
+      });
+    } else if (err instanceof InstagramChallengeError) {
+      upsertV2ConnectorState(db, ownerId, "instagram", {
+        status: "challenge",
+        lastError: err.message,
+      });
+    } else {
+      upsertV2ConnectorState(db, ownerId, "instagram", {
+        status: "error",
+        lastError: err instanceof Error ? err.message : "Instagram sync failed",
+      });
+    }
+    throw err;
+  }
 
   const existingParent = db
     .prepare(`SELECT id FROM collections WHERE owner_id = ? AND slug = 'instagram-saves' LIMIT 1`)
@@ -295,59 +531,246 @@ export async function handleV2InstagramPost(
         querySpec: { sources: ["instagram"] },
       }).id;
 
+  const mediaBaseDir = resolveInstagramMediaBaseDir(opts?.mediaBaseDir);
+  const maxNewItems =
+    typeof body?.maxNewItems === "number"
+      ? Math.max(1, body.maxNewItems)
+      : opts?.preloadedPosts
+      ? Number.POSITIVE_INFINITY
+      : 25;
+
   let createdSaves = 0;
   let updatedSaves = 0;
-  for (const post of fetched.posts) {
-    const res = await captureV2Item(db, {
-      ownerId,
-      channel: "sync",
-      sourceSystem: "instagram",
-      externalId: post.shortcode,
-      kind: "media_clip",
-      subtype: "social_post",
-      silhouette: "art_frame",
-      title:
-        post.caption?.slice(0, 90) ||
-        `@${post.authorUsername} (${post.shortcode})`,
-      summary: post.caption || null,
-      brandOrCreator: `@${post.authorUsername}`,
-      heroImageUrl: post.coverUrl ?? null,
-      canonicalUrl: post.permalink,
-      sourceUrl: post.permalink,
-      facets: {
-        platform: "instagram",
-        authorHandle: post.authorUsername,
-        authorName: post.authorFullName ?? undefined,
-        mediaType: post.mediaType,
-        caption: post.caption || undefined,
-      },
-      identifiers: [{ namespace: "ig_shortcode", value: post.shortcode }],
-    });
-    if (res.action === "created") createdSaves++;
-    else updatedSaves++;
+  let repairedSaves = 0;
+  let mediaArchivedCount = 0;
+  let newItemsProcessed = 0;
+  let hasMoreUnprocessed = false;
+  let usedLlmInBatch = false;
 
-    for (const col of post.collections) {
-      const colSlug = `ig-${slugifyCollectionName(col.name)}`;
-      const found = db
-        .prepare(`SELECT id FROM collections WHERE owner_id = ? AND slug = ? LIMIT 1`)
-        .get(ownerId, colSlug) as { id: string } | undefined;
-      const colId = found
-        ? found.id
-        : createCollection(db, ownerId, {
-            title: col.name,
-            slug: colSlug,
-            parentId: rootId,
-            visibility: "PRIVATE",
-          }).id;
-      addItemToCollection(db, colId, res.details.item.id);
+  try {
+    for (const post of posts) {
+      const existing = existingByShortcode.get(post.shortcode);
+      const repairExisting = Boolean(existing && needsStubRepair(existing));
+
+      if (!existing && newItemsProcessed >= maxNewItems) {
+        hasMoreUnprocessed = true;
+        continue;
+      }
+      if (!existing) {
+        newItemsProcessed++;
+      }
+
+      const safeCode = post.shortcode.replace(/[^A-Za-z0-9_-]/g, "") || "post";
+      const hasMediaOnDisk = fs.existsSync(path.join(/*turbopackIgnore: true*/ mediaBaseDir, safeCode));
+      const shouldArchiveMedia =
+        !opts?.skipMediaArchive &&
+        Boolean(post.coverUrl || post.videoUrl || post.carouselAssets.length > 0) &&
+        (!existing ||
+          !existing.hero_image_url?.startsWith("/curio/api/v1/media/instagram/") ||
+          !hasMediaOnDisk);
+
+      let archived: ArchivedInstagramMedia = {
+        coverUrl: null,
+        videoUrl: null,
+        carouselItems: [],
+        bytesWritten: 0,
+        warnings: [],
+      };
+      if (shouldArchiveMedia) {
+        archived = await archiveInstagramPostMedia(post, {
+          fetchFn: opts?.mediaFetchFn ?? opts?.fetchFn,
+          baseDir: mediaBaseDir,
+        });
+        if (archived.bytesWritten > 0) {
+          mediaArchivedCount++;
+        }
+      }
+
+      const preservedCoverUrl =
+        archived.coverUrl ??
+        (existing?.hero_image_url?.startsWith("/curio/api/v1/media/instagram/")
+          ? existing.hero_image_url
+          : null) ??
+        post.coverUrl ??
+        null;
+
+      const igSourceState: Record<string, unknown> = {
+        shortcode: post.shortcode,
+        mediaPk: post.mediaPk,
+        permalink: post.permalink,
+        mediaType: post.mediaType,
+        productType: post.productType ?? null,
+        authorUsername: post.authorUsername,
+        authorFullName: post.authorFullName ?? null,
+        caption: post.caption || "",
+        takenAt: post.takenAt ?? null,
+        savedAt: post.savedAt ?? null,
+        collections: post.collections,
+        coverUrl: preservedCoverUrl,
+        videoUrl: archived.videoUrl ?? null,
+        carouselItems: archived.carouselItems,
+        externalLinks: post.externalLinks,
+        location: post.location ?? null,
+        audioTitle: post.audioTitle ?? null,
+        audioArtist: post.audioArtist ?? null,
+      };
+
+      const offers: Array<{
+        merchantName: string;
+        offerUrl: string;
+        isPreferred?: boolean;
+      }> = [
+        {
+          merchantName: "Instagram",
+          offerUrl: post.permalink,
+          isPreferred: post.externalLinks.length === 0,
+        },
+        ...post.externalLinks.map((url) => ({
+          merchantName: hostnameLabel(url),
+          offerUrl: url,
+        })),
+      ];
+
+      let itemId: string;
+      let suggestedBoardSlug: string | null = null;
+
+      if (!existing) {
+        const classified = await classifyInstagramPost(post, manualUserBoards);
+        if (classified.usedLlm) usedLlmInBatch = true;
+        const { kind, subtype, silhouette } = mapIgTypePathToV2(classified.typePath);
+        const facets = buildStrictIgFacets(kind, post, archived);
+
+        const res = await captureV2Item(db, {
+          ownerId,
+          channel: "sync",
+          sourceSystem: "instagram",
+          externalId: post.shortcode,
+          kind,
+          subtype,
+          silhouette,
+          title: classified.title,
+          summary: classified.summary,
+          brandOrCreator: classified.brandOrCreator,
+          heroImageUrl: archived.coverUrl ?? post.coverUrl ?? null,
+          canonicalUrl: post.permalink,
+          sourceUrl: post.permalink,
+          stance: classified.wishlist ? "wishlist" : "saved_ref",
+          facets,
+          tags: classified.tags,
+          identifiers: [{ namespace: "ig_shortcode", value: post.shortcode }],
+          offers,
+          sourceState: igSourceState,
+        });
+        if (res.action === "created") createdSaves++;
+        else updatedSaves++;
+        itemId = res.details.item.id;
+        suggestedBoardSlug = classified.suggestedBoardSlug;
+      } else if (repairExisting) {
+        const classified = await classifyInstagramPost(post, manualUserBoards);
+        if (classified.usedLlm) usedLlmInBatch = true;
+        const { kind, subtype, silhouette } = mapIgTypePathToV2(classified.typePath);
+        const facets = buildStrictIgFacets(kind, post, archived);
+
+        updateItem(
+          db,
+          existing.item_id,
+          ownerId,
+          {
+            kind,
+            subtype,
+            silhouette,
+            title: classified.title,
+            summary: classified.summary,
+            brandOrCreator: classified.brandOrCreator,
+            heroImageUrl: archived.coverUrl ?? existing.hero_image_url ?? post.coverUrl ?? null,
+            stance: classified.wishlist ? "wishlist" : "saved_ref",
+            facetsPatch: facets,
+            tags: classified.tags,
+          },
+          { source: "sync", sourceSystem: "instagram" }
+        );
+        db.prepare(
+          `UPDATE item_observations SET source_state_json = ?, last_synced_at = datetime('now')
+           WHERE owner_id = ? AND item_id = ? AND source_system = 'instagram'`
+        ).run(JSON.stringify(igSourceState), ownerId, existing.item_id);
+        for (const off of offers) {
+          upsertCommerceOffer(db, {
+            itemId: existing.item_id,
+            merchantName: off.merchantName,
+            offerUrl: off.offerUrl,
+            isPreferred: off.isPreferred,
+          });
+        }
+        repairedSaves++;
+        updatedSaves++;
+        itemId = existing.item_id;
+        suggestedBoardSlug = classified.suggestedBoardSlug;
+      } else {
+        if (archived.coverUrl && !existing.hero_image_url?.startsWith("/curio/api/v1/media/instagram/")) {
+          updateItem(
+            db,
+            existing.item_id,
+            ownerId,
+            { heroImageUrl: archived.coverUrl },
+            { source: "sync", sourceSystem: "instagram" }
+          );
+        }
+        if (!existing.obs_source_state || existing.obs_source_state === "{}") {
+          db.prepare(
+            `UPDATE item_observations SET source_state_json = ?, last_synced_at = datetime('now')
+             WHERE owner_id = ? AND item_id = ? AND source_system = 'instagram'`
+          ).run(JSON.stringify(igSourceState), ownerId, existing.item_id);
+        }
+        updatedSaves++;
+        itemId = existing.item_id;
+      }
+
+      for (const col of post.collections) {
+        const colSlug = `ig-${slugifyCollectionName(col.name)}`;
+        const found = db
+          .prepare(`SELECT id FROM collections WHERE owner_id = ? AND slug = ? LIMIT 1`)
+          .get(ownerId, colSlug) as { id: string } | undefined;
+        const colId = found
+          ? found.id
+          : createCollection(db, ownerId, {
+              title: col.name,
+              slug: colSlug,
+              parentId: rootId,
+              visibility: "PRIVATE",
+            }).id;
+        addItemToCollection(db, colId, itemId);
+      }
+
+      if (suggestedBoardSlug && manualBoardSlugSet.has(suggestedBoardSlug)) {
+        const target = db
+          .prepare(`SELECT id FROM collections WHERE owner_id = ? AND slug = ? LIMIT 1`)
+          .get(ownerId, suggestedBoardSlug) as { id: string } | undefined;
+        if (target) {
+          addItemToCollection(db, target.id, itemId);
+        }
+      }
+    }
+  } finally {
+    if (usedLlmInBatch) {
+      await releaseLocalLlmModel();
     }
   }
 
+  refreshCollectionItemCount(db, rootId);
+
+  const syncedAt = new Date().toISOString();
   upsertV2ConnectorState(db, ownerId, "instagram", {
     status: "ok",
-    lastSyncedAt: new Date().toISOString(),
+    accountHandle: existingAuth?.igUsername ?? undefined,
+    lastSyncedAt: syncedAt,
     lastError: null,
   });
+
+  try {
+    db.pragma("wal_checkpoint(TRUNCATE)");
+  } catch {
+    // Non-fatal in :memory: or read-only test contexts
+  }
 
   return {
     status: 200,
@@ -355,9 +778,21 @@ export async function handleV2InstagramPost(
       success: true,
       mode: "cookie",
       boardSlug: INSTAGRAM_ROOT_BOARD_SLUG,
-      fetchedCount: fetched.posts.length,
+      recordsProcessed: posts.length,
+      fetchedCount: posts.length,
       createdSaves,
       updatedSaves,
+      repairedSaves,
+      syncedAt,
+      meta: {
+        pagesFetched,
+        stoppedEarly,
+        nextMaxId,
+        moreAvailable,
+        mediaArchivedCount,
+        newItemsProcessed,
+        hasMoreUnprocessed,
+      },
     },
   };
 }

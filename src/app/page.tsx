@@ -2383,6 +2383,15 @@ export default function Home() {
                     </button>
                   )}
 
+                  {(activeListSlug === "music" || activeListSlug === "music-digest") && (
+                    <Link
+                      href="/music"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors"
+                    >
+                      <span>Music Digest →</span>
+                    </Link>
+                  )}
+
                   {hasMenuActions && (
                     <div className="relative">
                       <button

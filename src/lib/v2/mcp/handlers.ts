@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { ItemKind } from "@/db/v2/facets";
+import { handleV2MusicDigestGet } from "@/lib/v2/api/musicDigest";
 import { captureV2Item } from "@/lib/v2/ingest/capture";
 import { mapLegacyTypePathToV2Kind, mapV2KindToLegacy } from "@/lib/v2/projection/archetypeMap";
 import type { OllamaEmbedClient } from "@/lib/v2/search/ollama";
@@ -15,6 +16,8 @@ export { mapLegacyTypePathToV2Kind };
 
 export function resolveV2ItemMcpDomain(item: {
   kind: string;
+  subtype?: string | null;
+  primaryDomain?: string | null;
   stance?: string;
   isEncrypted?: number | boolean;
 }): McpDomainId | null {
@@ -29,6 +32,11 @@ export function resolveV2ItemMcpDomain(item: {
       return "films";
     case "music":
       return "music";
+    case "creator":
+      if (item.subtype === "musician" || item.primaryDomain === "music") {
+        return "music";
+      }
+      return item.stance === "owned" ? "myStuff" : null;
     case "recipe":
       return "recipes";
     case "place":
@@ -144,9 +152,16 @@ export async function handleV2McpSearch(
     client: options?.client,
   });
 
-  const allowMatch = (item: { kind: string; stance: string }) => {
+  const allowMatch = (item: {
+    kind: string;
+    subtype?: string | null;
+    primaryDomain?: string | null;
+    stance: string;
+  }) => {
     const domain = resolveV2ItemMcpDomain({
       kind: item.kind,
+      subtype: item.subtype,
+      primaryDomain: item.primaryDomain,
       stance: item.stance,
       isEncrypted: false,
     });
@@ -323,5 +338,58 @@ export function getV2TelemetryCounts(db: Database.Database) {
     embeddings: count(`SELECT count(*) c FROM item_embeddings`),
     collections: count(`SELECT count(*) c FROM collections`),
     observations: count(`SELECT count(*) c FROM item_observations WHERE deleted_upstream_at IS NULL`),
+  };
+}
+
+export function handleV2McpMusicDigest(
+  db: Database.Database,
+  userId: string,
+  args: {
+    period?: "4w" | "6m" | "all";
+    includeDiscovery?: boolean;
+    includeConcerts?: boolean;
+    limit?: number;
+  },
+  scopes: McpScopeMap = DEFAULT_MCP_SCOPES
+) {
+  if (!scopes.music) {
+    return {
+      schemaVersion: 2,
+      blocked: true as const,
+      reason: "MCP scope 'music' is locked in Curio Settings.",
+    };
+  }
+
+  const digest = handleV2MusicDigestGet(db, userId);
+  const period = args.period ?? "4w";
+  const limit = Math.max(1, Math.min(args.limit ?? 20, 50));
+  const bucket = digest.periods[period] ?? digest.periods.all ?? {};
+
+  return {
+    schemaVersion: 2,
+    blocked: false as const,
+    period,
+    updatedAt: digest.updatedAt,
+    lastSyncedAt: digest.lastSyncedAt,
+    connectorStatus: digest.connectorStatus,
+    topGenres: (bucket.top_genres ?? []).slice(0, limit),
+    topArtists: (bucket.top_artists ?? []).slice(0, limit),
+    topAlbums: (bucket.top_albums ?? []).slice(0, limit),
+    topTracks: (bucket.top_tracks ?? []).slice(0, limit),
+    topPlaylists: (bucket.top_playlists ?? []).slice(0, limit),
+    ...(args.includeDiscovery !== false
+      ? {
+          discoveryPicks: digest.discoveryPicks
+            .filter((d) => d.status !== "dismissed")
+            .slice(0, limit),
+        }
+      : {}),
+    ...(args.includeConcerts !== false
+      ? {
+          concerts: digest.concerts
+            .filter((c) => c.status !== "dismissed")
+            .slice(0, limit),
+        }
+      : {}),
   };
 }

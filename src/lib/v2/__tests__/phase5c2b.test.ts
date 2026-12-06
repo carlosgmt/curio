@@ -84,6 +84,7 @@ describe("Curio v2 Sub-Phase 5C-2B: Verticals, Graph/Export & Honest UI", () => 
       "chef",
       "letterboxd",
       "instagram",
+      "music_digest",
     ]);
 
     try {

@@ -97,6 +97,10 @@ export const WORK_UNIQUE_NAMESPACES = [
   "wikipedia",
   "osm_id",
   "spotify_album",
+  "spotify_artist",
+  "spotify_track",
+  "ytmusic_video",
+  "mbid_artist",
   "mbid_release_group",
   "isrc",
   "igdb_id",
@@ -124,6 +128,8 @@ export const NON_UNIQUE_NAMESPACES = [
   "chef_slug",
   "ig_shortcode",
   "url_canonical",
+  "spotify_playlist",
+  "ytmusic_playlist",
 ] as const;
 
 export const IDENTIFIER_NAMESPACES = [

@@ -145,6 +145,7 @@ export default function SettingsPage() {
         purchaseRes,
         chefRes,
         igRes,
+        musicDigestRes,
         grRes,
         lbRes,
         faRes,
@@ -156,6 +157,7 @@ export default function SettingsPage() {
         apiFetch("/api/v1/sync/purchase-hub"),
         apiFetch("/api/v1/sync/chef"),
         apiFetch("/api/v1/sync/instagram"),
+        apiFetch("/api/v1/sync/music-digest"),
         apiFetch("/api/v1/library/goodreads-sync"),
         apiFetch("/api/v1/cinema/letterboxd-sync"),
         apiFetch("/api/v1/cinema/filmaffinity-sync"),
@@ -189,11 +191,12 @@ export default function SettingsPage() {
       const parseJson = async (res: Response): Promise<Record<string, any>> =>
         res.ok ? res.json().catch(() => ({})) : {};
 
-      const [closet, purchase, chef, ig, gr, lb, fa] = await Promise.all([
+      const [closet, purchase, chef, ig, musicDigest, gr, lb, fa] = await Promise.all([
         parseJson(closetRes),
         parseJson(purchaseRes),
         parseJson(chefRes),
         parseJson(igRes),
+        parseJson(musicDigestRes),
         parseJson(grRes),
         parseJson(lbRes),
         parseJson(faRes),
@@ -286,6 +289,30 @@ export default function SettingsPage() {
             : "Not Configured",
           lastSyncedAt: fa.lastSyncedAt || null,
           lastError: fa.lastError || null,
+        },
+        {
+          id: "music-digest",
+          name: "Music Digest (Spotify + YT Music)",
+          description:
+            "Private clean listening digest, discovery queue, and Zürich / Switzerland concerts (kids music excluded).",
+          configured: Boolean(
+            musicDigest.lastSyncedAt ||
+              (musicDigest.connectorStatus?.status &&
+                musicDigest.connectorStatus.status !== "unconfigured")
+          ),
+          needsAttention: musicDigest.connectorStatus?.status === "expired",
+          statusLabel:
+            musicDigest.connectorStatus?.status === "expired"
+              ? "Auth Expired"
+              : musicDigest.lastSyncedAt
+              ? "Connected"
+              : "Not Configured",
+          lastSyncedAt:
+            musicDigest.lastSyncedAt ||
+            musicDigest.connectorStatus?.lastSyncedAt ||
+            null,
+          lastError: musicDigest.connectorStatus?.lastError || null,
+          externalHref: "/curio/music",
         },
       ]);
     } finally {

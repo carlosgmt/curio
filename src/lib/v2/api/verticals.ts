@@ -124,6 +124,7 @@ const V2_SYNC_SOURCES = [
   "chef",
   "letterboxd",
   "instagram",
+  "music_digest",
 ] as const;
 
 export function handleV2SyncListStatuses(db: Database.Database, ownerId: string) {
@@ -159,6 +160,9 @@ export async function handleV2SyncRun(
     }
     if (id === "instagram") {
       return { skipped: true, reason: "use_instagram_sync_endpoint" };
+    }
+    if (id === "music_digest" || id === "music-digest") {
+      return { skipped: true, reason: "push_via_host_music_pipeline" };
     }
     throw new Error(`Unknown sync source: ${id}`);
   };

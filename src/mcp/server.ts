@@ -8,6 +8,7 @@ import {
   getV2TelemetryCounts,
   handleV2McpCapture,
   handleV2McpListBoards,
+  handleV2McpMusicDigest,
   handleV2McpSearch,
   handleV2McpTasteGraph,
 } from "@/lib/v2/mcp/handlers";
@@ -364,6 +365,58 @@ export function createCurioMcpServer() {
       } catch (err: any) {
         return {
           content: [{ type: "text", text: `Error retrieving taste graph: ${err.message || String(err)}` }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  // Tool 6: curio_get_music_digest
+  server.tool(
+    "curio_get_music_digest",
+    "Retrieves the user's clean Spotify & YouTube Music listening digest (kids music excluded), plus optional discovery picks and Zürich/CH concerts, respecting Curio's 'music' MCP scope.",
+    {
+      period: z
+        .enum(["4w", "6m", "all"])
+        .optional()
+        .default("4w")
+        .describe("Listening window: 4w, 6m, or all"),
+      includeDiscovery: z
+        .boolean()
+        .optional()
+        .default(true)
+        .describe("Include active discovery picks"),
+      includeConcerts: z
+        .boolean()
+        .optional()
+        .default(true)
+        .describe("Include upcoming Zürich & Switzerland concerts"),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(50)
+        .optional()
+        .default(20)
+        .describe("Max entries per section (1-50)"),
+    },
+    async (args) => {
+      try {
+        const user = await getOrCreateDefaultUser();
+        if (!shouldUseV2(sqlite, user.id)) {
+          return {
+            content: [{ type: "text", text: "Error: Curio v2 schema required for music digest." }],
+            isError: true,
+          };
+        }
+        const scopeState = await getUserMcpScopes(user.id);
+        const result = handleV2McpMusicDigest(sqlite, user.id, args, scopeState.scopes);
+        return {
+          content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+        };
+      } catch (err: any) {
+        return {
+          content: [{ type: "text", text: `Error retrieving music digest: ${err.message || String(err)}` }],
           isError: true,
         };
       }

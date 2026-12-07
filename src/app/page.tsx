@@ -215,6 +215,8 @@ export default function Home() {
   const [filmSortBy, setFilmSortBy] = useState<"recent" | "dateWatched" | "rating" | "title" | "year">("recent");
   const [isEnrichingFilms, setIsEnrichingFilms] = useState(false);
   const [filmsBannerMsg, setFilmsBannerMsg] = useState<string | null>(null);
+  const [isEnrichingMusic, setIsEnrichingMusic] = useState(false);
+  const [musicBannerMsg, setMusicBannerMsg] = useState<string | null>(null);
   const [openFilmSaveId, setOpenFilmSaveId] = useState<string | null>(null);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [isExhibitionOpen, setIsExhibitionOpen] = useState(false);
@@ -854,11 +856,45 @@ export default function Home() {
     setBoardWishOnly(false);
     setShowBoardActionsMenu(false);
     setShowBoardExtras(false);
+    setMusicBannerMsg(null);
     resetFacetedFilters();
     setIsSelectMode(false);
     setSelectedSaveIds(new Set());
     lastSelectedSaveIdRef.current = null;
   }, [activeListSlug, resetFacetedFilters]);
+
+  const handleEnrichMusic = useCallback(async () => {
+    setShowBoardActionsMenu(false);
+    setIsMobileFilterOpen(false);
+    setIsEnrichingMusic(true);
+    setMusicBannerMsg(null);
+    try {
+      const res = await apiFetch("/api/v1/music/enrich", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ limit: 30 }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const rem =
+          typeof d.remaining === "number" && d.remaining > 0
+            ? ` (${d.remaining} remaining — run again for next batch)`
+            : "";
+        setMusicBannerMsg(
+          `Enriched ${d.enrichedCount ?? 0} of ${d.totalChecked ?? 0} records with covers & metadata${rem}.`
+        );
+        await Promise.all([
+          fetchItems({ reset: true }),
+          fetchLists(),
+          refreshActiveBoard("music"),
+        ]);
+      } else {
+        setMusicBannerMsg(d.error || "Failed to enrich music metadata.");
+      }
+    } finally {
+      setIsEnrichingMusic(false);
+    }
+  }, [fetchItems, fetchLists, refreshActiveBoard]);
 
   useEffect(() => {
     setIsSelectMode(false);
@@ -2616,6 +2652,23 @@ export default function Home() {
                             </>
                           )}
 
+                          {activeListSlug === "music" && (
+                            <button
+                              type="button"
+                              data-testid="enrich-music-btn"
+                              disabled={isEnrichingMusic}
+                              onClick={() => void handleEnrichMusic()}
+                              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-muted text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {isEnrichingMusic ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Sparkles className="w-3 h-3 text-[var(--brand)]" />
+                              )}
+                              <span>{isEnrichingMusic ? "Enriching Music..." : "Enrich Covers & Metadata"}</span>
+                            </button>
+                          )}
+
                           {isMyStuffDescendant && (
                             <>
                               <button
@@ -2943,6 +2996,19 @@ export default function Home() {
                 </>
               );
             })()}
+
+            {activeListSlug === "music" && musicBannerMsg && (
+              <div className="mb-4 flex items-center justify-between gap-2 px-4 py-2 rounded-2xl bg-[var(--brand-soft)] border border-[var(--brand)]/30 text-xs font-mono text-foreground">
+                <span>{musicBannerMsg}</span>
+                <button
+                  type="button"
+                  onClick={() => setMusicBannerMsg(null)}
+                  className="text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
 
             {/* Books Sub-Board Filter Bar & Telemetry (when on Books board) */}
             {activeListSlug === "books" && booksBoardData && (
@@ -4432,6 +4498,21 @@ export default function Home() {
                     <span>Sync Letterboxd</span>
                   </button>
                 </>
+              )}
+              {activeListSlug === "music" && (
+                <button
+                  type="button"
+                  disabled={isEnrichingMusic}
+                  onClick={() => void handleEnrichMusic()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-foreground cursor-pointer disabled:opacity-50"
+                >
+                  {isEnrichingMusic ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5 text-[var(--brand)]" />
+                  )}
+                  <span>{isEnrichingMusic ? "Enriching Music..." : "Enrich Covers & Metadata"}</span>
+                </button>
               )}
               {isClosetDescendant && (
                 <button

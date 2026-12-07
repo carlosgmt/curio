@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { ArrowLeft, ArrowRight, Box, Eye, RefreshCw, RotateCcw } from "lucide-react";
 import type { CardData } from "@/components/cards/PolymorphicCard";
 import type { VirtualBookshelfItem } from "./VirtualBookshelf3D";
+import { VinylCrateLayout } from "./VinylCrateLayout";
 import { HairlineTickRuler } from "@/components/ui/HairlineTickRuler";
 
 const VirtualBookshelf3D = dynamic(() => import("./VirtualBookshelf3D"), {
@@ -249,6 +250,17 @@ export function ShelfLayout({
     },
     [safeIdx, setActiveByIndex]
   );
+
+  if (isVinylCrate) {
+    return (
+      <VinylCrateLayout
+        items={items}
+        onOpenObject={onOpenObject}
+        shelfLabel={shelfLabel === "CURIO PRESS ARCHIVE" ? "CURIO VINYL CRATE" : shelfLabel}
+        compact={compact}
+      />
+    );
+  }
 
   if (items.length === 0 || !activeCard || !activeMeta || !activeSpec) {
     return (

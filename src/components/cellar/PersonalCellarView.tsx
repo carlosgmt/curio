@@ -8,8 +8,10 @@ import {
   Film,
   Gift,
   GlassWater,
+  LayoutGrid,
   Minus,
   Plus,
+  Rows3,
   Search,
   SlidersHorizontal,
   UtensilsCrossed,
@@ -22,6 +24,7 @@ import { StudioMediaWell } from "@/components/cards/StudioMediaWell";
 import { CardLightboxModal } from "@/components/lightbox/CardLightboxModal";
 import { CurioMark } from "@/components/layout/CurioLogo";
 import { AuthModal } from "@/components/auth/AuthModal";
+import { CellarRackLayout } from "./CellarRackLayout";
 import type {
   CellarStats,
   CellarWineView,
@@ -67,6 +70,7 @@ export function PersonalCellarView() {
   const [sortBy, setSortBy] = useState<CellarSort>("aging");
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"grid" | "rack">("grid");
 
   // Busy states
   const [busyWineId, setBusyWineId] = useState<string | null>(null);
@@ -135,6 +139,26 @@ export function PersonalCellarView() {
   useEffect(() => {
     void fetchCellar();
   }, [fetchCellar]);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("curio_cellar_view_mode");
+      if (saved === "grid" || saved === "rack") {
+        setViewMode(saved);
+      }
+    } catch {
+      // ignore storage access issues
+    }
+  }, []);
+
+  const handleSetViewMode = useCallback((mode: "grid" | "rack") => {
+    setViewMode(mode);
+    try {
+      window.localStorage.setItem("curio_cellar_view_mode", mode);
+    } catch {
+      // ignore storage access issues
+    }
+  }, []);
 
   useEffect(() => {
     const dlg = eventDialogRef.current;
@@ -532,6 +556,42 @@ export function PersonalCellarView() {
                   );
                 })}
               </div>
+
+              <div
+                className="inline-flex rounded-full border border-border bg-card p-0.5 text-xs"
+                role="group"
+                aria-label="Cellar view mode"
+              >
+                <button
+                  type="button"
+                  data-testid="cellar-view-grid"
+                  aria-pressed={viewMode === "grid"}
+                  onClick={() => handleSetViewMode("grid")}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium transition-colors duration-150 cursor-pointer ${
+                    viewMode === "grid"
+                      ? "bg-foreground text-background"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <LayoutGrid className="w-3 h-3" aria-hidden="true" />
+                  <span>Grid</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="cellar-view-rack"
+                  aria-pressed={viewMode === "rack"}
+                  onClick={() => handleSetViewMode("rack")}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-medium transition-colors duration-150 cursor-pointer ${
+                    viewMode === "rack"
+                      ? "bg-foreground text-background"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Rows3 className="w-3 h-3" aria-hidden="true" />
+                  <span>Rack</span>
+                </button>
+              </div>
+
               {stats && (stats.drankCount > 0 || stats.giftedCount > 0) && (
                 <div className="text-xs font-mono tabular-nums text-muted-foreground">
                   {stats.drankCount} drank · {stats.giftedCount} gifted
@@ -668,6 +728,14 @@ export function PersonalCellarView() {
                 : "Try clearing a filter or searching by region, grape, or food pairing."}
             </p>
           </div>
+        ) : viewMode === "rack" ? (
+          <CellarRackLayout
+            wines={filteredWines}
+            busyWineId={busyWineId}
+            onSelectWine={(wine) => setLightboxCard(wine.card)}
+            onAdjustBottle={handleAdjustBottle}
+            onOpenEventDialog={openEventDialog}
+          />
         ) : (
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredWines.map((wine) => {

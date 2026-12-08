@@ -159,16 +159,17 @@ const AGING_BY_SLUG: Record<string, AgingOverride> = {
 };
 
 function parseCsvRows(text: string): Array<Record<string, string>> {
+  const cleanText = text.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
   let inQuotes = false;
 
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
+  for (let i = 0; i < cleanText.length; i++) {
+    const ch = cleanText[i];
     if (inQuotes) {
       if (ch === '"') {
-        if (text[i + 1] === '"') {
+        if (cleanText[i + 1] === '"') {
           field += '"';
           i++;
         } else {
@@ -251,8 +252,12 @@ function slugifyWineKey(input: string): string {
     .slice(0, 96);
 }
 
+function unescapeMarkdownPunctuation(val: string): string {
+  return val.replace(/\\#/g, "#").replace(/\\~/g, "~");
+}
+
 function cleanOptionalText(val: string | undefined): string | null {
-  const s = (val ?? "").trim();
+  const s = unescapeMarkdownPunctuation((val ?? "").trim());
   if (!s) return null;
   const lower = s.toLowerCase();
   if (
@@ -265,6 +270,28 @@ function cleanOptionalText(val: string | undefined): string | null {
     return null;
   }
   return s;
+}
+
+function buildDrunkEventNote(row: Record<string, string>): string {
+  const venue = cleanOptionalText(row["Venue"]);
+  const location = cleanOptionalText(row["Location"]);
+  const occasion = cleanOptionalText(row["Occasion / Companions"]);
+  const place = [venue, location].filter(Boolean).join(", ");
+  const rawNote = cleanOptionalText(row["Notes"]);
+
+  const isRedundantPlaceNote =
+    Boolean(place) &&
+    Boolean(rawNote) &&
+    (/^Photographed\s+(?:at|in|on\s+the\s+table\s+in)\s+[^.;]+[. ]*$/i.test(rawNote!) ||
+      rawNote === "Photographed in Zürich alongside 3 other Spanish wines.");
+  const extraNote = isRedundantPlaceNote ? null : rawNote;
+
+  const header = [place, occasion].filter(Boolean).join(" — ");
+  return (
+    [header, extraNote].filter(Boolean).join(" · ").slice(0, 580) ||
+    cleanOptionalText(row["Status"]) ||
+    "Drunk"
+  );
 }
 
 function getArg(flag: string, fallback?: string): string | undefined {
@@ -354,6 +381,7 @@ async function importDrunkLogCsv(baseUrl: string, token: string, drunkCsvPath: s
   let winesCreated = 0;
   let winesDeduped = 0;
   let eventsCreated = 0;
+  let eventsUpdated = 0;
   let eventsSkipped = 0;
 
   for (const row of rows) {
@@ -409,8 +437,7 @@ async function importDrunkLogCsv(baseUrl: string, token: string, drunkCsvPath: s
 
     const rawDate = (row["Photo Date (Assumed Date Drunk)"] || "").trim();
     const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : new Date().toISOString().slice(0, 10);
-    const noteParts = [cleanOptionalText(row["Notes"]), cleanOptionalText(row["Status"])].filter(Boolean);
-    const note = noteParts.join(" · ").slice(0, 580) || "Drunk";
+    const note = buildDrunkEventNote(row);
 
     const existingEvents = Array.isArray(body.wine.cellarEvents) ? body.wine.cellarEvents : [];
     const alreadyLogged = existingEvents.some(
@@ -419,6 +446,26 @@ async function importDrunkLogCsv(baseUrl: string, token: string, drunkCsvPath: s
     if (alreadyLogged) {
       eventsSkipped++;
       continue;
+    }
+
+    const staleEvents = existingEvents.filter(
+      (ev: any) => ev?.type === "drank" && ev?.date === date && (ev?.actor === "import" || !ev?.actor)
+    );
+    for (const stale of staleEvents) {
+      const delRes = await fetch(
+        `${baseUrl}/api/v1/internal/cellar/wines/${encodeURIComponent(body.wine.id)}/events?eventId=${encodeURIComponent(stale.id)}&restoreQty=false`,
+        {
+          method: "DELETE",
+          headers: {
+            "X-Instinct-Internal-Auth": token,
+            "X-Instinct-Principal": "carlos",
+          },
+        }
+      );
+      if (!delRes.ok) {
+        const delBody = await delRes.text().catch(() => "");
+        throw new Error(`Failed deleting stale event ${stale.id} for ${slug} (${delRes.status}): ${delBody}`);
+      }
     }
 
     const evRes = await fetch(
@@ -443,12 +490,17 @@ async function importDrunkLogCsv(baseUrl: string, token: string, drunkCsvPath: s
     if (!evRes.ok) {
       throw new Error(`Drunk-log event failed for ${slug} (${evRes.status}): ${JSON.stringify(evBody)}`);
     }
-    eventsCreated++;
-    console.log(`DRANK_EVENT ${date} ${slug}`);
+    if (staleEvents.length > 0) {
+      eventsUpdated++;
+      console.log(`DRANK_EVENT_UPDATED ${date} ${slug}`);
+    } else {
+      eventsCreated++;
+      console.log(`DRANK_EVENT ${date} ${slug}`);
+    }
   }
 
   console.log(
-    `Drunk CSV: winesCreated=${winesCreated}, winesDeduped=${winesDeduped}, eventsCreated=${eventsCreated}, eventsSkipped=${eventsSkipped}, rows=${rows.length}`
+    `Drunk CSV: winesCreated=${winesCreated}, winesDeduped=${winesDeduped}, eventsCreated=${eventsCreated}, eventsUpdated=${eventsUpdated}, eventsSkipped=${eventsSkipped}, rows=${rows.length}`
   );
 }
 

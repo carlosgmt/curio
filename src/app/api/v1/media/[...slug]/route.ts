@@ -5,6 +5,7 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { db, globalEntities, listItems, smartLists, sqlite, users, userSaves, type GlobalEntity } from "@/db";
 import { shouldUseV2 } from "@/db/v2/runtime";
 import { requireAuth, AuthError } from "@/lib/auth/service";
+import { verifyInternalCellarAuth } from "@/lib/v2/api/internalAuth";
 import { matchesAutoRules } from "@/lib/lists/service";
 import { isV2PublicBoardMediaAllowed } from "@/lib/v2/api/media";
 
@@ -352,17 +353,23 @@ async function resolveMediaRequest(
   }
 
   let isPublicFallback = false;
-  try {
-    await requireAuth(req);
-  } catch (authErr) {
-    if (authErr instanceof AuthError) {
-      const allowed = await isPublicBoardMediaAllowed(sanitizedSlug);
-      if (!allowed) {
+  const isScopedWineInternalAuth =
+    sanitizedSlug.length === 2 &&
+    sanitizedSlug[0] === "wines" &&
+    verifyInternalCellarAuth(req).ok;
+  if (!isScopedWineInternalAuth) {
+    try {
+      await requireAuth(req);
+    } catch (authErr) {
+      if (authErr instanceof AuthError) {
+        const allowed = await isPublicBoardMediaAllowed(sanitizedSlug);
+        if (!allowed) {
+          throw authErr;
+        }
+        isPublicFallback = true;
+      } else {
         throw authErr;
       }
-      isPublicFallback = true;
-    } else {
-      throw authErr;
     }
   }
   const cacheControl = isPublicFallback ? "private, max-age=300" : "private, max-age=86400";

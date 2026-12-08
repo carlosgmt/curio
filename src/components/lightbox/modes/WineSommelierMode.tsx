@@ -13,6 +13,9 @@ import {
   RotateCcw,
   Plus,
   Minus,
+  Gift,
+  GlassWater,
+  Sparkles,
 } from "lucide-react";
 import { apiFetch } from "@/lib/apiClient";
 import type { CulturalModeProps } from "./CinemaCulturalMode";
@@ -23,9 +26,24 @@ export interface TastingLogEntry {
   score?: number;
 }
 
+export interface CellarEventEntry {
+  id: string;
+  type: "drank" | "gifted";
+  date: string;
+  note?: string;
+  score?: number;
+  recipient?: string;
+  recipeSlug?: string;
+  recipeTitle?: string;
+}
+
 export interface WineSommelierModeProps extends CulturalModeProps {
   readOnly?: boolean;
-  onWineUpdated?: (patch: { bottleQty?: number; tastingLogs?: TastingLogEntry[] }) => void;
+  onWineUpdated?: (patch: {
+    bottleQty?: number;
+    tastingLogs?: TastingLogEntry[];
+    cellarEvents?: CellarEventEntry[];
+  }) => void;
   onQuickLink?: (relationType: "PAIRS_WITH" | "CONSUMED_AT") => void;
 }
 
@@ -96,19 +114,36 @@ export function WineSommelierMode({
     ? data.cellarPairings.filter((p: unknown): p is string => typeof p === "string" && p.trim().length > 0)
     : [];
 
+  const agingClass =
+    data.agingClass === "improve" || data.agingClass === "peak" || data.agingClass === "fresh"
+      ? data.agingClass
+      : null;
+  const peakWindow = typeof data.peakWindow === "string" && data.peakWindow ? data.peakWindow : null;
+  const agingNote = typeof data.agingNote === "string" && data.agingNote ? data.agingNote : null;
+  const qualityTier = typeof data.qualityTier === "string" && data.qualityTier ? data.qualityTier : null;
+
   // Cellar Inventory & Tasting Logs (owner-only state)
   const initialBottleQty =
     typeof userVals.bottleQty === "number" && userVals.bottleQty >= 0 ? userVals.bottleQty : 0;
   const initialLogs: TastingLogEntry[] = Array.isArray(userVals.tastingLogs)
     ? userVals.tastingLogs.filter((l: any) => l && typeof l.note === "string")
     : [];
+  const initialEvents: CellarEventEntry[] = Array.isArray(userVals.cellarEvents)
+    ? userVals.cellarEvents.filter(
+        (ev: any) => ev && typeof ev.id === "string" && (ev.type === "drank" || ev.type === "gifted")
+      )
+    : [];
 
   const [bottleQty, setBottleQty] = useState<number>(initialBottleQty);
   const [tastingLogs, setTastingLogs] = useState<TastingLogEntry[]>(initialLogs);
+  const [cellarEvents, setCellarEvents] = useState<CellarEventEntry[]>(initialEvents);
   const [isSavingState, setIsSavingState] = useState(false);
-  const [isLogOpen, setIsLogOpen] = useState(false);
+  const [activeActionMode, setActiveActionMode] = useState<"none" | "tasting" | "drank" | "gifted">("none");
   const [logNote, setLogNote] = useState("");
   const [logScore, setLogScore] = useState("");
+  const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [eventRecipient, setEventRecipient] = useState("");
+  const [eventRecipeTitle, setEventRecipeTitle] = useState("");
 
   useEffect(() => {
     setBottleQty(initialBottleQty);
@@ -116,6 +151,8 @@ export function WineSommelierMode({
 
   useEffect(() => {
     setTastingLogs(initialLogs);
+    setCellarEvents(initialEvents);
+    setActiveActionMode("none");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [save?.id]);
 
@@ -193,8 +230,75 @@ export function WineSommelierMode({
     setTastingLogs(nextLogs);
     setLogNote("");
     setLogScore("");
-    setIsLogOpen(false);
+    setActiveActionMode("none");
     await persistWinePrivateState({ tastingLogs: nextLogs });
+  };
+
+  const handleLogCellarEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!save?.id || readOnly || (activeActionMode !== "drank" && activeActionMode !== "gifted")) return;
+    setIsSavingState(true);
+    try {
+      const scoreNum = logScore.trim() ? Number(logScore) : undefined;
+      const res = await apiFetch(`/api/v1/cellar/${encodeURIComponent(save.id)}/events`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: activeActionMode,
+          date: eventDate || new Date().toISOString().slice(0, 10),
+          ...(logNote.trim() ? { note: logNote.trim() } : {}),
+          ...(activeActionMode === "drank" && typeof scoreNum === "number" && Number.isFinite(scoreNum)
+            ? { score: scoreNum }
+            : {}),
+          ...(activeActionMode === "gifted" && eventRecipient.trim()
+            ? { recipient: eventRecipient.trim() }
+            : {}),
+          ...(activeActionMode === "drank" && eventRecipeTitle.trim()
+            ? { recipeTitle: eventRecipeTitle.trim() }
+            : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.wine) {
+        setBottleQty(data.wine.bottleQty);
+        setCellarEvents(data.wine.cellarEvents ?? []);
+        setTastingLogs(data.wine.tastingLogs ?? []);
+        setLogNote("");
+        setLogScore("");
+        setEventRecipient("");
+        setEventRecipeTitle("");
+        setActiveActionMode("none");
+        onWineUpdated?.({
+          bottleQty: data.wine.bottleQty,
+          cellarEvents: data.wine.cellarEvents ?? [],
+          tastingLogs: data.wine.tastingLogs ?? [],
+        });
+      }
+    } finally {
+      setIsSavingState(false);
+    }
+  };
+
+  const handleUndoCellarEvent = async (eventId: string) => {
+    if (!save?.id || readOnly || isSavingState) return;
+    setIsSavingState(true);
+    try {
+      const res = await apiFetch(
+        `/api/v1/cellar/${encodeURIComponent(save.id)}/events?eventId=${encodeURIComponent(eventId)}&restoreQty=true`,
+        { method: "DELETE" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.wine) {
+        setBottleQty(data.wine.bottleQty);
+        setCellarEvents(data.wine.cellarEvents ?? []);
+        onWineUpdated?.({
+          bottleQty: data.wine.bottleQty,
+          cellarEvents: data.wine.cellarEvents ?? [],
+        });
+      }
+    } finally {
+      setIsSavingState(false);
+    }
   };
 
   const metaLine = [appellation, region, colorStyle, abv].filter(Boolean).join(" · ");
@@ -282,11 +386,35 @@ export function WineSommelierMode({
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              data-testid="wine-mark-drank-toggle"
+              onClick={() =>
+                setActiveActionMode((v) => (v === "drank" ? "none" : "drank"))
+              }
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-foreground hover:border-[var(--brand)] transition-colors duration-150 cursor-pointer"
+            >
+              <GlassWater className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
+              <span>{activeActionMode === "drank" ? "Cancel" : "Mark Drank"}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="wine-mark-gifted-toggle"
+              onClick={() =>
+                setActiveActionMode((v) => (v === "gifted" ? "none" : "gifted"))
+              }
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-foreground hover:border-[var(--brand)] transition-colors duration-150 cursor-pointer"
+            >
+              <Gift className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
+              <span>{activeActionMode === "gifted" ? "Cancel" : "Mark Gifted"}</span>
+            </button>
+            <button
+              type="button"
               data-testid="wine-log-tasting-toggle"
-              onClick={() => setIsLogOpen((v) => !v)}
+              onClick={() =>
+                setActiveActionMode((v) => (v === "tasting" ? "none" : "tasting"))
+              }
               className="px-3 py-1 rounded-full text-xs font-medium bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-foreground hover:border-[var(--line-strong)] transition-colors duration-150 cursor-pointer"
             >
-              {isLogOpen ? "Cancel note" : "Log tasting"}
+              {activeActionMode === "tasting" ? "Cancel note" : "Log tasting"}
             </button>
             {onQuickLink && (
               <>
@@ -310,7 +438,7 @@ export function WineSommelierMode({
         </div>
       )}
 
-      {!readOnly && isLogOpen && (
+      {!readOnly && activeActionMode === "tasting" && (
         <form
           onSubmit={handleAddTastingLog}
           className="pt-3 border-t border-[var(--gallery-hairline)] space-y-2.5"
@@ -342,6 +470,101 @@ export function WineSommelierMode({
             </button>
           </div>
         </form>
+      )}
+
+      {!readOnly && (activeActionMode === "drank" || activeActionMode === "gifted") && (
+        <form
+          onSubmit={handleLogCellarEvent}
+          className="pt-3 border-t border-[var(--gallery-hairline)] space-y-2.5"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input
+              type="date"
+              required
+              value={eventDate}
+              onChange={(e) => setEventDate(e.target.value)}
+              className="px-3 py-1.5 rounded-lg bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-xs font-mono text-foreground"
+            />
+            {activeActionMode === "gifted" ? (
+              <input
+                type="text"
+                value={eventRecipient}
+                onChange={(e) => setEventRecipient(e.target.value)}
+                placeholder="Recipient name..."
+                className="px-3 py-1.5 rounded-lg bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-xs text-foreground"
+              />
+            ) : (
+              <input
+                type="text"
+                value={eventRecipeTitle}
+                onChange={(e) => setEventRecipeTitle(e.target.value)}
+                placeholder="Paired dish / occasion recipe..."
+                className="px-3 py-1.5 rounded-lg bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-xs text-foreground"
+              />
+            )}
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={logNote}
+              onChange={(e) => setLogNote(e.target.value)}
+              placeholder={
+                activeActionMode === "drank"
+                  ? "Occasion & tasting impression..."
+                  : "Gift occasion note..."
+              }
+              className="flex-1 px-3 py-1.5 rounded-lg bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-xs text-foreground"
+            />
+            {activeActionMode === "drank" && (
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                max="10"
+                value={logScore}
+                onChange={(e) => setLogScore(e.target.value)}
+                placeholder="/10"
+                className="w-20 px-3 py-1.5 rounded-lg bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-xs font-mono tabular-nums text-foreground"
+              />
+            )}
+            <button
+              type="submit"
+              disabled={isSavingState}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--brand)] text-[var(--brand-foreground)] disabled:opacity-45 cursor-pointer"
+            >
+              {activeActionMode === "drank" ? "Record Drank (-1 btl)" : "Record Gifted (-1 btl)"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Honest Aging Potential Section */}
+      {(agingClass || peakWindow || agingNote || qualityTier) && (
+        <div
+          data-testid="wine-aging-potential"
+          className="pt-4 border-t border-[var(--gallery-hairline)] space-y-1.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+              <Sparkles className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
+              <span>
+                {agingClass === "improve"
+                  ? "Will Improve in Bottle"
+                  : agingClass === "peak"
+                    ? "At Peak Now"
+                    : agingClass === "fresh"
+                      ? "Drink Fresh"
+                      : "Aging Guidance"}
+              </span>
+            </span>
+            <span className="text-xs font-mono tabular-nums text-muted-foreground">
+              {[peakWindow, qualityTier].filter(Boolean).join(" · ")}
+            </span>
+          </div>
+          {agingNote && (
+            <p className="text-xs text-foreground/85 leading-relaxed">{agingNote}</p>
+          )}
+        </div>
       )}
 
       {/* Sommelier Tasting Radar & Notes */}
@@ -472,22 +695,72 @@ export function WineSommelierMode({
         </div>
       )}
 
-      {/* Owner Tasting Log History */}
-      {!readOnly && tastingLogs.length > 0 && (
-        <div data-testid="wine-tasting-logs" className="pt-4 border-t border-[var(--gallery-hairline)] space-y-2">
+      {/* Owner Cellar Journal & Tasting Log History */}
+      {!readOnly && (cellarEvents.length > 0 || tastingLogs.length > 0) && (
+        <div data-testid="wine-tasting-logs" className="pt-4 border-t border-[var(--gallery-hairline)] space-y-2.5">
           <span className="text-[11px] font-medium text-muted-foreground block">
-            Tasting Journal
+            Cellar Journal
           </span>
-          <div className="space-y-2">
-            {tastingLogs.map((log, idx) => (
-              <div key={idx} className="text-xs flex items-baseline justify-between gap-3">
-                <p className="font-serif-editorial text-sm text-foreground">{log.note}</p>
-                <span className="text-[11px] font-mono tabular-nums text-muted-foreground shrink-0">
-                  {[log.score !== undefined ? `${log.score}/10` : null, log.date].filter(Boolean).join(" · ")}
-                </span>
-              </div>
-            ))}
-          </div>
+          {cellarEvents.length > 0 && (
+            <div className="space-y-2">
+              {cellarEvents.map((ev) => (
+                <div
+                  key={ev.id}
+                  className="text-xs flex items-start justify-between gap-3 py-1 border-b border-[var(--gallery-hairline)] last:border-b-0"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-full bg-[var(--well-surface)] border border-[var(--gallery-hairline)] text-[10px] font-mono uppercase">
+                        {ev.type}
+                      </span>
+                      <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                        {ev.date}
+                      </span>
+                      {ev.recipient && (
+                        <span className="text-xs text-foreground font-medium">
+                          → {ev.recipient}
+                        </span>
+                      )}
+                      {ev.recipeTitle && (
+                        <span className="text-xs text-[var(--brand)]">
+                          · {ev.recipeTitle}
+                        </span>
+                      )}
+                      {ev.score !== undefined && (
+                        <span className="text-[11px] font-mono tabular-nums text-[var(--brand)] font-semibold">
+                          {ev.score}/10
+                        </span>
+                      )}
+                    </div>
+                    {ev.note && (
+                      <p className="font-serif-editorial text-sm text-foreground">{ev.note}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isSavingState}
+                    onClick={() => handleUndoCellarEvent(ev.id)}
+                    className="text-[11px] font-mono text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
+                    title="Undo event and restore +1 bottle"
+                  >
+                    Undo
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {tastingLogs.length > 0 && cellarEvents.length === 0 && (
+            <div className="space-y-2">
+              {tastingLogs.map((log, idx) => (
+                <div key={idx} className="text-xs flex items-baseline justify-between gap-3">
+                  <p className="font-serif-editorial text-sm text-foreground">{log.note}</p>
+                  <span className="text-[11px] font-mono tabular-nums text-muted-foreground shrink-0">
+                    {[log.score !== undefined ? `${log.score}/10` : null, log.date].filter(Boolean).join(" · ")}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

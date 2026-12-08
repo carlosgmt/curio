@@ -105,13 +105,21 @@ export function toLegacyCardProjectionFromDetails(details: V2ItemDetails): CardD
     if (Array.isArray(facets.varietals) && facets.varietals.length > 0) {
       coreStructuredData.varietal = facets.varietals.join(", ");
     }
-    if (typeof facets.servingTempC === "number") {
+    if (typeof facets.servingTempLabel === "string" && facets.servingTempLabel) {
+      coreStructuredData.servingTemp = facets.servingTempLabel;
+    } else if (typeof facets.servingTempC === "number") {
       coreStructuredData.servingTemp = `${facets.servingTempC}°C`;
     }
     if (facets.drinkingWindowFrom || facets.drinkingWindowTo) {
       coreStructuredData.drinkingWindow = [facets.drinkingWindowFrom, facets.drinkingWindowTo]
         .filter(Boolean)
         .join(" – ");
+    } else if (typeof facets.peakWindow === "string" && facets.peakWindow) {
+      coreStructuredData.drinkingWindow = facets.peakWindow;
+    }
+    if (item.hero_image_url && /\/media\/wines\//i.test(item.hero_image_url)) {
+      coreStructuredData.hasCutout = true;
+      coreStructuredData.cutoutUrl = item.hero_image_url;
     }
   }
   if (item.year) coreStructuredData.releaseYear = item.year;
@@ -153,6 +161,7 @@ export function toLegacyCardProjectionFromDetails(details: V2ItemDetails): CardD
     if (privateState.bottleQty !== undefined) userCustomValues.bottleQty = privateState.bottleQty;
     if (privateState.bottleFormatMl !== undefined) userCustomValues.bottleFormatMl = privateState.bottleFormatMl;
     if (privateState.cellarLocation !== undefined) userCustomValues.cellarLocation = privateState.cellarLocation;
+    if (Array.isArray(privateState.cellarEvents)) userCustomValues.cellarEvents = privateState.cellarEvents;
     if (Array.isArray(privateState.tastingLogs)) userCustomValues.tastingLogs = privateState.tastingLogs;
   } else if (item.kind === "artwork") {
     if (item.consumption_state === "consumed") userCustomValues.seenInPerson = true;
@@ -272,7 +281,9 @@ export function toLegacyCardProjectionFromPublic(
     if (Array.isArray(publicItem.facets.varietals) && publicItem.facets.varietals.length > 0) {
       coreStructuredData.varietal = publicItem.facets.varietals.join(", ");
     }
-    if (typeof publicItem.facets.servingTempC === "number") {
+    if (typeof publicItem.facets.servingTempLabel === "string" && publicItem.facets.servingTempLabel) {
+      coreStructuredData.servingTemp = publicItem.facets.servingTempLabel;
+    } else if (typeof publicItem.facets.servingTempC === "number") {
       coreStructuredData.servingTemp = `${publicItem.facets.servingTempC}°C`;
     }
     if (publicItem.facets.drinkingWindowFrom || publicItem.facets.drinkingWindowTo) {
@@ -282,6 +293,12 @@ export function toLegacyCardProjectionFromPublic(
       ]
         .filter(Boolean)
         .join(" – ");
+    } else if (typeof publicItem.facets.peakWindow === "string" && publicItem.facets.peakWindow) {
+      coreStructuredData.drinkingWindow = publicItem.facets.peakWindow;
+    }
+    if (publicItem.heroImageUrl && /\/media\/wines\//i.test(publicItem.heroImageUrl)) {
+      coreStructuredData.hasCutout = true;
+      coreStructuredData.cutoutUrl = publicItem.heroImageUrl;
     }
   }
   if (publicItem.year) coreStructuredData.releaseYear = publicItem.year;

@@ -44,6 +44,7 @@ export interface PurchaseHubRawItem {
   warranty_until?: string | null;
   retailers?: string | null;
   notes?: string | null;
+  total_qty?: number | null;
   closet_exported?: boolean;
   updated_at?: string | null;
 }
@@ -95,10 +96,16 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
   let year: number | null = null;
   let facets: Record<string, unknown> = {};
 
+  const isWineAccessory = /\b(glass|glasses|gläser|copa|copas|decanter|opener|corkscrew|sacacorchos|rack|cooler|stopper|aerator)\b/i.test(
+    raw.canonical_name ?? ""
+  );
   const isWineReceipt =
     catLower === "wine" ||
-    /\b(provini|lavinia|decantalo|bodeboca|vinoteca|wine)\b/.test((raw.retailers ?? "").toLowerCase()) ||
-    (raw.source_url ? isWineHost(raw.source_url) : false);
+    (!isWineAccessory &&
+      (/\b(provini|m[oö]venpick wein|mondovino|lavinia|dec[aá]ntalo|bodeboca|vinello|vinoteca|flaschenpost|baur au lac vins|bindella|denner wein|denner wine|vivino|wine)\b/.test(
+        (raw.retailers ?? "").toLowerCase()
+      ) ||
+        (raw.source_url ? isWineHost(raw.source_url) : false)));
 
   if (isApparel) {
     kind = "garment";
@@ -225,6 +232,23 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
   };
   const stance = stanceMap[(raw.ownership_status ?? "owned").toLowerCase()] ?? "owned";
 
+  const incomingBottleQty =
+    kind === "wine"
+      ? typeof raw.total_qty === "number" && Number.isFinite(raw.total_qty) && raw.total_qty > 0
+        ? Math.max(1, Math.round(raw.total_qty))
+        : 1
+      : undefined;
+  const incomingFormatMl =
+    kind === "wine" && typeof raw.canonical_name === "string"
+      ? /\b(50\s*cl|500\s*ml|0\.5\s*l)\b/i.test(raw.canonical_name)
+        ? 500
+        : /\b(37\.?5\s*cl|375\s*ml)\b/i.test(raw.canonical_name)
+          ? 375
+          : /\b(150\s*cl|1500\s*ml|1\.5\s*l|magnum)\b/i.test(raw.canonical_name)
+            ? 1500
+            : 750
+      : undefined;
+
   return {
     sourceSystem: "purchase_hub",
     externalId: raw.product_id,
@@ -256,6 +280,13 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
       hasManual: raw.has_manual ?? undefined,
       manualUrl: raw.manual_url ?? undefined,
       rawCollections: Array.isArray(raw.collections) ? raw.collections : undefined,
+      ...(kind === "wine" && incomingBottleQty !== undefined
+        ? {
+            bottleQty: incomingBottleQty,
+            purchaseHubSyncedQty: incomingBottleQty,
+            ...(incomingFormatMl ? { bottleFormatMl: incomingFormatMl } : {}),
+          }
+        : {}),
     },
     tags,
     identifiers: [

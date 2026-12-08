@@ -459,10 +459,38 @@ export function runV2SyncBatch(
       const curFacets = safeJsonParse<Record<string, unknown>>(existingRow.facets_json, {});
       const mergedFacets = isReferenceOnly
         ? curFacets
-        : validateFacetsForKind(existingRow.kind, { ...curFacets, ...(rec.facets ?? {}) });
+        : existingRow.kind === "wine"
+          ? validateFacetsForKind(existingRow.kind, { ...(rec.facets ?? {}), ...curFacets })
+          : validateFacetsForKind(existingRow.kind, { ...curFacets, ...(rec.facets ?? {}) });
 
       const curPrivate = safeJsonParse<Record<string, unknown>>(existingRow.private_state_json, {});
-      const mergedPrivate = privateStateSchema.parse({ ...curPrivate, ...(rec.privateState ?? {}) });
+      const incomingPrivate: Record<string, unknown> = { ...(rec.privateState ?? {}) };
+      let overrideWineConsumption = nextConsumption;
+      if (
+        existingRow.kind === "wine" &&
+        typeof incomingPrivate.purchaseHubSyncedQty === "number"
+      ) {
+        const prevSynced =
+          typeof curPrivate.purchaseHubSyncedQty === "number"
+            ? curPrivate.purchaseHubSyncedQty
+            : typeof curPrivate.bottleQty === "number"
+              ? curPrivate.bottleQty
+              : 0;
+        const incomingSynced = incomingPrivate.purchaseHubSyncedQty;
+        const delta = Math.max(0, incomingSynced - prevSynced);
+        const prevQty = typeof curPrivate.bottleQty === "number" ? curPrivate.bottleQty : 0;
+        const nextQty = prevQty + delta;
+        incomingPrivate.bottleQty = nextQty;
+        incomingPrivate.purchaseHubSyncedQty = Math.max(prevSynced, incomingSynced);
+        overrideWineConsumption = nextQty > 0 ? "queued" : "consumed";
+        if (typeof curPrivate.bottleFormatMl === "number") {
+          incomingPrivate.bottleFormatMl = curPrivate.bottleFormatMl;
+        }
+        if (typeof curPrivate.cellarLocation === "string" && curPrivate.cellarLocation) {
+          incomingPrivate.cellarLocation = curPrivate.cellarLocation;
+        }
+      }
+      const mergedPrivate = privateStateSchema.parse({ ...curPrivate, ...incomingPrivate });
 
       db.prepare(
         `UPDATE items SET
@@ -499,7 +527,7 @@ export function runV2SyncBatch(
         rec.heroImageUrl ?? null,
         cleanCanonical,
         nextStance,
-        nextConsumption,
+        overrideWineConsumption,
         nextConsumedAt,
         nextConsumedCount,
         nextRating,

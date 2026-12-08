@@ -1015,6 +1015,7 @@ export function CardLightboxModal({
                 ...(card.save.userCustomValues || {}),
                 ...(patch.bottleQty !== undefined ? { bottleQty: patch.bottleQty } : {}),
                 ...(patch.tastingLogs !== undefined ? { tastingLogs: patch.tastingLogs } : {}),
+                ...(patch.cellarEvents !== undefined ? { cellarEvents: patch.cellarEvents } : {}),
               };
               onCardUpdated?.({ ...card.save, userCustomValues: nextCustom }, card.entity);
             }}

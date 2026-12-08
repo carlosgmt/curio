@@ -1,0 +1,1193 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  BookOpen,
+  Film,
+  Gift,
+  GlassWater,
+  Minus,
+  Plus,
+  Search,
+  SlidersHorizontal,
+  UtensilsCrossed,
+  Wine,
+  X,
+} from "lucide-react";
+import { apiFetch } from "@/lib/apiClient";
+import type { CardData } from "@/components/cards/PolymorphicCard";
+import { StudioMediaWell } from "@/components/cards/StudioMediaWell";
+import { CardLightboxModal } from "@/components/lightbox/CardLightboxModal";
+import { CurioMark } from "@/components/layout/CurioLogo";
+import { AuthModal } from "@/components/auth/AuthModal";
+import type {
+  CellarStats,
+  CellarWineView,
+  WineAgingClass,
+} from "@/lib/v2/api/cellar";
+
+type AgingFilter = "all" | WineAgingClass;
+type StockFilter = "in_stock" | "all" | "empty";
+type CellarSort = "aging" | "vintage" | "stock" | "quality" | "title" | "recent";
+
+const AGING_LABELS: Record<WineAgingClass, string> = {
+  improve: "Will Improve",
+  peak: "At Peak",
+  fresh: "Drink Fresh",
+};
+
+const AGING_DOT_CLASS: Record<WineAgingClass, string> = {
+  improve: "bg-amber-600 dark:bg-amber-400",
+  peak: "bg-[var(--brand)]",
+  fresh: "bg-emerald-600 dark:bg-emerald-400",
+};
+
+const STYLE_FILTERS = [
+  { id: "all", label: "All Styles" },
+  { id: "red", label: "Red" },
+  { id: "white", label: "White" },
+  { id: "sparkling", label: "Sparkling" },
+  { id: "dessert", label: "Sweet" },
+] as const;
+
+export function PersonalCellarView() {
+  const [wines, setWines] = useState<CellarWineView[]>([]);
+  const [stats, setStats] = useState<CellarStats | null>(null);
+  const [countries, setCountries] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isAuthOpen, setIsAuthOpen] = useState(false);
+
+  // Filters & sorting
+  const [agingFilter, setAgingFilter] = useState<AgingFilter>("all");
+  const [styleFilter, setStyleFilter] = useState<string>("all");
+  const [countryFilter, setCountryFilter] = useState<string>("all");
+  const [stockFilter, setStockFilter] = useState<StockFilter>("in_stock");
+  const [sortBy, setSortBy] = useState<CellarSort>("aging");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  // Busy states
+  const [busyWineId, setBusyWineId] = useState<string | null>(null);
+  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
+
+  // Lightbox & Dialogs
+  const [lightboxCard, setLightboxCard] = useState<CardData | null>(null);
+  const [eventDialog, setEventDialog] = useState<{
+    wine: CellarWineView;
+    type: "drank" | "gifted";
+  } | null>(null);
+  const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [eventNote, setEventNote] = useState("");
+  const [eventScore, setEventScore] = useState("");
+  const [eventRecipient, setEventRecipient] = useState("");
+  const [eventRecipeTitle, setEventRecipeTitle] = useState("");
+  const [eventSubmitting, setEventSubmitting] = useState(false);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [addSubmitting, setAddSubmitting] = useState(false);
+  const [newWine, setNewWine] = useState({
+    title: "",
+    winery: "",
+    vintage: "",
+    colorStyle: "red",
+    country: "",
+    region: "",
+    appellation: "",
+    varietals: "",
+    bottleQty: "1",
+    bottleFormatMl: "750",
+    agingClass: "fresh" as WineAgingClass,
+    peakWindow: "",
+    agingNote: "",
+    servingTempLabel: "",
+    decantingMinutes: "",
+    cellarPairings: "",
+  });
+
+  const eventDialogRef = useRef<HTMLDialogElement | null>(null);
+  const addDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  const fetchCellar = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await apiFetch("/api/v1/cellar");
+      if (res.status === 401) {
+        setIsAuthOpen(true);
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && Array.isArray(data.wines)) {
+        setWines(data.wines);
+        setStats(data.stats ?? null);
+        setCountries(
+          Array.isArray(data.facetsOptions?.countries)
+            ? data.facetsOptions.countries
+            : []
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchCellar();
+  }, [fetchCellar]);
+
+  useEffect(() => {
+    const dlg = eventDialogRef.current;
+    if (!dlg) return;
+    if (eventDialog && !dlg.open) dlg.showModal();
+    else if (!eventDialog && dlg.open) dlg.close();
+  }, [eventDialog]);
+
+  useEffect(() => {
+    const dlg = addDialogRef.current;
+    if (!dlg) return;
+    if (addOpen && !dlg.open) dlg.showModal();
+    else if (!addOpen && dlg.open) dlg.close();
+  }, [addOpen]);
+
+  const handleAdjustBottle = async (wine: CellarWineView, delta: number) => {
+    if (busyWineId) return;
+    const targetQty = Math.max(0, wine.bottleQty + delta);
+    if (targetQty === wine.bottleQty) return;
+    setBusyWineId(wine.id);
+    try {
+      const res = await apiFetch(`/api/v1/cellar/${encodeURIComponent(wine.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bottleQty: targetQty }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.wine) {
+          setWines((prev) => prev.map((w) => (w.id === wine.id ? data.wine : w)));
+        }
+        void fetchCellar();
+      }
+    } finally {
+      setBusyWineId(null);
+    }
+  };
+
+  const openEventDialog = (wine: CellarWineView, type: "drank" | "gifted") => {
+    setEventDate(new Date().toISOString().slice(0, 10));
+    setEventNote("");
+    setEventScore("");
+    setEventRecipient("");
+    setEventRecipeTitle("");
+    setEventDialog({ wine, type });
+  };
+
+  const handleSubmitEvent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!eventDialog || eventSubmitting) return;
+    setEventSubmitting(true);
+    try {
+      const scoreVal = eventScore.trim() ? Number(eventScore) : undefined;
+      const payload = {
+        type: eventDialog.type,
+        date: eventDate || new Date().toISOString().slice(0, 10),
+        ...(eventNote.trim() ? { note: eventNote.trim() } : {}),
+        ...(eventDialog.type === "drank" &&
+        typeof scoreVal === "number" &&
+        Number.isFinite(scoreVal)
+          ? { score: scoreVal }
+          : {}),
+        ...(eventDialog.type === "gifted" && eventRecipient.trim()
+          ? { recipient: eventRecipient.trim() }
+          : {}),
+        ...(eventDialog.type === "drank" && eventRecipeTitle.trim()
+          ? { recipeTitle: eventRecipeTitle.trim() }
+          : {}),
+      };
+      const res = await apiFetch(
+        `/api/v1/cellar/${encodeURIComponent(eventDialog.wine.id)}/events`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setBannerNotice(
+          eventDialog.type === "drank"
+            ? `Logged drank for ${eventDialog.wine.title}.`
+            : `Logged gifted for ${eventDialog.wine.title}.`
+        );
+        if (data.wine) {
+          setWines((prev) =>
+            prev.map((w) => (w.id === eventDialog.wine.id ? data.wine : w))
+          );
+        }
+        setEventDialog(null);
+        void fetchCellar();
+      }
+    } finally {
+      setEventSubmitting(false);
+    }
+  };
+
+  const handleCreateWine = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newWine.title.trim() || addSubmitting) return;
+    setAddSubmitting(true);
+    try {
+      const vintageNum = /^\d{4}$/.test(newWine.vintage.trim())
+        ? Number(newWine.vintage.trim())
+        : null;
+      const decantNum = newWine.decantingMinutes.trim()
+        ? Number(newWine.decantingMinutes.trim())
+        : null;
+      const payload = {
+        title: newWine.title.trim(),
+        winery: newWine.winery.trim() || null,
+        vintage: vintageNum,
+        colorStyle: newWine.colorStyle,
+        country: newWine.country.trim() || null,
+        region: newWine.region.trim() || null,
+        appellation: newWine.appellation.trim() || null,
+        varietals: newWine.varietals
+          ? newWine.varietals.split(",").map((s) => s.trim()).filter(Boolean)
+          : [],
+        bottleQty: Math.max(0, Number(newWine.bottleQty) || 1),
+        bottleFormatMl: Math.max(100, Number(newWine.bottleFormatMl) || 750),
+        agingClass: newWine.agingClass,
+        peakWindow: newWine.peakWindow.trim() || null,
+        agingNote: newWine.agingNote.trim() || null,
+        servingTempLabel: newWine.servingTempLabel.trim() || null,
+        decantingMinutes: decantNum,
+        cellarPairings: newWine.cellarPairings
+          ? newWine.cellarPairings.split(",").map((s) => s.trim()).filter(Boolean)
+          : [],
+      };
+      const res = await apiFetch("/api/v1/cellar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        setAddOpen(false);
+        setNewWine({
+          title: "",
+          winery: "",
+          vintage: "",
+          colorStyle: "red",
+          country: "",
+          region: "",
+          appellation: "",
+          varietals: "",
+          bottleQty: "1",
+          bottleFormatMl: "750",
+          agingClass: "fresh",
+          peakWindow: "",
+          agingNote: "",
+          servingTempLabel: "",
+          decantingMinutes: "",
+          cellarPairings: "",
+        });
+        setBannerNotice(`Added ${payload.title} to cellar.`);
+        await fetchCellar();
+      }
+    } finally {
+      setAddSubmitting(false);
+    }
+  };
+
+  const filteredWines = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = wines.filter((w) => {
+      if (agingFilter !== "all" && w.agingClass !== agingFilter) return false;
+      if (styleFilter !== "all" && (w.colorStyle ?? "").toLowerCase() !== styleFilter) {
+        return false;
+      }
+      if (countryFilter !== "all" && (w.country ?? "") !== countryFilter) return false;
+      if (stockFilter === "in_stock" && w.bottleQty <= 0) return false;
+      if (stockFilter === "empty" && w.bottleQty > 0) return false;
+      if (q) {
+        const haystack = [
+          w.title,
+          w.winery,
+          w.vintage ? String(w.vintage) : "",
+          w.country,
+          w.region,
+          w.appellation,
+          w.colorStyle,
+          w.agingNote,
+          w.peakWindow,
+          ...w.varietals,
+          ...w.cellarPairings,
+          ...w.tastingNotes,
+          ...w.cellarEvents.flatMap((e) => [e.note ?? "", e.recipient ?? "", e.recipeTitle ?? ""]),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return q.split(/\s+/).every((t) => haystack.includes(t));
+      }
+      return true;
+    });
+
+    const agingRank: Record<string, number> = { improve: 0, peak: 1, fresh: 2 };
+    const qualityRank: Record<string, number> = {
+      collector: 0,
+      prestige: 1,
+      premium: 2,
+      everyday: 3,
+    };
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "stock") return b.bottleQty - a.bottleQty || a.title.localeCompare(b.title);
+      if (sortBy === "vintage") {
+        return (a.vintage ?? 9999) - (b.vintage ?? 9999) || a.title.localeCompare(b.title);
+      }
+      if (sortBy === "title") return a.title.localeCompare(b.title);
+      if (sortBy === "quality") {
+        return (
+          (qualityRank[(a.qualityTier ?? "").toLowerCase()] ?? 9) -
+            (qualityRank[(b.qualityTier ?? "").toLowerCase()] ?? 9) ||
+          a.title.localeCompare(b.title)
+        );
+      }
+      if (sortBy === "recent") return b.createdAt.localeCompare(a.createdAt);
+      const stockDiff = (b.bottleQty > 0 ? 1 : 0) - (a.bottleQty > 0 ? 1 : 0);
+      if (stockDiff !== 0) return stockDiff;
+      return (
+        (agingRank[a.agingClass ?? "fresh"] ?? 9) -
+          (agingRank[b.agingClass ?? "fresh"] ?? 9) || a.title.localeCompare(b.title)
+      );
+    });
+  }, [wines, agingFilter, styleFilter, countryFilter, stockFilter, sortBy, searchQuery]);
+
+  const activeFilterCount =
+    (agingFilter !== "all" ? 1 : 0) +
+    (styleFilter !== "all" ? 1 : 0) +
+    (countryFilter !== "all" ? 1 : 0) +
+    (stockFilter !== "in_stock" ? 1 : 0);
+
+  return (
+    <div className="min-h-screen bg-background text-foreground pb-20">
+      {/* Compact Mobile Top Bar */}
+      <header className="md:hidden sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm px-4 py-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Link
+            href="/"
+            className="p-1.5 rounded-full border border-border text-muted-foreground hover:text-foreground"
+            aria-label="Back to Curio"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <CurioMark />
+          <h1 className="font-serif-editorial text-xl tracking-tight truncate">
+            Wine Cellar
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAddOpen(true)}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-medium cursor-pointer shrink-0"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Add</span>
+        </button>
+      </header>
+
+      {/* Desktop Top Navigation Bar */}
+      <header className="hidden md:block sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">
+        <div className="max-w-6xl mx-auto px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Curio</span>
+            </Link>
+            <Link
+              href="/library"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[var(--brand)]" />
+              <span>Library</span>
+            </Link>
+            <Link
+              href="/cinema"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
+            >
+              <Film className="w-3.5 h-3.5 text-[var(--brand)]" />
+              <span>Cinema</span>
+            </Link>
+            <div className="flex items-center gap-2.5 pl-1">
+              <CurioMark />
+              <h1 className="font-serif-editorial text-2xl leading-none tracking-tight text-foreground">
+                Wine Cellar
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {stats && (
+              <span className="text-xs font-mono tabular-nums text-muted-foreground">
+                {stats.totalBottles} bottles · {stats.improveCount} aging · {stats.peakCount} peak · {stats.freshCount} fresh
+              </span>
+            )}
+            <button
+              type="button"
+              data-testid="add-wine-btn"
+              onClick={() => setAddOpen(true)}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Wine</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+        {bannerNotice && (
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-border bg-card text-xs">
+            <span>{bannerNotice}</span>
+            <button
+              type="button"
+              onClick={() => setBannerNotice(null)}
+              className="text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* Aging Horizon Selector + Search & Controls */}
+        <section className="space-y-3 border-b border-[var(--gallery-hairline)] pb-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Aging horizon filter">
+              {(
+                [
+                  { id: "all", label: "All Bottles", count: stats?.totalLabels ?? wines.length },
+                  { id: "improve", label: "Will Improve", count: stats?.improveCount ?? 0 },
+                  { id: "peak", label: "At Peak Now", count: stats?.peakCount ?? 0 },
+                  { id: "fresh", label: "Drink Fresh", count: stats?.freshCount ?? 0 },
+                ] as const
+              ).map((tab) => {
+                const active = agingFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setAgingFilter(tab.id)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors duration-150 cursor-pointer ${
+                      active
+                        ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-transparent"
+                        : "bg-card text-muted-foreground border-border hover:text-foreground hover:border-[var(--line-strong)]"
+                    }`}
+                  >
+                    {tab.id !== "all" && (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          active ? "bg-current opacity-85" : AGING_DOT_CLASS[tab.id]
+                        }`}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{tab.label}</span>
+                    <span className="font-mono tabular-nums opacity-75">{tab.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-full border border-border bg-card p-0.5 text-xs">
+                {(
+                  [
+                    { id: "in_stock", label: `In Stock (${stats?.inStockLabels ?? 0})` },
+                    { id: "empty", label: `Drunk / History (${stats?.emptyLabels ?? 0})` },
+                    { id: "all", label: `All (${stats?.totalLabels ?? wines.length})` },
+                  ] as const
+                ).map((stTab) => {
+                  const active = stockFilter === stTab.id;
+                  return (
+                    <button
+                      key={stTab.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setStockFilter(stTab.id);
+                        if (stTab.id === "empty") setAgingFilter("all");
+                      }}
+                      className={`px-3 py-1 rounded-full font-medium transition-colors duration-150 cursor-pointer ${
+                        active
+                          ? "bg-foreground text-background"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {stTab.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {stats && (stats.drankCount > 0 || stats.giftedCount > 0) && (
+                <div className="text-xs font-mono tabular-nums text-muted-foreground">
+                  {stats.drankCount} drank · {stats.giftedCount} gifted
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div className="relative flex-1 min-w-0">
+              <Search
+                className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search wine, winery, grape, pairing, aging note..."
+                className="w-full pl-8 pr-3 py-1.5 rounded-full bg-card border border-border text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-[var(--brand)]"
+              />
+            </div>
+
+            <div className="flex sm:hidden items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-expanded={mobileFiltersOpen}
+                onClick={() => setMobileFiltersOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-card text-xs font-medium cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
+              </button>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as CellarSort)}
+                aria-label="Sort cellar"
+                className="px-3 py-1.5 rounded-full border border-border bg-card text-xs text-foreground"
+              >
+                <option value="aging">Sort: Aging Horizon</option>
+                <option value="vintage">Sort: Vintage</option>
+                <option value="stock">Sort: Stock</option>
+                <option value="quality">Sort: Quality Tier</option>
+                <option value="title">Sort: Title</option>
+              </select>
+            </div>
+
+            <div
+              className={`${
+                mobileFiltersOpen ? "flex" : "hidden"
+              } sm:flex flex-wrap items-center gap-1.5`}
+            >
+              {STYLE_FILTERS.map((sf) => {
+                const active = styleFilter === sf.id;
+                return (
+                  <button
+                    key={sf.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setStyleFilter(sf.id)}
+                    className={`px-2.5 py-1 rounded-full text-xs border transition-colors duration-150 cursor-pointer ${
+                      active
+                        ? "bg-[var(--brand-soft)] text-[var(--brand)] border-[var(--brand)]/40 font-medium"
+                        : "bg-card text-muted-foreground border-border hover:text-foreground"
+                    }`}
+                  >
+                    {sf.label}
+                  </button>
+                );
+              })}
+
+              {countries.length > 0 && (
+                <select
+                  value={countryFilter}
+                  onChange={(e) => setCountryFilter(e.target.value)}
+                  aria-label="Filter by country"
+                  className="px-2.5 py-1 rounded-full border border-border bg-card text-xs text-foreground"
+                >
+                  <option value="all">All Countries</option>
+                  {countries.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                value={stockFilter}
+                onChange={(e) => setStockFilter(e.target.value as StockFilter)}
+                aria-label="Filter by cellar stock"
+                className="px-2.5 py-1 rounded-full border border-border bg-card text-xs text-foreground"
+              >
+                <option value="all">All Stock</option>
+                <option value="in_stock">In Stock Only</option>
+                <option value="empty">Empty / Finished</option>
+              </select>
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as CellarSort)}
+                aria-label="Sort cellar"
+                className="hidden sm:inline-block px-2.5 py-1 rounded-full border border-border bg-card text-xs text-foreground"
+              >
+                <option value="aging">Sort: Aging Horizon</option>
+                <option value="vintage">Sort: Vintage</option>
+                <option value="stock">Sort: Stock</option>
+                <option value="quality">Sort: Quality Tier</option>
+                <option value="title">Sort: Title</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        {/* Gallery Wall Grid */}
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 py-4">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-96 rounded-2xl border border-[var(--gallery-hairline)] bg-card animate-pulse"
+              />
+            ))}
+          </div>
+        ) : filteredWines.length === 0 ? (
+          <div className="py-16 text-center space-y-3 border border-[var(--gallery-hairline)] rounded-2xl bg-card">
+            <Wine className="w-8 h-8 text-muted-foreground mx-auto" aria-hidden="true" />
+            <p className="font-serif-editorial text-xl text-foreground">
+              {wines.length === 0 ? "Your wine cellar is empty" : "No bottles match those filters"}
+            </p>
+            <p className="text-xs text-muted-foreground max-w-md mx-auto">
+              {wines.length === 0
+                ? "Add a bottle manually or import from Purchase Hub."
+                : "Try clearing a filter or searching by region, grape, or food pairing."}
+            </p>
+          </div>
+        ) : (
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredWines.map((wine) => {
+              const isEmpty = wine.bottleQty === 0;
+              const lastEvent = wine.cellarEvents[0];
+              const originLine = [wine.region || wine.country, wine.colorStyle]
+                .filter(Boolean)
+                .join(" · ");
+
+              return (
+                <article
+                  key={wine.id}
+                  data-testid={`cellar-card-${wine.id}`}
+                  className={`curio-gallery-card group flex flex-col justify-between transition-opacity duration-150 ${
+                    isEmpty ? "opacity-75" : ""
+                  }`}
+                >
+                  {/* Floating Transparent Bottle Stage or Historical Tasting Header */}
+                  {wine.imageUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => setLightboxCard(wine.card)}
+                      className="p-4 pb-2 text-left cursor-pointer focus-visible:outline-none"
+                    >
+                      <StudioMediaWell
+                        src={wine.imageUrl}
+                        alt={wine.title}
+                        aspectClass="aspect-[4/4.3]"
+                        forceCutout
+                        paddingClass="p-3"
+                      />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setLightboxCard(wine.card)}
+                      className="px-5 pt-5 pb-1 flex items-center justify-between gap-2 text-left cursor-pointer focus-visible:outline-none"
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-muted-foreground">
+                        <Wine className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
+                        <span>{wine.colorStyle ? wine.colorStyle.toUpperCase() : "CELLAR LOG"}</span>
+                      </span>
+                      {lastEvent && (
+                        <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                          {lastEvent.type} · {lastEvent.date}
+                        </span>
+                      )}
+                    </button>
+                  )}
+
+                  {/* Editorial Metadata & Interactive Cellar Controls */}
+                  <div className="px-5 pb-5 pt-2 flex flex-col flex-1 justify-between gap-3">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        {wine.agingClass ? (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-foreground/85">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${AGING_DOT_CLASS[wine.agingClass]}`}
+                              aria-hidden="true"
+                            />
+                            <span>
+                              {AGING_LABELS[wine.agingClass]}
+                              {wine.peakWindow ? ` · ${wine.peakWindow}` : ""}
+                            </span>
+                          </span>
+                        ) : (
+                          <span />
+                        )}
+                        {wine.bottleFormatMl !== 750 && (
+                          <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                            {wine.bottleFormatMl} ml
+                          </span>
+                        )}
+                      </div>
+
+                      {wine.winery && (
+                        <p className="text-xs text-muted-foreground truncate">
+                          {wine.winery}
+                        </p>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setLightboxCard(wine.card)}
+                        className="text-left block w-full cursor-pointer group-hover:text-[var(--brand)] transition-colors duration-150"
+                      >
+                        <h2 className="font-serif-editorial text-lg font-medium leading-snug text-foreground">
+                          {wine.title}
+                          {wine.vintage ? (
+                            <span className="font-serif italic text-base tabular-nums text-[var(--brand)] ml-1.5">
+                              {wine.vintage}
+                            </span>
+                          ) : null}
+                        </h2>
+                      </button>
+
+                      {originLine && (
+                        <p className="text-xs text-muted-foreground mt-0.5 truncate capitalize">
+                          {originLine}
+                        </p>
+                      )}
+
+                      {wine.agingNote && (
+                        <p className="text-xs text-foreground/80 mt-2 line-clamp-2 leading-relaxed">
+                          {wine.agingNote}
+                        </p>
+                      )}
+
+                      {wine.cellarPairings.length > 0 && (
+                        <p className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1 truncate">
+                          <UtensilsCrossed className="w-3 h-3 shrink-0 text-[var(--brand)]" aria-hidden="true" />
+                          <span className="truncate">{wine.cellarPairings.slice(0, 3).join(" · ")}</span>
+                        </p>
+                      )}
+
+                      {lastEvent && (
+                        <p className="text-[11px] font-mono text-muted-foreground mt-1.5 truncate">
+                          Last: {lastEvent.type} {lastEvent.date}
+                          {lastEvent.recipient ? ` → ${lastEvent.recipient}` : ""}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Footer Controls: Quantity Stepper + Drank / Gifted */}
+                    <div className="pt-3 border-t border-[var(--gallery-hairline)] flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center rounded-full border border-[var(--gallery-hairline)] bg-[var(--well-surface)]">
+                        <button
+                          type="button"
+                          disabled={busyWineId === wine.id || wine.bottleQty <= 0}
+                          onClick={() => handleAdjustBottle(wine, -1)}
+                          aria-label={`Decrease bottles for ${wine.title}`}
+                          className="p-1.5 text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="px-2 text-xs font-mono tabular-nums font-medium">
+                          {wine.bottleQty} btl
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busyWineId === wine.id}
+                          onClick={() => handleAdjustBottle(wine, 1)}
+                          aria-label={`Increase bottles for ${wine.title}`}
+                          className="p-1.5 text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEventDialog(wine, "drank")}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border border-[var(--gallery-hairline)] bg-card hover:border-[var(--brand)] hover:text-[var(--brand)] transition-colors duration-150 cursor-pointer"
+                        >
+                          <GlassWater className="w-3 h-3" aria-hidden="true" />
+                          <span>Drank</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEventDialog(wine, "gifted")}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border border-[var(--gallery-hairline)] bg-card hover:border-[var(--brand)] hover:text-[var(--brand)] transition-colors duration-150 cursor-pointer"
+                        >
+                          <Gift className="w-3 h-3" aria-hidden="true" />
+                          <span>Gifted</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+        )}
+      </main>
+
+      {/* Native Accessible Drank / Gifted Dialog */}
+      <dialog
+        ref={eventDialogRef}
+        onClose={() => setEventDialog(null)}
+        className="m-auto rounded-2xl border border-border bg-card text-foreground p-0 w-[min(460px,calc(100vw-2rem))] shadow-float backdrop:bg-black/50"
+      >
+        {eventDialog && (
+          <form onSubmit={handleSubmitEvent} className="p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="font-serif-editorial text-xl font-medium">
+                  {eventDialog.type === "drank" ? "Log Bottle Drank" : "Log Bottle Gifted"}
+                </h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {eventDialog.wine.winery ? `${eventDialog.wine.winery} — ` : ""}
+                  {eventDialog.wine.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEventDialog(null)}
+                className="p-1 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
+                aria-label="Close dialog"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">
+                  Date
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                  className="w-full px-3 py-1.5 rounded-lg bg-background border border-border text-xs font-mono"
+                />
+              </div>
+
+              {eventDialog.type === "gifted" && (
+                <div>
+                  <label className="block text-xs font-medium text-muted-foreground mb-1">
+                    Recipient
+                  </label>
+                  <input
+                    type="text"
+                    value={eventRecipient}
+                    onChange={(e) => setEventRecipient(e.target.value)}
+                    placeholder="Who did you gift this bottle to?"
+                    className="w-full px-3 py-1.5 rounded-lg bg-background border border-border text-xs"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-muted-foreground mb-1">
+                  {eventDialog.type === "drank"
+                    ? "Occasion & Tasting Note"
+                    : "Occasion Note"}
+                </label>
+                <textarea
+                  rows={3}
+                  value={eventNote}
+                  onChange={(e) => setEventNote(e.target.value)}
+                  placeholder={
+                    eventDialog.type === "drank"
+                      ? "Dinner occasion, aromas, finish..."
+                      : "Birthday dinner, thank-you gift..."
+                  }
+                  className="w-full px-3 py-1.5 rounded-lg bg-background border border-border text-xs"
+                />
+              </div>
+
+              {eventDialog.type === "drank" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-muted-foreground mb-1">
+                      Score (/10)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="10"
+                      value={eventScore}
+                      onChange={(e) => setEventScore(e.target.value)}
+                      placeholder="Optional"
+                      className="w-full px-3 py-1.5 rounded-lg bg-background border border-border text-xs font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-muted-foreground mb-1">
+                      Paired Dish / Recipe
+                    </label>
+                    <input
+                      type="text"
+                      value={eventRecipeTitle}
+                      onChange={(e) => setEventRecipeTitle(e.target.value)}
+                      placeholder="Optional dish name"
+                      className="w-full px-3 py-1.5 rounded-lg bg-background border border-border text-xs"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--gallery-hairline)]">
+              <button
+                type="button"
+                onClick={() => setEventDialog(null)}
+                className="px-3.5 py-1.5 rounded-full border border-border text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={eventSubmitting}
+                className="px-4 py-1.5 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-medium disabled:opacity-50 cursor-pointer"
+              >
+                {eventSubmitting
+                  ? "Saving..."
+                  : eventDialog.type === "drank"
+                    ? "Record Drank (-1 btl)"
+                    : "Record Gifted (-1 btl)"}
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
+
+      {/* Native Accessible Add Wine Dialog */}
+      <dialog
+        ref={addDialogRef}
+        onClose={() => setAddOpen(false)}
+        className="m-auto rounded-2xl border border-border bg-card text-foreground p-0 w-[min(540px,calc(100vw-2rem))] shadow-float backdrop:bg-black/50"
+      >
+        <form onSubmit={handleCreateWine} className="p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="font-serif-editorial text-xl font-medium">
+              Add Wine to Cellar
+            </h2>
+            <button
+              type="button"
+              onClick={() => setAddOpen(false)}
+              className="p-1 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
+              aria-label="Close dialog"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="sm:col-span-2">
+              <label className="block font-medium text-muted-foreground mb-1">
+                Wine Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={newWine.title}
+                onChange={(e) => setNewWine((p) => ({ ...p, title: e.target.value }))}
+                placeholder="e.g. Chablis 1er Cru Les Fourneaux"
+                className="w-full px-3 py-1.5 rounded-lg bg-background border border-border"
+              />
+            </div>
+
+            <div>
+              <label className="block font-medium text-muted-foreground mb-1">
+                Winery / Producer
+              </label>
+              <input
+                type="text"
+                value={newWine.winery}
+                onChange={(e) => setNewWine((p) => ({ ...p, winery: e.target.value }))}
+                className="w-full px-3 py-1.5 rounded-lg bg-background border border-border"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block font-medium text-muted-foreground mb-1">
+                  Vintage
+                </label>
+                <input
+                  type="text"
+                  value={newWine.vintage}
+                  onChange={(e) => setNewWine((p) => ({ ...p, vintage: e.target.value }))}
+                  placeholder="2021"
+                  className="w-full px-3 py-1.5 rounded-lg bg-background border border-border font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-muted-foreground mb-1">
+                  Style
+                </label>
+                <select
+                  value={newWine.colorStyle}
+                  onChange={(e) => setNewWine((p) => ({ ...p, colorStyle: e.target.value }))}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border"
+                >
+                  <option value="red">Red</option>
+                  <option value="white">White</option>
+                  <option value="sparkling">Sparkling</option>
+                  <option value="rose">Rosé</option>
+                  <option value="dessert">Sweet / Dessert</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-medium text-muted-foreground mb-1">
+                Country
+              </label>
+              <input
+                type="text"
+                value={newWine.country}
+                onChange={(e) => setNewWine((p) => ({ ...p, country: e.target.value }))}
+                className="w-full px-3 py-1.5 rounded-lg bg-background border border-border"
+              />
+            </div>
+
+            <div>
+              <label className="block font-medium text-muted-foreground mb-1">
+                Region / Appellation
+              </label>
+              <input
+                type="text"
+                value={newWine.region}
+                onChange={(e) => setNewWine((p) => ({ ...p, region: e.target.value }))}
+                className="w-full px-3 py-1.5 rounded-lg bg-background border border-border"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block font-medium text-muted-foreground mb-1">
+                  Bottles
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={newWine.bottleQty}
+                  onChange={(e) => setNewWine((p) => ({ ...p, bottleQty: e.target.value }))}
+                  className="w-full px-3 py-1.5 rounded-lg bg-background border border-border font-mono tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="block font-medium text-muted-foreground mb-1">
+                  Aging Horizon
+                </label>
+                <select
+                  value={newWine.agingClass}
+                  onChange={(e) =>
+                    setNewWine((p) => ({
+                      ...p,
+                      agingClass: e.target.value as WineAgingClass,
+                    }))
+                  }
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border"
+                >
+                  <option value="improve">Will Improve</option>
+                  <option value="peak">At Peak Now</option>
+                  <option value="fresh">Drink Fresh</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-medium text-muted-foreground mb-1">
+                Peak Window
+              </label>
+              <input
+                type="text"
+                value={newWine.peakWindow}
+                onChange={(e) => setNewWine((p) => ({ ...p, peakWindow: e.target.value }))}
+                placeholder="e.g. 2027–2034"
+                className="w-full px-3 py-1.5 rounded-lg bg-background border border-border font-mono"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block font-medium text-muted-foreground mb-1">
+                Food Pairings (comma-separated)
+              </label>
+              <input
+                type="text"
+                value={newWine.cellarPairings}
+                onChange={(e) => setNewWine((p) => ({ ...p, cellarPairings: e.target.value }))}
+                placeholder="Oysters, Roast Chicken, Comté"
+                className="w-full px-3 py-1.5 rounded-lg bg-background border border-border"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--gallery-hairline)]">
+            <button
+              type="button"
+              onClick={() => setAddOpen(false)}
+              className="px-3.5 py-1.5 rounded-full border border-border text-xs cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={addSubmitting || !newWine.title.trim()}
+              className="px-4 py-1.5 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-medium disabled:opacity-50 cursor-pointer"
+            >
+              {addSubmitting ? "Saving..." : "Save Bottle"}
+            </button>
+          </div>
+        </form>
+      </dialog>
+
+      {/* Sommelier Lightbox */}
+      <CardLightboxModal
+        card={lightboxCard}
+        isOpen={Boolean(lightboxCard)}
+        onClose={() => {
+          setLightboxCard(null);
+          void fetchCellar();
+        }}
+        onCardUpdated={(nextSave, nextEntity) => {
+          setLightboxCard((prev) =>
+            prev ? { ...prev, save: nextSave, entity: nextEntity ?? prev.entity } : prev
+          );
+          void fetchCellar();
+        }}
+        onCardDeleted={() => {
+          setLightboxCard(null);
+          void fetchCellar();
+        }}
+      />
+
+      <AuthModal
+        isOpen={isAuthOpen}
+        onClose={() => setIsAuthOpen(false)}
+        onSuccess={() => {
+          setIsAuthOpen(false);
+          void fetchCellar();
+        }}
+      />
+    </div>
+  );
+}

@@ -18,6 +18,7 @@ export function isLikelyCutoutMedia(
   if (
     /\/cutouts\//i.test(lower) ||
     /\/covers\//i.test(lower) ||
+    /\/media\/wines\//i.test(lower) ||
     /\.png(\?|#|$)/i.test(lower) ||
     /(nobg|transparent|cutout)/i.test(lower)
   ) {

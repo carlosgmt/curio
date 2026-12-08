@@ -19,6 +19,7 @@ import {
   Search,
   ShoppingBag,
   Star,
+  Wine,
 } from "lucide-react";
 import { apiFetch } from "@/lib/apiClient";
 import type { VirtualPosterItem } from "@/components/layout/VirtualPosterWall3D";
@@ -486,6 +487,13 @@ export function PersonalCinemaView() {
             >
               <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>Library</span>
+            </Link>
+            <Link
+              href="/cellar"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
+            >
+              <Wine className="w-3.5 h-3.5 text-[var(--brand)]" />
+              <span>Cellar</span>
             </Link>
             <div className="min-w-0">
               <h1 className="font-serif-editorial text-2xl sm:text-3xl leading-none tracking-tight text-foreground">

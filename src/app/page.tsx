@@ -2428,6 +2428,15 @@ export default function Home() {
                     </Link>
                   )}
 
+                  {(activeListSlug === "cellar" || activeListSlug === "wine-cellar") && (
+                    <Link
+                      href="/cellar"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors"
+                    >
+                      <span>Open Cellar →</span>
+                    </Link>
+                  )}
+
                   {hasMenuActions && (
                     <div className="relative">
                       <button

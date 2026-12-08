@@ -33,6 +33,22 @@ export function WineLabelCard({
   const abv = data.abv ? `${data.abv}% ABV` : null;
   const bottleQty =
     typeof userVals.bottleQty === "number" && userVals.bottleQty >= 0 ? userVals.bottleQty : null;
+  const agingClass =
+    data.agingClass === "improve" || data.agingClass === "peak" || data.agingClass === "fresh"
+      ? data.agingClass
+      : null;
+  const peakWindow = typeof data.peakWindow === "string" && data.peakWindow ? data.peakWindow : null;
+  const agingLabel =
+    agingClass === "improve"
+      ? "Will Improve"
+      : agingClass === "peak"
+        ? "At Peak"
+        : agingClass === "fresh"
+          ? "Drink Fresh"
+          : null;
+  const isBottleCutout = Boolean(
+    data.hasCutout || /\/media\/wines\//i.test(entity.heroImageUrl || "")
+  );
 
   const regionLower = typeof data.region === "string" ? data.region.toLowerCase().trim() : "";
   const appellationClean =
@@ -58,7 +74,8 @@ export function WineLabelCard({
           <StudioMediaWell
             src={entity.heroImageUrl}
             alt={cuvee}
-            aspectClass="aspect-[4/3]"
+            aspectClass={isBottleCutout ? "aspect-[3/4]" : "aspect-[4/3]"}
+            forceCutout={isBottleCutout}
             structured={data}
             className="mb-3"
           />
@@ -66,6 +83,22 @@ export function WineLabelCard({
           <div className="w-8 h-8 rounded-full border border-[var(--gallery-hairline)] bg-[var(--well-surface)] flex items-center justify-center text-[var(--brand)] mb-3">
             <Wine className="w-4 h-4" aria-hidden="true" />
           </div>
+        )}
+
+        {agingLabel && (
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground mb-1.5">
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                agingClass === "improve"
+                  ? "bg-amber-600 dark:bg-amber-400"
+                  : agingClass === "peak"
+                    ? "bg-[var(--brand)]"
+                    : "bg-emerald-600 dark:bg-emerald-400"
+              }`}
+              aria-hidden="true"
+            />
+            <span>{peakWindow ? `${agingLabel} · ${peakWindow}` : agingLabel}</span>
+          </span>
         )}
 
         {producer && (

@@ -106,6 +106,7 @@ export const WORK_UNIQUE_NAMESPACES = [
   "igdb_id",
   "steam_appid",
   "vivino_vintage",
+  "cellar_slug",
   "met_object_id",
   "aic_id",
   "github_repo",
@@ -390,6 +391,14 @@ export const wineFacetsSchema = z
     drinkingWindowFrom: z.number().int().optional(),
     drinkingWindowTo: z.number().int().optional(),
     servingTempC: z.number().optional(),
+    servingTempLabel: z.string().optional(),
+    decantingMinutes: z.number().int().nonnegative().optional(),
+    qualityTier: z.string().optional(),
+    agingClass: z.enum(["improve", "peak", "fresh"]).optional(),
+    peakWindow: z.string().optional(),
+    agingNote: z.string().optional(),
+    drinkingWindowNote: z.string().optional(),
+    cellarPairings: z.array(z.string()).optional(),
     tastingNotes: z.array(z.string()).optional(),
   })
   .strict();
@@ -453,6 +462,26 @@ export const privateStateSchema = z
     bottleQty: z.number().int().nonnegative().optional(),
     bottleFormatMl: z.number().int().positive().optional(),
     cellarLocation: z.string().optional(),
+    purchaseHubSyncedQty: z.number().int().nonnegative().optional(),
+    createdBy: z.string().optional(),
+    cellarEvents: z
+      .array(
+        z
+          .object({
+            id: z.string(),
+            type: z.enum(["drank", "gifted"]),
+            date: z.string(),
+            note: z.string().optional(),
+            score: z.number().min(0).max(10).optional(),
+            recipient: z.string().optional(),
+            recipeSlug: z.string().optional(),
+            recipeTitle: z.string().optional(),
+            actor: z.string().optional(),
+            createdAt: z.string().optional(),
+          })
+          .strict()
+      )
+      .optional(),
     tastingLogs: z
       .array(
         z

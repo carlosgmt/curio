@@ -165,6 +165,11 @@ function extractHumanFacets(
     if (typeof facets.appellation === "string") parts.push(facets.appellation);
     if (Array.isArray(facets.varietals)) parts.push(facets.varietals.join(", "));
     if (typeof facets.colorStyle === "string") parts.push(facets.colorStyle);
+    if (typeof facets.qualityTier === "string") parts.push(facets.qualityTier);
+    if (typeof facets.agingClass === "string") parts.push(facets.agingClass);
+    if (typeof facets.peakWindow === "string") parts.push(`peak ${facets.peakWindow}`);
+    if (typeof facets.agingNote === "string") parts.push(facets.agingNote);
+    if (Array.isArray(facets.cellarPairings)) parts.push(facets.cellarPairings.join(", "));
     if (Array.isArray(facets.tastingNotes)) parts.push(facets.tastingNotes.join(", "));
   } else if (kind === "artwork") {
     if (typeof facets.yearCreated === "string") parts.push(facets.yearCreated);

@@ -166,7 +166,12 @@ export function ShelfLayout({
       shelfLabel.toUpperCase().includes("CELLAR") ||
       (items.length > 0 &&
         items.every(
-          (c) => c.save.typePath === "/wine" || c.entity?.coreType === "WINE"
+          (c) =>
+            c.save.typePath === "/product/beverage/wine" ||
+            c.save.typePath === "/wine" ||
+            (c.entity as Record<string, any> | undefined)?.typePath === "/product/beverage/wine" ||
+            c.entity?.extendedAttributes?.v2Kind === "wine" ||
+            c.entity?.coreType === "WINE"
         )),
     [items, shelfLabel]
   );

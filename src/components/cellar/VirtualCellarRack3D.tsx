@@ -21,10 +21,10 @@ export interface VirtualCellarRack3DProps {
 }
 
 const VIRTUAL_WINDOW = 14;
-const SLOT_SPACING = 0.72;
+const SLOT_SPACING = 0.76;
 const RACK_FLOOR_Y = -0.56;
-const REST_Z = 0.42;
-const REST_TILT_X = -0.56;
+const REST_Z = 0.48;
+const REST_TILT_X = -0.78;
 
 interface BottleEntry {
   wineId: string;
@@ -201,17 +201,16 @@ function getBottleProfileData(
 }
 
 function createBracketShape(THREE: typeof THREE_NS): THREE_NS.Shape {
+  // Note: ExtrudeGeometry undergoes rotateY(+PI/2), mapping x_2d -> -z_3d.
+  // So x_2d = -0.82 is the front heel lip (+z) and x_2d = +0.98 is the rear cellar wall (-z).
   const s = new THREE.Shape();
-  s.moveTo(-0.56, -0.58);
-  s.lineTo(0.38, -0.60);
-  s.quadraticCurveTo(0.46, -0.58, 0.42, -0.49);
-  s.lineTo(0.18, -0.10);
-  s.quadraticCurveTo(0.05, 0.22, -0.34, 0.68);
-  s.quadraticCurveTo(-0.42, 0.74, -0.50, 0.66);
-  s.lineTo(-0.56, 0.52);
-  s.quadraticCurveTo(-0.34, 0.14, -0.44, -0.34);
-  s.lineTo(-0.60, -0.48);
-  s.quadraticCurveTo(-0.62, -0.56, -0.56, -0.58);
+  s.moveTo(-0.82, -0.66);
+  s.lineTo(0.98, -0.66);
+  s.lineTo(0.98, 0.56);
+  s.lineTo(0.84, 0.56);
+  s.quadraticCurveTo(0.72, 0.50, 0.56, 0.44);
+  s.lineTo(-0.76, -0.42);
+  s.quadraticCurveTo(-0.86, -0.50, -0.82, -0.66);
   return s;
 }
 
@@ -338,7 +337,7 @@ export default function VirtualCellarRack3D({
       const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 60);
       const initX = activeIndexRef.current * SLOT_SPACING;
       cameraXRef.current = initX;
-      camera.position.set(initX + 0.35, 0.56, compact ? 5.65 : 5.3);
+      camera.position.set(initX + 0.42, 0.96, compact ? 5.35 : 4.95);
 
       // Studio lighting calibrated for dark glass specular streaks & sharp label readability
       const hemi = new THREE.HemisphereLight(0xfffaf0, 0x1b1917, 1.18);
@@ -366,15 +365,27 @@ export default function VirtualCellarRack3D({
       glassStreakLight.position.set(initX - 0.85, 0.9, 2.9);
       scene.add(glassStreakLight);
 
-      // Theme-adaptive architectural metal rack materials
+      // Theme-adaptive architectural metal rack & timber cellar materials
       const metalMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color(readIsDarkMode() ? "#8c7f66" : "#6c6352"),
-        metalness: 0.72,
-        roughness: 0.28,
+        color: new THREE.Color(readIsDarkMode() ? "#9c8d72" : "#6c6251"),
+        metalness: 0.74,
+        roughness: 0.26,
+      });
+      const woodMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(readIsDarkMode() ? "#3a2b20" : "#6d523a"),
+        metalness: 0.04,
+        roughness: 0.84,
+      });
+      const backplateMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(readIsDarkMode() ? "#181411" : "#2b2119"),
+        metalness: 0.02,
+        roughness: 0.92,
       });
       const updateMetalTheme = () => {
         const dark = readIsDarkMode();
-        metalMat.color.set(dark ? "#96886c" : "#6b6150");
+        metalMat.color.set(dark ? "#9c8d72" : "#6c6251");
+        woodMat.color.set(dark ? "#3a2b20" : "#6d523a");
+        backplateMat.color.set(dark ? "#181411" : "#2b2119");
         hemi.intensity = dark ? 1.12 : 1.24;
       };
       themeObserver = new MutationObserver(updateMetalTheme);
@@ -383,63 +394,144 @@ export default function VirtualCellarRack3D({
         attributeFilter: ["class"],
       });
 
-      // Continuous Rear Neck Support Rail + Front Heel Retention Rail (AWDB45 geometry)
-      const railSpan = Math.max(4.8, (winesRef.current.length + 1) * SLOT_SPACING + 2.2);
-      const rearRailGeom = new THREE.CylinderGeometry(0.032, 0.032, railSpan, 20);
+      // Continuous AWDB45 45° presentation rails, tie-bar & brushed metal base plinth
+      const railSpan = Math.max(5.2, (winesRef.current.length + 2) * SLOT_SPACING + 2.4);
+      const rearRailGeom = new THREE.CylinderGeometry(0.036, 0.036, railSpan, 20);
       rearRailGeom.rotateZ(Math.PI / 2);
       const rearRailMesh = new THREE.Mesh(rearRailGeom, metalMat);
-      rearRailMesh.position.set(0, 0.56, -0.34);
+      rearRailMesh.position.set(0, 0.44, -0.58);
       rearRailMesh.castShadow = true;
       rearRailMesh.receiveShadow = true;
       scene.add(rearRailMesh);
 
-      const frontHeelRailGeom = new THREE.CylinderGeometry(0.036, 0.036, railSpan, 20);
+      const rearTieGeom = new THREE.CylinderGeometry(0.026, 0.026, railSpan, 16);
+      rearTieGeom.rotateZ(Math.PI / 2);
+      const rearTieMesh = new THREE.Mesh(rearTieGeom, metalMat);
+      rearTieMesh.position.set(0, 0.50, -0.96);
+      rearTieMesh.castShadow = true;
+      scene.add(rearTieMesh);
+
+      const frontHeelRailGeom = new THREE.CylinderGeometry(0.04, 0.04, railSpan, 20);
       frontHeelRailGeom.rotateZ(Math.PI / 2);
       const frontHeelRailMesh = new THREE.Mesh(frontHeelRailGeom, metalMat);
-      frontHeelRailMesh.position.set(0, -0.50, 0.68);
+      frontHeelRailMesh.position.set(0, -0.44, 0.76);
       frontHeelRailMesh.castShadow = true;
       frontHeelRailMesh.receiveShadow = true;
       scene.add(frontHeelRailMesh);
 
-      const frontLipGeom = new THREE.CylinderGeometry(0.022, 0.022, railSpan, 16);
+      const basePlinthGeom = new THREE.BoxGeometry(railSpan, 0.07, 0.62);
+      const basePlinthMesh = new THREE.Mesh(basePlinthGeom, metalMat);
+      basePlinthMesh.position.set(0, -0.62, 0.44);
+      basePlinthMesh.receiveShadow = true;
+      basePlinthMesh.castShadow = true;
+      scene.add(basePlinthMesh);
+
+      const frontLipGeom = new THREE.CylinderGeometry(0.024, 0.024, railSpan, 16);
       frontLipGeom.rotateZ(Math.PI / 2);
       const frontLipMesh = new THREE.Mesh(frontLipGeom, metalMat);
-      frontLipMesh.position.set(0, -0.59, 0.44);
+      frontLipMesh.position.set(0, -0.56, 0.74);
       scene.add(frontLipMesh);
 
-      // Left & Right sculpted AWDB45 brackets framing the wine array
+      // Architectural cellar slatted walnut/oak back-wall behind the metal rack
+      const slatGeom = new THREE.BoxGeometry(railSpan, 0.16, 0.06);
+      const slatMeshes: THREE_NS.Mesh[] = [];
+      for (let sIdx = 0; sIdx < 8; sIdx++) {
+        const slat = new THREE.Mesh(slatGeom, woodMat);
+        slat.position.set(0, -0.58 + sIdx * 0.22, -1.1);
+        slat.receiveShadow = true;
+        scene.add(slat);
+        slatMeshes.push(slat);
+      }
+      const backplateGeom = new THREE.BoxGeometry(railSpan, 1.95, 0.03);
+      const backplateMesh = new THREE.Mesh(backplateGeom, backplateMat);
+      backplateMesh.position.set(0, 0.18, -1.18);
+      backplateMesh.receiveShadow = true;
+      scene.add(backplateMesh);
+
+      // Modular repeating AWDB45 brackets + per-slot U-cradle neck rests & front heel pins
       const bracketShape = createBracketShape(THREE);
       const bracketGeom = new THREE.ExtrudeGeometry(bracketShape, {
-        depth: 0.06,
+        depth: 0.055,
         bevelEnabled: true,
-        bevelThickness: 0.015,
-        bevelSize: 0.012,
+        bevelThickness: 0.012,
+        bevelSize: 0.01,
         bevelSegments: 2,
       });
       bracketGeom.rotateY(Math.PI / 2);
-      const leftBracket = new THREE.Mesh(bracketGeom, metalMat);
-      leftBracket.castShadow = true;
-      scene.add(leftBracket);
-      const rightBracket = new THREE.Mesh(bracketGeom, metalMat);
-      rightBracket.castShadow = true;
-      scene.add(rightBracket);
 
+      const cradleGeom = new THREE.TorusGeometry(0.14, 0.016, 10, 20, Math.PI);
+      cradleGeom.rotateZ(Math.PI);
+      cradleGeom.rotateX(REST_TILT_X);
+
+      const pinGeom = new THREE.CylinderGeometry(0.014, 0.014, 0.14, 10);
+
+      const bracketGroup = new THREE.Group();
+      scene.add(bracketGroup);
+      const slotHardwareGroup = new THREE.Group();
+      scene.add(slotHardwareGroup);
+
+      let lastBuiltHardwareCount = -1;
       const updateRackSpan = () => {
         const count = Math.max(1, winesRef.current.length);
         const spanCenter = ((count - 1) * SLOT_SPACING) / 2;
-        const neededW = Math.max(2.6, (count - 1) * SLOT_SPACING + 1.15);
+        const neededW = Math.max(3.2, (count - 1) * SLOT_SPACING + 1.35);
+        const wallW = neededW + 1.2;
         const halfW = neededW / 2;
         const scaleFactor = neededW / railSpan;
+        const wallScale = wallW / railSpan;
 
         rearRailMesh.scale.set(scaleFactor, 1, 1);
         rearRailMesh.position.x = spanCenter;
+        rearTieMesh.scale.set(scaleFactor, 1, 1);
+        rearTieMesh.position.x = spanCenter;
         frontHeelRailMesh.scale.set(scaleFactor, 1, 1);
         frontHeelRailMesh.position.x = spanCenter;
+        basePlinthMesh.scale.set(scaleFactor, 1, 1);
+        basePlinthMesh.position.x = spanCenter;
         frontLipMesh.scale.set(scaleFactor, 1, 1);
         frontLipMesh.position.x = spanCenter;
 
-        leftBracket.position.set(spanCenter - halfW, 0, 0);
-        rightBracket.position.set(spanCenter + halfW - 0.06, 0, 0);
+        for (const slat of slatMeshes) {
+          slat.scale.set(wallScale, 1, 1);
+          slat.position.x = spanCenter;
+        }
+        backplateMesh.scale.set(wallScale, 1, 1);
+        backplateMesh.position.x = spanCenter;
+
+        if (lastBuiltHardwareCount === count) return;
+        lastBuiltHardwareCount = count;
+
+        bracketGroup.clear();
+        const bracketXs = new Set<number>([
+          spanCenter - halfW,
+          spanCenter + halfW - 0.055,
+        ]);
+        for (let i = 4; i < count; i += 4) {
+          bracketXs.add(i * SLOT_SPACING - SLOT_SPACING * 0.5 - 0.0275);
+        }
+        for (const bx of bracketXs) {
+          const br = new THREE.Mesh(bracketGeom, metalMat);
+          br.position.set(bx, 0, 0);
+          br.castShadow = true;
+          br.receiveShadow = true;
+          bracketGroup.add(br);
+        }
+
+        slotHardwareGroup.clear();
+        for (let i = 0; i < count; i++) {
+          const sx = i * SLOT_SPACING;
+          const cradle = new THREE.Mesh(cradleGeom, metalMat);
+          cradle.position.set(sx, 0.46, -0.58);
+          cradle.castShadow = true;
+          slotHardwareGroup.add(cradle);
+
+          for (const side of [-1, 1] as const) {
+            const pin = new THREE.Mesh(pinGeom, metalMat);
+            pin.position.set(sx + side * 0.34, -0.44, 0.76);
+            pin.castShadow = true;
+            slotHardwareGroup.add(pin);
+          }
+        }
       };
       updateRackSpan();
 
@@ -448,16 +540,24 @@ export default function VirtualCellarRack3D({
       shadowPlaneGeom.rotateX(-Math.PI / 2);
       const shadowPlaneMat = new THREE.ShadowMaterial({ opacity: 0.24 });
       const shadowPlane = new THREE.Mesh(shadowPlaneGeom, shadowPlaneMat);
-      shadowPlane.position.set(initX, RACK_FLOOR_Y - 0.06, 0.4);
+      shadowPlane.position.set(initX, RACK_FLOOR_Y - 0.1, 0.4);
       shadowPlane.receiveShadow = true;
       scene.add(shadowPlane);
 
       sharedDisposables.push(
         metalMat,
+        woodMat,
+        backplateMat,
         rearRailGeom,
+        rearTieGeom,
         frontHeelRailGeom,
+        basePlinthGeom,
         frontLipGeom,
+        slatGeom,
+        backplateGeom,
         bracketGeom,
+        cradleGeom,
+        pinGeom,
         shadowPlaneGeom,
         shadowPlaneMat
       );
@@ -800,8 +900,8 @@ export default function VirtualCellarRack3D({
 
         const targetCamX = activeIndexRef.current * SLOT_SPACING + scrollPanOffsetRef.current;
         cameraXRef.current += (targetCamX - cameraXRef.current) * 0.14;
-        camera.position.x = cameraXRef.current + 0.36;
-        camera.lookAt(cameraXRef.current, 0.24, 0.32);
+        camera.position.x = cameraXRef.current + 0.42;
+        camera.lookAt(cameraXRef.current, 0.08, 0.12);
 
         shadowPlane.position.x = cameraXRef.current;
         keyLight.position.x = cameraXRef.current + 3.6;
@@ -816,9 +916,9 @@ export default function VirtualCellarRack3D({
           const isHov = !isAct && entry.wineId === hoveredIdRef.current;
 
           const tx = entry.index * SLOT_SPACING;
-          const ty = isAct ? -0.78 : isHov ? -0.44 : RACK_FLOOR_Y;
-          const tz = isAct ? 1.18 : isHov ? 0.64 : REST_Z;
-          const trx = isAct ? -0.04 : isHov ? -0.40 : REST_TILT_X;
+          const ty = isAct ? -0.7 : isHov ? -0.46 : RACK_FLOOR_Y;
+          const tz = isAct ? 1.24 : isHov ? 0.68 : REST_Z;
+          const trx = isAct ? -0.22 : isHov ? -0.62 : REST_TILT_X;
           const tryAngle = isAct ? activeOrbitYRef.current : 0;
 
           entry.group.position.x += (tx - entry.group.position.x) * 0.16;

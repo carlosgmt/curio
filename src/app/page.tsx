@@ -2994,7 +2994,15 @@ export default function Home() {
                                     : "text-muted-foreground hover:text-foreground"
                                 }`}
                               >
-                                {mode === "stage" ? "Vinyl Crate" : "2D Grid"}
+                                {mode === "stage"
+                                  ? activeListSlug === "films"
+                                    ? "Poster Wall"
+                                    : activeListSlug === "music"
+                                    ? "Vinyl Crate"
+                                    : activeListSlug === "cellar" || activeListSlug === "wine-cellar"
+                                    ? "3D Rack"
+                                    : "Press Stage"
+                                  : "2D Grid"}
                               </button>
                             );
                           })}
@@ -3520,7 +3528,11 @@ export default function Home() {
                   onQuickManaged={handleQuickManagedRefresh}
                   hideSubBoardsFooter={true}
                   hideShelfBuckets={
-                    (activeListSlug === "books" || activeListSlug === "films" || activeListSlug === "music") &&
+                    (activeListSlug === "books" ||
+                      activeListSlug === "films" ||
+                      activeListSlug === "music" ||
+                      activeListSlug === "cellar" ||
+                      activeListSlug === "wine-cellar") &&
                     !(activeListDetails.children && activeListDetails.children.length > 0)
                   }
                   shelfLabelOverride={
@@ -3530,6 +3542,8 @@ export default function Home() {
                       ? "PERSONAL LIBRARY"
                       : activeListSlug === "music"
                       ? "CURIO VINYL CRATE"
+                      : activeListSlug === "cellar" || activeListSlug === "wine-cellar"
+                      ? "WINE CELLAR"
                       : undefined
                   }
                   galleryLabelOverride={
@@ -4312,6 +4326,8 @@ export default function Home() {
                       ? "Poster Wall"
                       : activeListSlug === "music"
                       ? "Vinyl Crate"
+                      : activeListSlug === "cellar" || activeListSlug === "wine-cellar"
+                      ? "3D Rack"
                       : "Press Stage";
                   return (
                     <button

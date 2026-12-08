@@ -113,13 +113,20 @@ export function cardDataToCellarWineView(card: CardData): CellarWineView {
     bottleQty: typeof uv.bottleQty === "number" && uv.bottleQty >= 0 ? uv.bottleQty : 0,
     bottleFormatMl: typeof uv.bottleFormatMl === "number" && uv.bottleFormatMl > 0 ? uv.bottleFormatMl : 750,
     cellarLocation: typeof uv.cellarLocation === "string" && uv.cellarLocation ? uv.cellarLocation : null,
-    stance: typeof saveRaw.stance === "string" && saveRaw.stance ? saveRaw.stance : "owned",
+    stance:
+      typeof entityRaw.extendedAttributes?.stance === "string" && entityRaw.extendedAttributes.stance
+        ? entityRaw.extendedAttributes.stance
+        : typeof saveRaw.stance === "string" && saveRaw.stance
+          ? saveRaw.stance
+          : "owned",
     consumptionState:
       typeof saveRaw.consumptionState === "string" ? saveRaw.consumptionState : null,
     imageUrl: card.entity?.heroImageUrl ?? null,
-    tags: Array.isArray(saveRaw.userTags)
-      ? saveRaw.userTags.filter((t: unknown): t is string => typeof t === "string")
-      : [],
+    tags: Array.isArray(saveRaw.autoTags)
+      ? saveRaw.autoTags.filter((t: unknown): t is string => typeof t === "string")
+      : Array.isArray(saveRaw.userTags)
+        ? saveRaw.userTags.filter((t: unknown): t is string => typeof t === "string")
+        : [],
     cellarEvents: Array.isArray(uv.cellarEvents) ? uv.cellarEvents : [],
     tastingLogs: Array.isArray(uv.tastingLogs) ? uv.tastingLogs : [],
     createdAt: createdAtStr,
@@ -314,7 +321,8 @@ export function CellarRackLayout({
       }}
       aria-label="3D Wine Cellar Rack"
       data-testid="cellar-rack-layout"
-      className="relative overflow-hidden rounded-[22px] border border-[var(--gallery-hairline)] bg-[var(--rack-stage-bg)] text-foreground select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+      style={{ background: "var(--rack-stage-bg)" }}
+      className="relative overflow-hidden rounded-[22px] border border-[var(--gallery-hairline)] text-foreground select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
     >
       {/* Top Tier Filter Strip */}
       <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 pt-4 pb-2 border-b border-[var(--gallery-hairline)]">

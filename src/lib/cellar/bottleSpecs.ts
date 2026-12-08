@@ -29,9 +29,10 @@ function resolveColorStyleKey(wine: Pick<CellarWineView, "colorStyle">): string 
 
 export function resolveLabelImageUrl(imageUrl: string | null | undefined): string | null {
   if (!imageUrl) return null;
-  if (!/\/media\/wines\/[^/?#]+\.webp/i.test(imageUrl)) return null;
-  if (/-label\.webp/i.test(imageUrl)) return imageUrl;
-  return imageUrl.replace(/\.webp(\?[^#]*)?$/i, "-label.webp$1");
+  const normalized = imageUrl.startsWith("/api/") ? `/curio${imageUrl}` : imageUrl;
+  if (!/\/media\/wines\/[^/?#]+\.webp/i.test(normalized)) return null;
+  if (/-label\.webp/i.test(normalized)) return normalized;
+  return normalized.replace(/\.webp(\?[^#]*)?$/i, "-label.webp$1");
 }
 
 export function resolveBottleSpec(wine: CellarWineView): ResolvedBottleSpec {

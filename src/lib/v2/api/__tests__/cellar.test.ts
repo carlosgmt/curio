@@ -329,4 +329,123 @@ describe("Curio v2 Cellar API Handlers", () => {
       db.close();
     }
   });
+
+  test("canonical wine matching and baseline-date order reconciliation prevent double counting", () => {
+    const { db, userId } = setupMemoryDb();
+    try {
+      // 1. Existing manually verified bottle ("Marqués de Riscal Reserva" 2021, qty=2)
+      const manualCreated = createItem(db, {
+        ownerId: userId,
+        kind: "wine",
+        subtype: "wine",
+        silhouette: "tall_portrait",
+        title: "Marqués de Riscal Reserva",
+        brandOrCreator: "Marqués de Riscal",
+        year: 2021,
+        stance: "owned",
+        consumptionState: "queued",
+        privateState: {
+          bottleQty: 2,
+          inventoryVerifiedAt: "2026-12-08",
+        },
+        facets: {
+          winery: "Marqués de Riscal",
+          colorStyle: "red",
+        },
+      });
+
+      // Historical Purchase Hub order from before baseline ("2026-11-15" <= "2026-12-08")
+      // Accent-stripped + "75cl" suffix in title must match via canonical wine matching.
+      const preBaselineRec = mapPurchaseHubItemToV2Record({
+        product_id: "ph-riscal-old",
+        canonical_name: "Marques de Riscal Reserva 2021 75cl",
+        brand: "Marques de Riscal",
+        category: "Wine",
+        item_kind: "consumable",
+        retailers: "Coop Mondovino",
+        total_qty: 3,
+        first_bought: "2026-11-15",
+        last_bought: "2026-11-15",
+      });
+      const res1 = runV2SyncBatch(db, userId, {
+        sourceSystem: "purchase_hub",
+        supportsFullSnapshotPrune: false,
+        records: [preBaselineRec],
+      });
+      expect(res1.created).toBe(0);
+      expect(res1.updated).toBe(1);
+
+      const afterPreBaseline = handleGetCellarWine(db, userId, manualCreated.item.id).body
+        .wine as CellarWineView;
+      // Must NOT double-count historical order already counted in manual qty=2
+      expect(afterPreBaseline.bottleQty).toBe(2);
+
+      // Subsequent re-buy (total_qty 3 -> 5, date "2026-12-20") adds +2 -> bottleQty=4
+      const rebuyRec = mapPurchaseHubItemToV2Record({
+        product_id: "ph-riscal-old",
+        canonical_name: "Marques de Riscal Reserva 2021 75cl",
+        brand: "Marques de Riscal",
+        category: "Wine",
+        item_kind: "consumable",
+        retailers: "Coop Mondovino",
+        total_qty: 5,
+        first_bought: "2026-11-15",
+        last_bought: "2026-12-20",
+      });
+      runV2SyncBatch(db, userId, {
+        sourceSystem: "purchase_hub",
+        supportsFullSnapshotPrune: false,
+        records: [rebuyRec],
+      });
+      const afterRebuy = handleGetCellarWine(db, userId, manualCreated.item.id).body
+        .wine as CellarWineView;
+      expect(afterRebuy.bottleQty).toBe(4);
+
+      // 2. Manual wine verified on 2026-12-01 (qty=1) receives new order dated 2026-12-10 (> baseline) -> adds +2 -> qty=3
+      const earlierManual = createItem(db, {
+        ownerId: userId,
+        kind: "wine",
+        subtype: "wine",
+        silhouette: "tall_portrait",
+        title: "Villa Antinori Bianco",
+        brandOrCreator: "Antinori",
+        year: 2025,
+        stance: "owned",
+        consumptionState: "queued",
+        privateState: {
+          bottleQty: 1,
+          inventoryVerifiedAt: "2026-12-01",
+        },
+        facets: {
+          winery: "Antinori",
+          colorStyle: "white",
+        },
+      });
+
+      const postBaselineRec = mapPurchaseHubItemToV2Record({
+        product_id: "ph-antinori-new",
+        canonical_name: "Antinori Villa Antinori Bianco 2025",
+        brand: "Antinori",
+        category: "Wine",
+        item_kind: "consumable",
+        retailers: "Coop",
+        total_qty: 2,
+        first_bought: "2026-12-10",
+        last_bought: "2026-12-10",
+      });
+      const resPost = runV2SyncBatch(db, userId, {
+        sourceSystem: "purchase_hub",
+        supportsFullSnapshotPrune: false,
+        records: [postBaselineRec],
+      });
+      expect(resPost.created).toBe(0);
+      expect(resPost.updated).toBe(1);
+
+      const afterPost = handleGetCellarWine(db, userId, earlierManual.item.id).body
+        .wine as CellarWineView;
+      expect(afterPost.bottleQty).toBe(3);
+    } finally {
+      db.close();
+    }
+  });
 });

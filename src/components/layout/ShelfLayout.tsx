@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Box, Eye, RefreshCw, RotateCcw } from "lucide-re
 import type { CardData } from "@/components/cards/PolymorphicCard";
 import type { VirtualBookshelfItem } from "./VirtualBookshelf3D";
 import { VinylCrateLayout } from "./VinylCrateLayout";
+import { CellarRackLayout, cardDataToCellarWineView } from "@/components/cellar/CellarRackLayout";
 import { HairlineTickRuler } from "@/components/ui/HairlineTickRuler";
 
 const VirtualBookshelf3D = dynamic(() => import("./VirtualBookshelf3D"), {
@@ -160,6 +161,23 @@ export function ShelfLayout({
       (items.length > 0 && items.every((c) => getArchetypeSpec(c).id === "vinyl_sleeve")),
     [items, shelfLabel]
   );
+  const isWineCellar = useMemo(
+    () =>
+      shelfLabel.toUpperCase().includes("CELLAR") ||
+      (items.length > 0 &&
+        items.every(
+          (c) => c.save.typePath === "/wine" || c.entity?.coreType === "WINE"
+        )),
+    [items, shelfLabel]
+  );
+  const cellarWines = useMemo(
+    () => (isWineCellar ? items.map(cardDataToCellarWineView) : []),
+    [isWineCellar, items]
+  );
+  const cardByWineId = useMemo(
+    () => new Map(items.map((c) => [c.save.id, c])),
+    [items]
+  );
   const shelfItems3D = useMemo<VirtualBookshelfItem[]>(
     () =>
       items.map((card) => {
@@ -250,6 +268,20 @@ export function ShelfLayout({
     },
     [safeIdx, setActiveByIndex]
   );
+
+  if (isWineCellar) {
+    return (
+      <CellarRackLayout
+        wines={cellarWines}
+        onSelectWine={(wine) => {
+          const card = cardByWineId.get(wine.id);
+          if (card) onOpenObject(card);
+        }}
+        compact={compact}
+        showStockTabs
+      />
+    );
+  }
 
   if (isVinylCrate) {
     return (

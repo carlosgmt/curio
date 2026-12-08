@@ -107,6 +107,7 @@ export const WORK_UNIQUE_NAMESPACES = [
   "steam_appid",
   "vivino_vintage",
   "cellar_slug",
+  "wine_canonical",
   "met_object_id",
   "aic_id",
   "github_repo",
@@ -463,6 +464,8 @@ export const privateStateSchema = z
     bottleFormatMl: z.number().int().positive().optional(),
     cellarLocation: z.string().optional(),
     purchaseHubSyncedQty: z.number().int().nonnegative().optional(),
+    inventoryVerifiedAt: z.string().optional(),
+    lastOrderReconciledAt: z.string().optional(),
     createdBy: z.string().optional(),
     cellarEvents: z
       .array(

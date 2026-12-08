@@ -51,6 +51,8 @@ const STYLE_FILTERS = [
   { id: "all", label: "All Styles" },
   { id: "red", label: "Red" },
   { id: "white", label: "White" },
+  { id: "rose", label: "Rosé" },
+  { id: "orange", label: "Orange" },
   { id: "sparkling", label: "Sparkling" },
   { id: "dessert", label: "Sweet" },
 ] as const;
@@ -70,7 +72,7 @@ export function PersonalCellarView() {
   const [sortBy, setSortBy] = useState<CellarSort>("aging");
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<"grid" | "rack">("grid");
+  const [viewMode, setViewMode] = useState<"grid" | "rack">("rack");
 
   // Busy states
   const [busyWineId, setBusyWineId] = useState<string | null>(null);
@@ -142,7 +144,7 @@ export function PersonalCellarView() {
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("curio_cellar_view_mode");
+      const saved = window.localStorage.getItem("curio_cellar_view_mode_v2");
       if (saved === "grid" || saved === "rack") {
         setViewMode(saved);
       }
@@ -154,7 +156,7 @@ export function PersonalCellarView() {
   const handleSetViewMode = useCallback((mode: "grid" | "rack") => {
     setViewMode(mode);
     try {
-      window.localStorage.setItem("curio_cellar_view_mode", mode);
+      window.localStorage.setItem("curio_cellar_view_mode_v2", mode);
     } catch {
       // ignore storage access issues
     }
@@ -772,17 +774,29 @@ export function PersonalCellarView() {
                     <button
                       type="button"
                       onClick={() => setLightboxCard(wine.card)}
-                      className="px-5 pt-5 pb-1 flex items-center justify-between gap-2 text-left cursor-pointer focus-visible:outline-none"
+                      className="mx-4 mt-4 rounded-xl border border-[var(--gallery-hairline)] bg-[var(--well-surface)] px-4 py-4 flex flex-col justify-between gap-3 text-left cursor-pointer focus-visible:outline-none hover:border-[var(--line-strong)] transition-colors"
                     >
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-muted-foreground">
-                        <Wine className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
-                        <span>{wine.colorStyle ? wine.colorStyle.toUpperCase() : "CELLAR LOG"}</span>
-                      </span>
-                      {lastEvent && (
-                        <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
-                          {lastEvent.type} · {lastEvent.date}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.14em] text-muted-foreground">
+                          <Wine className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
+                          <span>{wine.colorStyle ? wine.colorStyle.toUpperCase() : "CELLAR LOG"}</span>
                         </span>
-                      )}
+                        {lastEvent && (
+                          <span className="text-[10px] font-mono tabular-nums text-muted-foreground">
+                            {lastEvent.type} · {lastEvent.date}
+                          </span>
+                        )}
+                      </div>
+                      <div className="border-t border-[var(--gallery-hairline)] pt-2.5 flex items-baseline justify-between gap-3">
+                        <span className="font-serif-editorial text-sm font-medium text-foreground/90 truncate">
+                          {wine.winery || wine.appellation || wine.region || wine.country || wine.title}
+                        </span>
+                        {wine.vintage && (
+                          <span className="font-serif italic text-sm tabular-nums text-[var(--brand)] shrink-0">
+                            {wine.vintage}
+                          </span>
+                        )}
+                      </div>
                     </button>
                   )}
 
@@ -852,10 +866,17 @@ export function PersonalCellarView() {
                       )}
 
                       {lastEvent && (
-                        <p className="text-[11px] font-mono text-muted-foreground mt-1.5 truncate">
-                          Last: {lastEvent.type} {lastEvent.date}
-                          {lastEvent.recipient ? ` → ${lastEvent.recipient}` : ""}
-                        </p>
+                        <div className="mt-1.5 space-y-0.5">
+                          <p className="text-[11px] font-mono text-muted-foreground truncate">
+                            Last: {lastEvent.type} {lastEvent.date}
+                            {lastEvent.recipient ? ` → ${lastEvent.recipient}` : ""}
+                          </p>
+                          {lastEvent.note && (
+                            <p className="text-[11px] text-foreground/75 truncate">
+                              {lastEvent.note}
+                            </p>
+                          )}
+                        </div>
                       )}
                     </div>
 

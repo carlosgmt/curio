@@ -67,7 +67,46 @@ function toPurchaseHubOwnerScope(scope: OwnerScope): "home" | "personal" {
   return scope === "personal" ? "personal" : "home";
 }
 
+export function computeCanonicalWineKey(
+  winery: string | null | undefined,
+  title: string,
+  vintage: number | null | undefined
+): string {
+  const norm = (s: string | null | undefined) =>
+    (s ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+
+  const normWinery = norm(winery).trim();
+  const normTitle = norm(title).trim();
+  const combined =
+    normWinery && !normTitle.includes(normWinery)
+      ? `${normWinery} ${normTitle}`
+      : normTitle || normWinery;
+
+  const cleaned = combined
+    .replace(
+      /\b(?:75\s*cl|750\s*ml|0\.75\s*l|150\s*cl|1500\s*ml|1\.5\s*l|50\s*cl|500\s*ml|0\.5\s*l|37\.?5\s*cl|375\s*ml|magnum)\b/g,
+      " "
+    )
+    .replace(/\b(?:docg|doc|dop|aoc|aop|igp|igt|vino|wein|vin|bottle|flasche|bouteille|botella)\b/g, " ")
+    .replace(/\b(?:19|20)\d{2}\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+  const seen = new Set<string>();
+  const tokens: string[] = [];
+  for (const tok of cleaned.split(/\s+/)) {
+    if (!tok || seen.has(tok)) continue;
+    seen.add(tok);
+    tokens.push(tok);
+  }
+  return `${tokens.join(" ")}|${vintage ?? "nv"}`;
+}
+
 function mapPurchaseHubCategory(kind: ItemKind, subtype?: string | null, domain?: string | null): string {
+  if (kind === "wine") return "Wine";
   if (kind === "book" || kind === "film" || kind === "music" || kind === "game") return "Books & Media";
   if (domain === "cycling" || subtype === "bicycle" || subtype === "cycling_accessory") {
     return "Sports & Outdoors";
@@ -102,7 +141,7 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
   const isWineReceipt =
     catLower === "wine" ||
     (!isWineAccessory &&
-      (/\b(provini|m[oö]venpick wein|mondovino|lavinia|dec[aá]ntalo|bodeboca|vinello|vinoteca|flaschenpost|baur au lac vins|bindella|denner wein|denner wine|vivino|wine)\b/.test(
+      (/\b(provini|m[oö]venpick wein|mondovino|coop mondovino|vinoselecci[oó]n|vilaviniteca|vila viniteca|uvinum|lavinia|dec[aá]ntalo|bodeboca|vinello|weinco|vinoteca|flaschenpost|baur au lac vins|bindella|vergani|schuler|wyhus|landolt|manor wein|club del gourmet|denner wein|denner wine|vivino|wine)\b/.test(
         (raw.retailers ?? "").toLowerCase()
       ) ||
         (raw.source_url ? isWineHost(raw.source_url) : false)));
@@ -249,6 +288,11 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
             : 750
       : undefined;
 
+  const wineWinery =
+    kind === "wine"
+      ? (typeof facets.winery === "string" && facets.winery.trim() ? facets.winery.trim() : (raw.brand ?? null))
+      : null;
+
   return {
     sourceSystem: "purchase_hub",
     externalId: raw.product_id,
@@ -259,7 +303,7 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
     subtype,
     silhouette,
     title: raw.canonical_name,
-    brandOrCreator: raw.brand ?? null,
+    brandOrCreator: raw.brand ?? wineWinery ?? null,
     model: raw.model_number ?? null,
     year,
     primaryDomain,
@@ -291,6 +335,15 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
     tags,
     identifiers: [
       { namespace: "purchase_hub", value: raw.product_id, confidence: 1.0 },
+      ...(kind === "wine"
+        ? [
+            {
+              namespace: "wine_canonical",
+              value: computeCanonicalWineKey(wineWinery, raw.canonical_name, year),
+              confidence: 0.92,
+            },
+          ]
+        : []),
       ...(raw.model_number ? [{ namespace: "mpn", value: raw.model_number, confidence: 0.9 }] : []),
       ...(publicUrl ? [{ namespace: "url_canonical", value: publicUrl, confidence: 1.0 }] : []),
     ],
@@ -366,7 +419,11 @@ async function callPurchaseHubCreateApi(
             ? privateState.retailerPurchasedFrom
             : "Manual",
         category: mapPurchaseHubCategory(item.kind, item.subtype, item.primary_domain),
-        item_kind: "durable",
+        item_kind: item.kind === "wine" ? "consumable" : "durable",
+        quantity:
+          item.kind === "wine" && typeof privateState.bottleQty === "number"
+            ? privateState.bottleQty
+            : 1,
         owner_scope: toPurchaseHubOwnerScope(item.owner_scope as OwnerScope),
         location: item.location_label ?? null,
         manual_url: typeof privateState.manualUrl === "string" ? privateState.manualUrl : null,

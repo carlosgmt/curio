@@ -1,26 +1,25 @@
 "use client";
 
-import React, { useId, useMemo, useRef, useState } from "react";
-import { Eye, Gift, GlassWater, Minus, Plus, UtensilsCrossed } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { ArrowLeft, ArrowRight, Eye, Gift, GlassWater, Minus, Plus, UtensilsCrossed } from "lucide-react";
+import type { CardData } from "@/components/cards/PolymorphicCard";
 import type { CellarWineView, WineAgingClass } from "@/lib/v2/api/cellar";
+import { HairlineTickRuler } from "@/components/ui/HairlineTickRuler";
+import { createEstateLabelCanvas, resolveBottleSpec } from "@/lib/cellar/bottleSpecs";
 
-export type RackGroupBy = "aging" | "style" | "country";
+const VirtualCellarRack3D = dynamic(() => import("./VirtualCellarRack3D"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[340px] sm:h-[410px] items-center justify-center font-mono text-xs uppercase tracking-widest opacity-60">
+      Loading 3D Cellar Rack...
+    </div>
+  ),
+});
 
-export interface CellarRackLayoutProps {
-  wines: CellarWineView[];
-  busyWineId: string | null;
-  onSelectWine: (wine: CellarWineView) => void;
-  onAdjustBottle: (wine: CellarWineView, delta: number) => void;
-  onOpenEventDialog: (wine: CellarWineView, type: "drank" | "gifted") => void;
-}
-
-interface RackBucket {
-  id: string;
-  title: string;
-  subtitle: string;
-  dotClass?: string;
-  wines: CellarWineView[];
-}
+export type CellarRackStockFilter = "in_stock" | "empty" | "all";
+type AgingRackTab = "all" | WineAgingClass;
+type YearBucketId = "all" | "2025-2026" | "2022-2023" | "2021" | "2020" | "2015-2019";
 
 const AGING_LABELS: Record<WineAgingClass, string> = {
   improve: "Will Improve",
@@ -34,475 +33,474 @@ const AGING_DOT_CLASS: Record<WineAgingClass, string> = {
   fresh: "bg-emerald-600 dark:bg-emerald-400",
 };
 
-const STYLE_BUCKETS: Array<{ key: string; title: string; subtitle: string }> = [
-  { key: "sparkling", title: "Sparkling & Champagne", subtitle: "Fine perlage and celebratory bottles" },
-  { key: "white", title: "White", subtitle: "Crisp mineral and barrel-aged whites" },
-  { key: "rose", title: "Rosé", subtitle: "Vibrant dry pink pours" },
-  { key: "orange", title: "Orange & Skin-Contact", subtitle: "Textural amber and amphora wines" },
-  { key: "red", title: "Red", subtitle: "Cellar reds and daily table bottles" },
-  { key: "dessert", title: "Sweet & Dessert", subtitle: "Late harvest and sweet aromatic cuvées" },
-  { key: "other", title: "Other Styles", subtitle: "Mixed or uncategorized cuvées" },
+const YEAR_BUCKETS: Array<{ id: YearBucketId; label: string; min: number; max: number }> = [
+  { id: "2025-2026", label: "2025–2026", min: 2025, max: 2026 },
+  { id: "2022-2023", label: "2022–2023", min: 2022, max: 2024 },
+  { id: "2021", label: "2021", min: 2021, max: 2021 },
+  { id: "2020", label: "2020", min: 2020, max: 2020 },
+  { id: "2015-2019", label: "2015–2019", min: 2010, max: 2019 },
 ];
 
-function normalizeStyleKey(colorStyle: string | null | undefined): string {
-  const s = (colorStyle ?? "").trim().toLowerCase();
-  if (!s) return "other";
-  if (s.includes("sparkling") || s.includes("champagne") || s.includes("prosecco") || s.includes("cava")) {
-    return "sparkling";
-  }
-  if (s.includes("orange") || s.includes("skin-contact")) return "orange";
-  if (s.includes("ros")) return "rose";
-  if (s.includes("sweet") || s.includes("dessert")) return "dessert";
-  if (s.includes("white")) return "white";
-  if (s.includes("red")) return "red";
-  return "other";
+export function cardDataToCellarWineView(card: CardData): CellarWineView {
+  const csd =
+    card.entity?.coreStructuredData && typeof card.entity.coreStructuredData === "object"
+      ? (card.entity.coreStructuredData as Record<string, any>)
+      : {};
+  const uv =
+    card.save?.userCustomValues && typeof card.save.userCustomValues === "object"
+      ? (card.save.userCustomValues as Record<string, any>)
+      : {};
+
+  const agingRaw = typeof csd.agingClass === "string" ? csd.agingClass.toLowerCase() : "";
+  const agingClass: WineAgingClass | null =
+    agingRaw === "improve" || agingRaw === "peak" || agingRaw === "fresh"
+      ? agingRaw
+      : null;
+
+  const varietals = Array.isArray(csd.varietals)
+    ? csd.varietals.filter((v: unknown): v is string => typeof v === "string" && v.trim().length > 0)
+    : typeof csd.varietal === "string" && csd.varietal.trim()
+      ? [csd.varietal.trim()]
+      : [];
+
+  const saveRaw = card.save as unknown as Record<string, any>;
+  const entityRaw = (card.entity ?? {}) as Record<string, any>;
+  const createdAtStr =
+    card.save.createdAt instanceof Date
+      ? card.save.createdAt.toISOString()
+      : String(card.save.createdAt ?? new Date().toISOString());
+  const updatedAtRaw = saveRaw.updatedAt;
+  const updatedAtStr =
+    updatedAtRaw instanceof Date
+      ? updatedAtRaw.toISOString()
+      : typeof updatedAtRaw === "string" && updatedAtRaw
+        ? updatedAtRaw
+        : createdAtStr;
+
+  return {
+    id: card.save.id,
+    title: card.entity?.title || "Untitled Wine",
+    winery:
+      (typeof csd.winery === "string" && csd.winery) ||
+      (typeof csd.producer === "string" && csd.producer) ||
+      card.entity?.brandOrCreator ||
+      null,
+    vintage:
+      typeof csd.vintage === "number"
+        ? csd.vintage
+        : typeof entityRaw.releaseYear === "number"
+          ? entityRaw.releaseYear
+          : null,
+    country: typeof csd.country === "string" ? csd.country : null,
+    region: typeof csd.region === "string" ? csd.region : null,
+    appellation: typeof csd.appellation === "string" ? csd.appellation : null,
+    varietals,
+    colorStyle: typeof csd.colorStyle === "string" ? csd.colorStyle : null,
+    qualityTier: typeof csd.qualityTier === "string" ? csd.qualityTier : null,
+    agingClass,
+    peakWindow: typeof csd.peakWindow === "string" ? csd.peakWindow : null,
+    agingNote: typeof csd.agingNote === "string" ? csd.agingNote : null,
+    drinkingWindowNote: typeof csd.drinkingWindow === "string" ? csd.drinkingWindow : null,
+    servingTempLabel: typeof csd.servingTemp === "string" ? csd.servingTemp : null,
+    servingTempC: typeof csd.servingTempC === "number" ? csd.servingTempC : null,
+    decantingMinutes: typeof csd.decantingMinutes === "number" ? csd.decantingMinutes : null,
+    tastingNotes: Array.isArray(csd.tastingNotes)
+      ? csd.tastingNotes.filter((n: unknown): n is string => typeof n === "string")
+      : [],
+    cellarPairings: Array.isArray(csd.cellarPairings)
+      ? csd.cellarPairings.filter((p: unknown): p is string => typeof p === "string")
+      : [],
+    bottleQty: typeof uv.bottleQty === "number" && uv.bottleQty >= 0 ? uv.bottleQty : 0,
+    bottleFormatMl: typeof uv.bottleFormatMl === "number" && uv.bottleFormatMl > 0 ? uv.bottleFormatMl : 750,
+    cellarLocation: typeof uv.cellarLocation === "string" && uv.cellarLocation ? uv.cellarLocation : null,
+    stance: typeof saveRaw.stance === "string" && saveRaw.stance ? saveRaw.stance : "owned",
+    consumptionState:
+      typeof saveRaw.consumptionState === "string" ? saveRaw.consumptionState : null,
+    imageUrl: card.entity?.heroImageUrl ?? null,
+    tags: Array.isArray(saveRaw.userTags)
+      ? saveRaw.userTags.filter((t: unknown): t is string => typeof t === "string")
+      : [],
+    cellarEvents: Array.isArray(uv.cellarEvents) ? uv.cellarEvents : [],
+    tastingLogs: Array.isArray(uv.tastingLogs) ? uv.tastingLogs : [],
+    createdAt: createdAtStr,
+    updatedAt: updatedAtStr,
+    card,
+  };
 }
 
-function resolveGlassTint(colorStyle: string | null | undefined): string {
-  const key = normalizeStyleKey(colorStyle);
-  if (key === "white" || key === "sparkling") {
-    return "color-mix(in srgb, var(--brand) 26%, var(--foreground) 74%)";
-  }
-  if (key === "rose") {
-    return "color-mix(in srgb, var(--caution) 24%, var(--foreground) 76%)";
-  }
-  if (key === "orange" || key === "dessert") {
-    return "color-mix(in srgb, var(--caution) 36%, var(--foreground) 64%)";
-  }
-  return "color-mix(in srgb, var(--foreground) 84%, var(--background) 16%)";
+function resolveWineEventYear(wine: CellarWineView): number | null {
+  const evDate = wine.cellarEvents.find((e) => e.type === "drank" && e.date)?.date;
+  if (evDate && /^\d{4}/.test(evDate)) return Number(evDate.slice(0, 4));
+  if (typeof wine.vintage === "number") return wine.vintage;
+  return null;
 }
 
-function RackEndBracket({
-  side,
-  gradientId,
-}: {
-  side: "left" | "right";
-  gradientId: string;
-}) {
-  const isRight = side === "right";
-  const tiltDeg = isRight ? -20 : 20;
+function WebglFallbackBottle({ wine }: { wine: CellarWineView }) {
+  const spec = useMemo(() => resolveBottleSpec(wine), [wine]);
+  const dataUrl = useMemo(() => {
+    if (typeof document === "undefined" || spec.labelImageUrl) return null;
+    try {
+      return createEstateLabelCanvas(wine).toDataURL("image/png");
+    } catch {
+      return null;
+    }
+  }, [wine, spec.labelImageUrl]);
+  const src = spec.labelImageUrl || wine.imageUrl || dataUrl;
   return (
-    <div
-      aria-hidden="true"
-      className={`hidden sm:block pointer-events-none shrink-0 self-end w-10 h-[174px] mb-1 z-[5] ${
-        isRight ? "-ml-2" : "-mr-2"
-      }`}
-      style={{
-        transform: `translateZ(6px) rotateY(${tiltDeg}deg)${isRight ? " scaleX(-1)" : ""}`,
-        transformOrigin: isRight ? "right bottom" : "left bottom",
-      }}
-    >
-      <svg
-        viewBox="0 0 48 180"
-        fill="none"
-        className="w-full h-full drop-shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
-      >
-        <path
-          d="M8 24 C10 18, 16 16, 20 22 L28 48 C34 68, 36 108, 38 148 L44 156 C46 160, 42 166, 36 166 L10 160 C5 158, 4 152, 6 146 C12 122, 13 88, 10 56 Z"
-          fill={`url(#${gradientId})`}
-          stroke="var(--rack-metal-hi)"
-          strokeWidth="1.25"
+    <div className="h-[340px] sm:h-[410px] flex flex-col items-center justify-center px-6">
+      {src && (
+        <img
+          src={src}
+          alt={wine.title}
+          className="max-h-[270px] w-auto object-contain rounded-lg shadow-lg"
         />
-        <path
-          d="M15 44 C20 74, 21 112, 18 144 L29 148 C30 112, 28 74, 22 48 Z"
-          fill="var(--well-surface)"
-          fillOpacity="0.45"
-        />
-        <circle cx="14" cy="24" r="2.6" fill="var(--rack-metal-hi)" stroke="var(--rack-metal-lo)" strokeWidth="0.9" />
-        <circle cx="38" cy="158" r="2.6" fill="var(--rack-metal-hi)" stroke="var(--rack-metal-lo)" strokeWidth="0.9" />
-        <circle cx="10" cy="153" r="2.2" fill="var(--rack-metal-hi)" stroke="var(--rack-metal-lo)" strokeWidth="0.9" />
-      </svg>
+      )}
     </div>
   );
 }
 
-function HistoricalBottleSilhouette({ wine }: { wine: CellarWineView }) {
-  const tint = resolveGlassTint(wine.colorStyle);
-  return (
-    <div className="relative w-full h-full flex items-end justify-center select-none pointer-events-none px-1.5">
-      <svg
-        viewBox="0 0 84 210"
-        className="w-full h-full overflow-visible"
-        aria-hidden="true"
-      >
-        {/* Foil capsule & neck */}
-        <path
-          d="M35 8 C35 5, 49 5, 49 8 L49 34 L35 34 Z"
-          fill="var(--rack-metal-lo)"
-        />
-        <rect x="33.5" y="10" width="17" height="3.5" rx="1.5" fill="var(--rack-metal-hi)" />
-        {/* Bottle body */}
-        <path
-          d="M35 34 L35 52 C35 66, 17 75, 17 94 L17 195 C17 201, 22 204, 28 204 L56 204 C62 204, 67 201, 67 195 L67 94 C67 75, 49 66, 49 52 L49 34 Z"
-          fill={tint}
-          stroke="var(--rack-metal-hi)"
-          strokeOpacity="0.45"
-          strokeWidth="1.2"
-        />
-        {/* Specular vertical glass highlight */}
-        <path
-          d="M24 94 L24 192"
-          stroke="white"
-          strokeOpacity="0.18"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-      </svg>
-      {/* Clean typographic front label band */}
-      <div
-        className="absolute left-1/2 -translate-x-1/2 bottom-[22%] w-[56%] px-1.5 py-2 rounded-[3px] border border-[var(--gallery-hairline)] bg-[var(--card)] text-[var(--foreground)] text-center shadow-sm"
-      >
-        {wine.winery && (
-          <p className="text-[8px] font-mono uppercase tracking-wider text-[var(--muted-foreground)] truncate leading-tight">
-            {wine.winery}
-          </p>
-        )}
-        <p className="font-serif-editorial text-[10px] font-medium leading-tight line-clamp-2 mt-0.5">
-          {wine.title}
-        </p>
-        <p className="text-[8px] font-mono tabular-nums text-[var(--brand)] mt-0.5 leading-none">
-          {wine.vintage ?? "NV"}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-function RackTierRow({
-  bucket,
-  activeWineId,
-  onActivateWine,
-  onSelectWine,
-}: {
-  bucket: RackBucket;
-  activeWineId: string | null;
-  onActivateWine: (wineId: string) => void;
+export interface CellarRackLayoutProps {
+  wines: CellarWineView[];
+  busyWineId?: string | null;
   onSelectWine: (wine: CellarWineView) => void;
-}) {
-  const assemblyRef = useRef<HTMLDivElement | null>(null);
-  const gradId = useId().replace(/:/g, "");
-  const totalBottles = bucket.wines.reduce((sum, w) => sum + Math.max(0, w.bottleQty), 0);
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === "touch" || !assemblyRef.current) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const ratio = (e.clientX - rect.left) / rect.width - 0.5;
-    const deg = Math.max(-4, Math.min(4, ratio * 8));
-    assemblyRef.current.style.setProperty("--rack-tilt-y", `${deg.toFixed(2)}deg`);
-  };
-
-  const handlePointerLeave = () => {
-    if (!assemblyRef.current) return;
-    assemblyRef.current.style.setProperty("--rack-tilt-y", "0deg");
-  };
-
-  return (
-    <section aria-label={bucket.title} className="space-y-2.5">
-      {/* Flush Editorial Tier Header */}
-      <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
-        <div className="flex items-center gap-2 min-w-0">
-          {bucket.dotClass && (
-            <span className={`w-2 h-2 rounded-full shrink-0 ${bucket.dotClass}`} aria-hidden="true" />
-          )}
-          <h2 className="font-serif-editorial text-lg sm:text-xl font-medium text-foreground truncate">
-            {bucket.title}
-          </h2>
-          <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">
-            {totalBottles} btl · {bucket.wines.length} {bucket.wines.length === 1 ? "label" : "labels"}
-          </span>
-        </div>
-        <p className="text-xs text-muted-foreground hidden sm:block">{bucket.subtitle}</p>
-      </div>
-
-      {/* 3D Presentation Rack Stage */}
-      <div
-        onPointerMove={handlePointerMove}
-        onPointerLeave={handlePointerLeave}
-        className="cellar-rack-stage rounded-2xl border border-[var(--gallery-hairline)] overflow-x-auto"
-      >
-        <svg className="sr-only" width="0" height="0" aria-hidden="true">
-          <defs>
-            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="var(--rack-metal-hi)" />
-              <stop offset="52%" stopColor="var(--rack-metal-mid)" />
-              <stop offset="100%" stopColor="var(--rack-metal-lo)" />
-            </linearGradient>
-          </defs>
-        </svg>
-
-        <div
-          ref={assemblyRef}
-          className="cellar-rack-assembly min-w-max mx-auto px-6 sm:px-10 pt-10 pb-8 relative flex items-end justify-center"
-        >
-          {/* Rear Neck Support Rail (z-[1], behind necks in 3D space) */}
-          <div
-            aria-hidden="true"
-            className="cellar-rack-rail absolute left-8 right-8 sm:left-14 sm:right-14 top-[39%] h-2.5 rounded-full z-[1] pointer-events-none"
-            style={{ transform: "translateZ(-26px)" }}
-          />
-
-          <RackEndBracket side="left" gradientId={gradId} />
-
-          {/* Bottles Row (no z-index stacking context so z-30 lifted slots rise above z-20 front heel rail) */}
-          <div className="flex items-end justify-center gap-1 sm:gap-2 px-1 sm:px-3">
-            {bucket.wines.map((wine) => {
-              const isActive = activeWineId === wine.id;
-              const isEmpty = wine.bottleQty === 0;
-              const extraCopies = wine.bottleQty > 1 ? Math.min(2, wine.bottleQty - 1) : 0;
-
-              return (
-                <button
-                  key={wine.id}
-                  type="button"
-                  data-testid={`rack-bottle-${wine.id}`}
-                  data-lifted={isActive ? "true" : "false"}
-                  aria-label={`${wine.title}${wine.vintage ? ` ${wine.vintage}` : ""}, ${wine.bottleQty} bottle${wine.bottleQty === 1 ? "" : "s"}`}
-                  onMouseEnter={() => onActivateWine(wine.id)}
-                  onFocus={() => onActivateWine(wine.id)}
-                  onClick={() => {
-                    const isTouchOnly =
-                      typeof window !== "undefined" &&
-                      window.matchMedia("(hover: none)").matches;
-                    if (isTouchOnly && !isActive) {
-                      onActivateWine(wine.id);
-                      return;
-                    }
-                    onSelectWine(wine);
-                  }}
-                  className={`cellar-rack-slot relative group shrink-0 w-[86px] sm:w-[102px] md:w-[112px] h-[196px] sm:h-[224px] flex flex-col items-center justify-end focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-xl cursor-pointer ${
-                    isActive ? "z-30" : "z-10"
-                  } ${isEmpty ? "opacity-75" : ""}`}
-                >
-                  {/* Multi-bottle depth silhouettes for bottleQty > 1 */}
-                  {wine.imageUrl && extraCopies >= 2 && (
-                    <img
-                      src={wine.imageUrl}
-                      alt=""
-                      aria-hidden="true"
-                      loading="lazy"
-                      className="absolute inset-0 w-full h-full object-contain translate-x-3 -translate-y-2 opacity-15 brightness-75 select-none pointer-events-none"
-                    />
-                  )}
-                  {wine.imageUrl && extraCopies >= 1 && (
-                    <img
-                      src={wine.imageUrl}
-                      alt=""
-                      aria-hidden="true"
-                      loading="lazy"
-                      className="absolute inset-0 w-full h-full object-contain translate-x-1.5 -translate-y-1 opacity-30 brightness-75 select-none pointer-events-none"
-                    />
-                  )}
-
-                  {/* Primary Bottle Cutout or Historical Silhouette */}
-                  <div className="relative w-full h-full">
-                    {wine.imageUrl ? (
-                      <img
-                        src={wine.imageUrl}
-                        alt={wine.title}
-                        loading="lazy"
-                        className="w-full h-full object-contain select-none pointer-events-none"
-                      />
-                    ) : (
-                      <HistoricalBottleSilhouette wine={wine} />
-                    )}
-
-                    {wine.bottleQty > 1 && (
-                      <span
-                        className="absolute right-1.5 bottom-6 px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums font-medium bg-card/90 text-foreground border border-border shadow-sm"
-                      >
-                        ×{wine.bottleQty}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Resting Vintage + Aging Dot tucked cleanly along heel */}
-                  <span
-                    className={`mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums transition-colors duration-150 ${
-                      isActive
-                        ? "bg-[var(--brand)] text-[var(--brand-foreground)] font-medium"
-                        : "text-muted-foreground"
-                    }`}
-                  >
-                    {wine.agingClass && !isActive && (
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${AGING_DOT_CLASS[wine.agingClass]}`}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span>{wine.vintage ?? "NV"}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <RackEndBracket side="right" gradientId={gradId} />
-
-          {/* Front Heel Retention Rail (z-20, in front of resting bottles at z-10, behind lifted z-30) */}
-          <div
-            aria-hidden="true"
-            className="cellar-rack-rail absolute left-8 right-8 sm:left-14 sm:right-14 bottom-10 h-3 rounded-full z-20 pointer-events-none"
-            style={{ transform: "translateZ(18px)" }}
-          />
-        </div>
-      </div>
-    </section>
-  );
+  onAdjustBottle?: (wine: CellarWineView, delta: number) => void;
+  onOpenEventDialog?: (wine: CellarWineView, type: "drank" | "gifted") => void;
+  compact?: boolean;
+  showStockTabs?: boolean;
 }
 
 export function CellarRackLayout({
   wines,
-  busyWineId,
+  busyWineId = null,
   onSelectWine,
   onAdjustBottle,
   onOpenEventDialog,
+  compact = false,
+  showStockTabs = false,
 }: CellarRackLayoutProps) {
-  const [groupBy, setGroupBy] = useState<RackGroupBy>("aging");
-  const [selectedWineId, setSelectedWineId] = useState<string | null>(wines[0]?.id ?? null);
+  const [boardStock, setBoardStock] = useState<CellarRackStockFilter>("in_stock");
+  const [agingTab, setAgingTab] = useState<AgingRackTab>("all");
+  const [yearBucket, setYearBucket] = useState<YearBucketId>("all");
+  const [selectedId, setSelectedId] = useState<string | null>(wines[0]?.id ?? null);
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
 
-  const buckets = useMemo<RackBucket[]>(() => {
-    if (wines.length === 0) return [];
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const touchStartXRef = useRef<number | null>(null);
 
-    if (groupBy === "aging") {
-      const improve = wines.filter((w) => w.agingClass === "improve");
-      const peak = wines.filter((w) => w.agingClass === "peak");
-      const fresh = wines.filter((w) => w.agingClass === "fresh");
-      const archive = wines.filter((w) => !w.agingClass);
-      return [
-        {
-          id: "improve",
-          title: "Lay Down · Will Improve",
-          subtitle: "Cellar to develop complexity",
-          dotClass: AGING_DOT_CLASS.improve,
-          wines: improve,
-        },
-        {
-          id: "peak",
-          title: "Ready Now · At Peak",
-          subtitle: "In optimal drinking window",
-          dotClass: AGING_DOT_CLASS.peak,
-          wines: peak,
-        },
-        {
-          id: "fresh",
-          title: "Drink Fresh",
-          subtitle: "Best enjoyed young and vibrant",
-          dotClass: AGING_DOT_CLASS.fresh,
-          wines: fresh,
-        },
-        {
-          id: "archive",
-          title: "Archive & Tasting History",
-          subtitle: "Past pours logged from your cellar journal",
-          wines: archive,
-        },
-      ].filter((b) => b.wines.length > 0);
+  const stockScopedWines = useMemo(() => {
+    if (!showStockTabs) return wines;
+    if (boardStock === "in_stock") return wines.filter((w) => w.bottleQty > 0);
+    if (boardStock === "empty") return wines.filter((w) => w.bottleQty === 0);
+    return wines;
+  }, [wines, showStockTabs, boardStock]);
+
+  const hasAgingClasses = useMemo(
+    () => stockScopedWines.some((w) => w.agingClass !== null),
+    [stockScopedWines]
+  );
+
+  const agingCounts = useMemo(() => {
+    let improve = 0;
+    let peak = 0;
+    let fresh = 0;
+    for (const w of stockScopedWines) {
+      if (w.agingClass === "improve") improve++;
+      else if (w.agingClass === "peak") peak++;
+      else if (w.agingClass === "fresh") fresh++;
     }
+    return { all: stockScopedWines.length, improve, peak, fresh };
+  }, [stockScopedWines]);
 
-    if (groupBy === "style") {
-      const map = new Map<string, CellarWineView[]>();
-      for (const w of wines) {
-        const key = normalizeStyleKey(w.colorStyle);
-        const list = map.get(key) ?? [];
-        list.push(w);
-        map.set(key, list);
+  const yearBucketCounts = useMemo(() => {
+    const counts: Record<YearBucketId, number> = {
+      all: stockScopedWines.length,
+      "2025-2026": 0,
+      "2022-2023": 0,
+      "2021": 0,
+      "2020": 0,
+      "2015-2019": 0,
+    };
+    for (const w of stockScopedWines) {
+      const y = resolveWineEventYear(w);
+      if (y === null) continue;
+      for (const b of YEAR_BUCKETS) {
+        if (y >= b.min && y <= b.max) {
+          counts[b.id]++;
+          break;
+        }
       }
-      return STYLE_BUCKETS.map((spec) => ({
-        id: spec.key,
-        title: spec.title,
-        subtitle: spec.subtitle,
-        wines: map.get(spec.key) ?? [],
-      })).filter((b) => b.wines.length > 0);
     }
+    return counts;
+  }, [stockScopedWines]);
 
-    const byCountry = new Map<string, CellarWineView[]>();
-    for (const w of wines) {
-      const country = w.country?.trim() || "Other Origins";
-      const list = byCountry.get(country) ?? [];
-      list.push(w);
-      byCountry.set(country, list);
+  const displayedWines = useMemo(() => {
+    if (hasAgingClasses) {
+      if (agingTab === "all") return stockScopedWines;
+      return stockScopedWines.filter((w) => w.agingClass === agingTab);
     }
-    return Array.from(byCountry.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([country, list]) => ({
-        id: `country-${country}`,
-        title: country,
-        subtitle: "Regional shelf grouping",
-        wines: list,
-      }));
-  }, [wines, groupBy]);
+    if (yearBucket === "all") return stockScopedWines;
+    const spec = YEAR_BUCKETS.find((b) => b.id === yearBucket);
+    if (!spec) return stockScopedWines;
+    return stockScopedWines.filter((w) => {
+      const y = resolveWineEventYear(w);
+      return y !== null && y >= spec.min && y <= spec.max;
+    });
+  }, [stockScopedWines, hasAgingClasses, agingTab, yearBucket]);
 
-  const orderedWines = useMemo(() => buckets.flatMap((b) => b.wines), [buckets]);
+  const safeIdx = useMemo(() => {
+    if (displayedWines.length === 0) return -1;
+    if (!selectedId) return 0;
+    const found = displayedWines.findIndex((w) => w.id === selectedId);
+    return found >= 0 ? found : 0;
+  }, [displayedWines, selectedId]);
 
-  const activeWine = useMemo(() => {
-    if (orderedWines.length === 0) return null;
-    if (selectedWineId) {
-      const match = orderedWines.find((w) => w.id === selectedWineId);
-      if (match) return match;
+  const activeWine = safeIdx >= 0 ? displayedWines[safeIdx] : null;
+
+  useEffect(() => {
+    if (displayedWines.length > 0 && (!selectedId || !displayedWines.some((w) => w.id === selectedId))) {
+      setSelectedId(displayedWines[0].id);
     }
-    return orderedWines[0];
-  }, [orderedWines, selectedWineId]);
+  }, [displayedWines, selectedId]);
 
-  const activeWineId = activeWine?.id ?? null;
+  const setActiveByIndex = useCallback(
+    (nextIdx: number) => {
+      if (displayedWines.length === 0) return;
+      const clamped = Math.max(0, Math.min(displayedWines.length - 1, nextIdx));
+      setSelectedId(displayedWines[clamped].id);
+    },
+    [displayedWines]
+  );
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (displayedWines.length === 0 || safeIdx < 0) return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setActiveByIndex(safeIdx + 1);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setActiveByIndex(safeIdx - 1);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        setActiveByIndex(0);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        setActiveByIndex(displayedWines.length - 1);
+      } else if (e.key === "Enter" && activeWine) {
+        e.preventDefault();
+        onSelectWine(activeWine);
+      }
+    },
+    [displayedWines.length, safeIdx, setActiveByIndex, activeWine, onSelectWine]
+  );
+
+  const lastEvent = activeWine?.cellarEvents[0] ?? null;
 
   return (
-    <div data-testid="cellar-rack-layout" className="space-y-6">
-      {/* Flush Grouping Control Bar + Active Bottle Sommelier Strip */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-4 border-b border-[var(--gallery-hairline)]">
-        <div
-          className="inline-flex rounded-full border border-border bg-card p-0.5 text-xs self-start shrink-0"
-          role="group"
-          aria-label="Group cellar racks by"
-        >
-          {(
-            [
-              { id: "aging", label: "By Aging" },
-              { id: "style", label: "By Style" },
-              { id: "country", label: "By Country" },
-            ] as const
-          ).map((opt) => {
-            const active = groupBy === opt.id;
-            return (
+    <section
+      ref={stageRef}
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      onTouchStart={(e) => {
+        touchStartXRef.current = e.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartXRef.current === null) return;
+        const dx = (e.changedTouches[0]?.clientX ?? touchStartXRef.current) - touchStartXRef.current;
+        touchStartXRef.current = null;
+        if (Math.abs(dx) >= 36) {
+          setActiveByIndex(safeIdx + (dx < 0 ? 1 : -1));
+        }
+      }}
+      aria-label="3D Wine Cellar Rack"
+      data-testid="cellar-rack-layout"
+      className="relative overflow-hidden rounded-[22px] border border-[var(--gallery-hairline)] bg-[var(--rack-stage-bg)] text-foreground select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+    >
+      {/* Top Tier Filter Strip */}
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 pt-4 pb-2 border-b border-[var(--gallery-hairline)]">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Rack shelf tier filter">
+          {hasAgingClasses ? (
+            (
+              [
+                { id: "all", label: "All", count: agingCounts.all },
+                { id: "improve", label: "Will Improve", count: agingCounts.improve },
+                { id: "peak", label: "At Peak", count: agingCounts.peak },
+                { id: "fresh", label: "Drink Fresh", count: agingCounts.fresh },
+              ] as const
+            )
+              .filter((t) => t.id === "all" || t.count > 0)
+              .map((t) => {
+                const active = agingTab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setAgingTab(t.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition-colors duration-150 cursor-pointer ${
+                      active
+                        ? "bg-foreground text-background border-transparent"
+                        : "bg-card/80 text-muted-foreground border-border hover:text-foreground"
+                    }`}
+                  >
+                    {t.id !== "all" && (
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          active ? "bg-current opacity-85" : AGING_DOT_CLASS[t.id]
+                        }`}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>{t.label}</span>
+                    <span className="font-mono tabular-nums opacity-75">{t.count}</span>
+                  </button>
+                );
+              })
+          ) : (
+            <>
               <button
-                key={opt.id}
                 type="button"
-                aria-pressed={active}
-                onClick={() => setGroupBy(opt.id)}
-                className={`px-3 py-1 rounded-full font-medium transition-colors duration-150 cursor-pointer ${
-                  active
-                    ? "bg-foreground text-background"
-                    : "text-muted-foreground hover:text-foreground"
+                aria-pressed={yearBucket === "all"}
+                onClick={() => setYearBucket("all")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition-colors duration-150 cursor-pointer ${
+                  yearBucket === "all"
+                    ? "bg-foreground text-background border-transparent"
+                    : "bg-card/80 text-muted-foreground border-border hover:text-foreground"
                 }`}
               >
-                {opt.label}
+                <span>All Years</span>
+                <span className="font-mono tabular-nums opacity-75">{yearBucketCounts.all}</span>
               </button>
-            );
-          })}
+              {YEAR_BUCKETS.filter((b) => yearBucketCounts[b.id] > 0).map((b) => {
+                const active = yearBucket === b.id;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setYearBucket(b.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition-colors duration-150 cursor-pointer ${
+                      active
+                        ? "bg-foreground text-background border-transparent"
+                        : "bg-card/80 text-muted-foreground border-border hover:text-foreground"
+                    }`}
+                  >
+                    <span>{b.label}</span>
+                    <span className="font-mono tabular-nums opacity-75">{yearBucketCounts[b.id]}</span>
+                  </button>
+                );
+              })}
+            </>
+          )}
         </div>
 
-        {activeWine && (
-          <div
-            data-testid="rack-active-strip"
-            className="flex flex-wrap items-center justify-between gap-3 flex-1 min-w-0 lg:pl-4 lg:border-l lg:border-[var(--gallery-hairline)]"
+        <div className="flex items-center gap-2">
+          {showStockTabs && (
+            <div className="inline-flex rounded-full border border-border bg-card/85 p-0.5 text-xs">
+              {(
+                [
+                  { id: "in_stock", label: `In Stock (${wines.filter((w) => w.bottleQty > 0).length})` },
+                  { id: "empty", label: `Drunk (${wines.filter((w) => w.bottleQty === 0).length})` },
+                  { id: "all", label: `All (${wines.length})` },
+                ] as const
+              ).map((tab) => {
+                const active = boardStock === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setBoardStock(tab.id);
+                      setAgingTab("all");
+                      setYearBucket("all");
+                    }}
+                    className={`px-2.5 py-1 rounded-full font-medium transition-colors duration-150 cursor-pointer ${
+                      active ? "bg-[var(--brand)] text-[var(--brand-foreground)]" : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <span className="hidden sm:inline-block font-mono tabular-nums text-[11px] text-muted-foreground">
+            {displayedWines.length > 0 ? `${safeIdx + 1} / ${displayedWines.length}` : "0 / 0"}
+          </span>
+        </div>
+      </div>
+
+      {/* Main 3D WebGL Rack Stage */}
+      <div className="relative z-10">
+        {displayedWines.length === 0 ? (
+          <div className="flex h-[320px] items-center justify-center text-xs text-muted-foreground">
+            No bottles in this rack filter.
+          </div>
+        ) : webglUnavailable && activeWine ? (
+          <WebglFallbackBottle wine={activeWine} />
+        ) : (
+          <VirtualCellarRack3D
+            wines={displayedWines}
+            activeIndex={safeIdx}
+            onSelectIndex={setActiveByIndex}
+            onActivateActiveItem={(idx) => {
+              const target = displayedWines[idx];
+              if (target) onSelectWine(target);
+            }}
+            onWebglUnavailable={() => setWebglUnavailable(true)}
+            compact={compact}
+          />
+        )}
+
+        {/* Left & Right Stage Navigation Chevrons */}
+        {safeIdx > 0 && (
+          <button
+            type="button"
+            onClick={() => setActiveByIndex(safeIdx - 1)}
+            aria-label="Previous bottle"
+            className="hidden sm:flex items-center justify-center absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full border border-border bg-card/85 text-foreground hover:border-[var(--brand)] transition-colors duration-150 cursor-pointer shadow-sm"
           >
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+        )}
+        {safeIdx >= 0 && safeIdx < displayedWines.length - 1 && (
+          <button
+            type="button"
+            onClick={() => setActiveByIndex(safeIdx + 1)}
+            aria-label="Next bottle"
+            className="hidden sm:flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full border border-border bg-card/85 text-foreground hover:border-[var(--brand)] transition-colors duration-150 cursor-pointer shadow-sm"
+          >
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Flush Sommelier Museum Dock & Hairline Scrubber */}
+      {activeWine && (
+        <div
+          data-testid="rack-active-strip"
+          className="relative z-20 px-4 sm:px-6 pt-3 pb-4 border-t border-[var(--gallery-hairline)] bg-card/65 backdrop-blur-sm space-y-3"
+        >
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 {activeWine.winery && (
-                  <span className="text-xs text-muted-foreground truncate max-w-[180px]">
+                  <span className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
                     {activeWine.winery}
                   </span>
                 )}
-                <span className="font-serif-editorial text-base font-medium text-foreground truncate">
+                <h3 className="font-serif-editorial text-xl sm:text-2xl font-medium leading-tight text-foreground">
                   {activeWine.title}
-                </span>
+                </h3>
                 {activeWine.vintage && (
-                  <span className="font-mono tabular-nums text-xs text-[var(--brand)] font-medium">
+                  <span className="font-serif italic text-base tabular-nums text-[var(--brand)]">
                     {activeWine.vintage}
                   </span>
                 )}
                 {activeWine.agingClass && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--gallery-hairline)] bg-[var(--well-surface)] text-[11px] text-foreground/85">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[var(--gallery-hairline)] bg-[var(--well-surface)] text-xs text-foreground">
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${AGING_DOT_CLASS[activeWine.agingClass]}`}
                       aria-hidden="true"
@@ -514,82 +512,100 @@ export function CellarRackLayout({
                   </span>
                 )}
               </div>
-              {activeWine.cellarPairings.length > 0 && (
-                <p className="text-[11px] text-muted-foreground mt-0.5 flex items-center gap-1 truncate">
-                  <UtensilsCrossed className="w-3 h-3 shrink-0 text-[var(--brand)]" aria-hidden="true" />
-                  <span className="truncate">{activeWine.cellarPairings.slice(0, 2).join(" · ")}</span>
-                </p>
-              )}
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                {(activeWine.region || activeWine.country) && (
+                  <span>
+                    {[activeWine.region, activeWine.country].filter(Boolean).join(", ")}
+                  </span>
+                )}
+                {activeWine.cellarPairings.length > 0 && (
+                  <span className="inline-flex items-center gap-1">
+                    <UtensilsCrossed className="w-3 h-3 text-[var(--brand)] shrink-0" aria-hidden="true" />
+                    <span>{activeWine.cellarPairings.slice(0, 2).join(" · ")}</span>
+                  </span>
+                )}
+                {lastEvent && (
+                  <span className="font-mono text-[11px] text-foreground/80">
+                    {lastEvent.type === "drank" ? "Drank" : "Gifted"} {lastEvent.date}
+                    {lastEvent.note ? ` · ${lastEvent.note}` : ""}
+                  </span>
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
-              <div className="inline-flex items-center rounded-full border border-[var(--gallery-hairline)] bg-[var(--well-surface)]">
-                <button
-                  type="button"
-                  disabled={busyWineId === activeWine.id || activeWine.bottleQty <= 0}
-                  onClick={() => onAdjustBottle(activeWine, -1)}
-                  aria-label={`Decrease bottles for ${activeWine.title}`}
-                  className="p-1.5 text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer"
-                >
-                  <Minus className="w-3 h-3" />
-                </button>
-                <span className="px-2 text-xs font-mono tabular-nums font-medium">
-                  {activeWine.bottleQty} btl
-                </span>
-                <button
-                  type="button"
-                  disabled={busyWineId === activeWine.id}
-                  onClick={() => onAdjustBottle(activeWine, 1)}
-                  aria-label={`Increase bottles for ${activeWine.title}`}
-                  className="p-1.5 text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer"
-                >
-                  <Plus className="w-3 h-3" />
-                </button>
-              </div>
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {onAdjustBottle && (
+                <div className="inline-flex items-center rounded-full border border-border bg-[var(--well-surface)]">
+                  <button
+                    type="button"
+                    disabled={busyWineId === activeWine.id || activeWine.bottleQty <= 0}
+                    onClick={() => onAdjustBottle(activeWine, -1)}
+                    aria-label={`Decrease bottles for ${activeWine.title}`}
+                    className="p-1.5 text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <span className="px-2 text-xs font-mono tabular-nums font-medium">
+                    {activeWine.bottleQty} btl
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busyWineId === activeWine.id}
+                    onClick={() => onAdjustBottle(activeWine, 1)}
+                    aria-label={`Increase bottles for ${activeWine.title}`}
+                    className="p-1.5 text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+
+              {onOpenEventDialog && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onOpenEventDialog(activeWine, "drank")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border border-border bg-card hover:border-[var(--brand)] hover:text-[var(--brand)] transition-colors duration-150 cursor-pointer"
+                  >
+                    <GlassWater className="w-3 h-3" aria-hidden="true" />
+                    <span>Drank</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenEventDialog(activeWine, "gifted")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border border-border bg-card hover:border-[var(--brand)] hover:text-[var(--brand)] transition-colors duration-150 cursor-pointer"
+                  >
+                    <Gift className="w-3 h-3" aria-hidden="true" />
+                    <span>Gifted</span>
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
-                onClick={() => onOpenEventDialog(activeWine, "drank")}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border border-[var(--gallery-hairline)] bg-card hover:border-[var(--brand)] hover:text-[var(--brand)] transition-colors duration-150 cursor-pointer"
-              >
-                <GlassWater className="w-3 h-3" aria-hidden="true" />
-                <span>Drank</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onOpenEventDialog(activeWine, "gifted")}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border border-[var(--gallery-hairline)] bg-card hover:border-[var(--brand)] hover:text-[var(--brand)] transition-colors duration-150 cursor-pointer"
-              >
-                <Gift className="w-3 h-3" aria-hidden="true" />
-                <span>Gifted</span>
-              </button>
-
-              <button
-                type="button"
+                data-testid="rack-open-sommelier"
                 onClick={() => onSelectWine(activeWine)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity duration-150 cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity duration-150 cursor-pointer"
               >
                 <Eye className="w-3 h-3" aria-hidden="true" />
-                <span>Inspect</span>
+                <span>Open Sommelier →</span>
               </button>
             </div>
           </div>
-        )}
-      </div>
 
-      {/* Stacked 3D Racks */}
-      <div className="space-y-8">
-        {buckets.map((bucket) => (
-          <RackTierRow
-            key={bucket.id}
-            bucket={bucket}
-            activeWineId={activeWineId}
-            onActivateWine={setSelectedWineId}
-            onSelectWine={onSelectWine}
-          />
-        ))}
-      </div>
-    </div>
+          {displayedWines.length > 1 && (
+            <HairlineTickRuler
+              total={displayedWines.length}
+              activeIndex={safeIdx}
+              onChange={setActiveByIndex}
+              ruleColor="var(--gallery-hairline)"
+              tickColor="var(--line-strong)"
+              ariaLabel="Scrub Wine Cellar Rack"
+            />
+          )}
+        </div>
+      )}
+    </section>
   );
 }

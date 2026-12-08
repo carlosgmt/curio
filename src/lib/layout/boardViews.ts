@@ -10,7 +10,7 @@ export type PlacesPreferredLayout = "cards" | "map";
 export function supportsMediaStageToggle(slug: string | null): boolean {
   if (!slug) return false;
   const s = slug.toLowerCase();
-  return s === "books" || s === "films" || s === "music";
+  return s === "books" || s === "films" || s === "music" || s === "cellar" || s === "wine-cellar";
 }
 
 /**
@@ -69,6 +69,9 @@ export function resolveAutomaticBoardLayout({
     return preferredMediaView === "grid" ? "grid" : "posters";
   }
   if (s === "music") {
+    return preferredMediaView === "grid" ? "grid" : "shelf";
+  }
+  if (s === "cellar" || s === "wine-cellar") {
     return preferredMediaView === "grid" ? "grid" : "shelf";
   }
 

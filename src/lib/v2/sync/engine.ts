@@ -32,6 +32,7 @@ import {
   upsertIdentifiers,
   upsertObservation,
 } from "@/lib/v2/ingest/resolver";
+import { computeCanonicalWineKey } from "./purchaseHub";
 
 export interface V2SyncCollectionTarget {
   slug: string;
@@ -195,6 +196,78 @@ function findFuzzyGarmentMatch(
   return null;
 }
 
+function findCanonicalWineMatch(
+  db: Database.Database,
+  ownerId: string,
+  title: string,
+  brandOrCreator: string | null | undefined,
+  year: number | null | undefined
+): V2ItemRow | null {
+  const norm = (s: string | null | undefined) =>
+    (s ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+
+  const targetKey = computeCanonicalWineKey(brandOrCreator, title, year);
+  const rows = (
+    typeof year === "number"
+      ? db
+          .prepare(
+            `SELECT * FROM items
+             WHERE owner_id = ? AND kind = 'wine' AND archived_at IS NULL
+               AND (year = ? OR year IS NULL)`
+          )
+          .all(ownerId, year)
+      : db
+          .prepare(
+            `SELECT * FROM items
+             WHERE owner_id = ? AND kind = 'wine' AND archived_at IS NULL
+               AND year IS NULL`
+          )
+          .all(ownerId)
+  ) as V2ItemRow[];
+
+  const targetWinery = norm(brandOrCreator);
+  const targetTokens = new Set(
+    norm(`${brandOrCreator ?? ""} ${title}`)
+      .split(/\s+/)
+      .filter((w) => w.length >= 4)
+  );
+  const targetComposite = norm(`${brandOrCreator ?? ""} ${title}`);
+
+  for (const row of rows) {
+    if (typeof year === "number" && typeof row.year === "number" && row.year !== year) {
+      continue;
+    }
+    const rowKey = computeCanonicalWineKey(row.brand_or_creator, row.title, row.year);
+    if (rowKey === targetKey) {
+      return row;
+    }
+    if ((year ?? null) !== (row.year ?? null)) continue;
+
+    const rowWinery = norm(row.brand_or_creator);
+    const rowComposite = norm(`${row.brand_or_creator ?? ""} ${row.title}`);
+    const wineryMatches =
+      Boolean(targetWinery && rowWinery) &&
+      (targetWinery === rowWinery ||
+        rowComposite.includes(targetWinery) ||
+        targetComposite.includes(rowWinery));
+    if (!wineryMatches) continue;
+
+    const rowTokens = norm(`${row.brand_or_creator ?? ""} ${row.title}`)
+      .split(/\s+/)
+      .filter((w) => w.length >= 4);
+    const overlap = rowTokens.filter((w) => targetTokens.has(w)).length;
+    if (overlap >= 2) {
+      return row;
+    }
+  }
+  return null;
+}
+
 function ensureCollectionTarget(
   db: Database.Database,
   ownerId: string,
@@ -268,7 +341,7 @@ export function runV2SyncBatch(
       seenExternalIds.add(rec.externalId);
       const cleanCanonical = normalizePublicUrl(rec.canonicalUrl);
 
-      const existing = resolveExistingItem(db, ownerId, {
+      let existing = resolveExistingItem(db, ownerId, {
         sourceSystem: rec.sourceSystem,
         externalId: rec.externalId,
         kind: rec.kind,
@@ -281,6 +354,16 @@ export function runV2SyncBatch(
         isPrivateUrl: rec.isPrivateUrl,
         identifiers: rec.identifiers,
       });
+
+      if (!existing && rec.kind === "wine") {
+        existing = findCanonicalWineMatch(
+          db,
+          ownerId,
+          rec.title,
+          rec.brandOrCreator,
+          rec.year
+        );
+      }
 
       // Attach-only mode (e.g., Purchase Hub historical apparel -> Closet garments ONLY)
       if (rec.attachOnly) {
@@ -470,18 +553,51 @@ export function runV2SyncBatch(
         existingRow.kind === "wine" &&
         typeof incomingPrivate.purchaseHubSyncedQty === "number"
       ) {
-        const prevSynced =
-          typeof curPrivate.purchaseHubSyncedQty === "number"
-            ? curPrivate.purchaseHubSyncedQty
-            : typeof curPrivate.bottleQty === "number"
-              ? curPrivate.bottleQty
-              : 0;
-        const incomingSynced = incomingPrivate.purchaseHubSyncedQty;
-        const delta = Math.max(0, incomingSynced - prevSynced);
+        const extractDate = (v: unknown): string | null =>
+          typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v.trim())
+            ? v.trim().slice(0, 10)
+            : null;
+        const incomingLastBought =
+          extractDate(rec.sourceState?.lastBought) ?? extractDate(rec.acquiredAt);
+        const baselineDate =
+          extractDate(curPrivate.inventoryVerifiedAt) ?? extractDate(existingRow.created_at);
+
         const prevQty = typeof curPrivate.bottleQty === "number" ? curPrivate.bottleQty : 0;
-        const nextQty = prevQty + delta;
-        incomingPrivate.bottleQty = nextQty;
-        incomingPrivate.purchaseHubSyncedQty = Math.max(prevSynced, incomingSynced);
+        const incomingSynced = incomingPrivate.purchaseHubSyncedQty;
+        let nextQty = prevQty;
+
+        if (typeof curPrivate.purchaseHubSyncedQty === "number") {
+          const delta = Math.max(0, incomingSynced - curPrivate.purchaseHubSyncedQty);
+          nextQty = prevQty + delta;
+          incomingPrivate.bottleQty = nextQty;
+          incomingPrivate.purchaseHubSyncedQty = Math.max(
+            curPrivate.purchaseHubSyncedQty,
+            incomingSynced
+          );
+          if (incomingLastBought) {
+            incomingPrivate.lastOrderReconciledAt = incomingLastBought;
+          }
+        } else if (incomingLastBought && baselineDate && incomingLastBought <= baselineDate) {
+          nextQty = prevQty;
+          incomingPrivate.bottleQty = nextQty;
+          incomingPrivate.purchaseHubSyncedQty = incomingSynced;
+          incomingPrivate.inventoryVerifiedAt = baselineDate;
+          incomingPrivate.lastOrderReconciledAt = incomingLastBought;
+        } else if (incomingLastBought && baselineDate && incomingLastBought > baselineDate) {
+          nextQty = prevQty + incomingSynced;
+          incomingPrivate.bottleQty = nextQty;
+          incomingPrivate.purchaseHubSyncedQty = incomingSynced;
+          incomingPrivate.inventoryVerifiedAt = baselineDate;
+          incomingPrivate.lastOrderReconciledAt = incomingLastBought;
+        } else {
+          const prevSynced =
+            typeof curPrivate.bottleQty === "number" ? curPrivate.bottleQty : 0;
+          const delta = Math.max(0, incomingSynced - prevSynced);
+          nextQty = prevQty + delta;
+          incomingPrivate.bottleQty = nextQty;
+          incomingPrivate.purchaseHubSyncedQty = Math.max(prevSynced, incomingSynced);
+        }
+
         overrideWineConsumption = nextQty > 0 ? "queued" : "consumed";
         if (typeof curPrivate.bottleFormatMl === "number") {
           incomingPrivate.bottleFormatMl = curPrivate.bottleFormatMl;

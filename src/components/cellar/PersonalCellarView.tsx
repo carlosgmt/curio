@@ -13,6 +13,7 @@ import {
   Plus,
   Rows3,
   Search,
+  Share2,
   SlidersHorizontal,
   UtensilsCrossed,
   Wine,
@@ -25,6 +26,7 @@ import { CardLightboxModal } from "@/components/lightbox/CardLightboxModal";
 import { CurioMark } from "@/components/layout/CurioLogo";
 import { AuthModal } from "@/components/auth/AuthModal";
 import { CellarRackLayout } from "./CellarRackLayout";
+import { CellarShareModal } from "./CellarShareModal";
 import type {
   CellarStats,
   CellarWineView,
@@ -198,6 +200,8 @@ export function PersonalCellarView() {
       setBusyWineId(null);
     }
   };
+
+  const [shareWine, setShareWine] = useState<CellarWineView | null>(null);
 
   const openEventDialog = (wine: CellarWineView, type: "drank" | "gifted") => {
     setEventDate(new Date().toISOString().slice(0, 10));
@@ -737,6 +741,7 @@ export function PersonalCellarView() {
             onSelectWine={(wine) => setLightboxCard(wine.card)}
             onAdjustBottle={handleAdjustBottle}
             onOpenEventDialog={openEventDialog}
+            onShareWine={setShareWine}
           />
         ) : (
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -922,6 +927,14 @@ export function PersonalCellarView() {
                         >
                           <Gift className="w-3 h-3" aria-hidden="true" />
                           <span>Gifted</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShareWine(wine)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border border-[var(--gallery-hairline)] bg-card hover:border-[var(--brand)] hover:text-[var(--brand)] transition-colors duration-150 cursor-pointer"
+                        >
+                          <Share2 className="w-3 h-3" aria-hidden="true" />
+                          <span>Share</span>
                         </button>
                       </div>
                     </div>
@@ -1277,6 +1290,8 @@ export function PersonalCellarView() {
           void fetchCellar();
         }}
       />
+
+      <CellarShareModal wine={shareWine} onClose={() => setShareWine(null)} />
     </div>
   );
 }

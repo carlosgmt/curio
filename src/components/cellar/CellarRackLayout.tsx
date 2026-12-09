@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowLeft, ArrowRight, Eye, Gift, GlassWater, Minus, Plus, UtensilsCrossed } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, Gift, GlassWater, Minus, Plus, Share2, UtensilsCrossed } from "lucide-react";
 import type { CardData } from "@/components/cards/PolymorphicCard";
 import type { CellarWineView, WineAgingClass } from "@/lib/v2/api/cellar";
 import { HairlineTickRuler } from "@/components/ui/HairlineTickRuler";
@@ -172,6 +172,7 @@ export interface CellarRackLayoutProps {
   onSelectWine: (wine: CellarWineView) => void;
   onAdjustBottle?: (wine: CellarWineView, delta: number) => void;
   onOpenEventDialog?: (wine: CellarWineView, type: "drank" | "gifted") => void;
+  onShareWine?: (wine: CellarWineView) => void;
   compact?: boolean;
   showStockTabs?: boolean;
 }
@@ -182,6 +183,7 @@ export function CellarRackLayout({
   onSelectWine,
   onAdjustBottle,
   onOpenEventDialog,
+  onShareWine,
   compact = false,
   showStockTabs = false,
 }: CellarRackLayoutProps) {
@@ -588,6 +590,17 @@ export function CellarRackLayout({
                     <span>Gifted</span>
                   </button>
                 </>
+              )}
+
+              {onShareWine && (
+                <button
+                  type="button"
+                  onClick={() => onShareWine(activeWine)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border border-[var(--gallery-hairline)] bg-card hover:border-[var(--brand)] hover:text-[var(--brand)] transition-colors duration-150 cursor-pointer"
+                >
+                  <Share2 className="w-3 h-3" aria-hidden="true" />
+                  <span>Share</span>
+                </button>
               )}
 
               <button

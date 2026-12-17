@@ -48,6 +48,7 @@ import {
   toLegacyCardProjectionFromDetails,
   toLegacyCardProjectionFromPublic,
 } from "./legacyCard";
+import { normalizeItemHeroImageUrl } from "./mediaUrl";
 
 type LegacySave = typeof userSaves.$inferSelect;
 type LegacyEntity = typeof globalEntities.$inferSelect;
@@ -107,7 +108,7 @@ function buildLegacySaveAndEntityFromDetails(details: V2ItemDetails): {
     coreType: ce.coreType,
     title: item.title,
     summary: item.summary,
-    heroImageUrl: item.hero_image_url,
+    heroImageUrl: ce.heroImageUrl ?? normalizeItemHeroImageUrl(item.kind, item.hero_image_url),
     coreStructuredData: ce.coreStructuredData ?? {},
     extendedAttributes: ce.extendedAttributes ?? {},
     ucpSkuId: null,
@@ -650,7 +651,7 @@ export function getV2LibraryBooksPayload(db: Database.Database, ownerId: string)
         (typeof facets.author === "string" && facets.author) ||
         item.brand_or_creator ||
         "Unknown Author",
-      coverUrl: item.hero_image_url,
+      coverUrl: normalizeItemHeroImageUrl(item.kind, item.hero_image_url),
       summary: item.summary,
       isbn,
       pageCount: typeof facets.pageCount === "number" ? facets.pageCount : null,
@@ -838,7 +839,7 @@ export function getV2CinemaFilmsPayload(db: Database.Database, ownerId: string):
         item.brand_or_creator ||
         "Unknown Director",
       genres,
-      posterUrl: item.hero_image_url,
+      posterUrl: normalizeItemHeroImageUrl(item.kind, item.hero_image_url),
       summary: item.summary,
       releaseYear: item.year,
       runtimeMinutes:

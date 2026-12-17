@@ -1,19 +1,14 @@
 "use client";
 
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ArrowLeft, ArrowRight, Eye, Gift, GlassWater, Minus, Plus, Share2, UtensilsCrossed } from "lucide-react";
-import {
-  compileDuotonePebble,
-  compilePastelPebble,
-  generateFourierPebble,
-  type Polarity,
-} from "@/aspect/core-math";
+import type { Polarity } from "@/aspect/core-math";
 import type { CardData } from "@/components/cards/PolymorphicCard";
 import type { CellarWineView, WineAgingClass } from "@/lib/v2/api/cellar";
 import { HairlineTickRuler } from "@/components/ui/HairlineTickRuler";
 import { createEstateLabelCanvas, resolveBottleSpec } from "@/lib/cellar/bottleSpecs";
-import { useResolvedPolarity } from "@/lib/theme/useResolvedPolarity";
+import { resolveCellarAgingHex } from "@/lib/aspect/planarPebble";
 
 const VirtualCellarRack3D = dynamic(() => import("./VirtualCellarRack3D"), {
   ssr: false,
@@ -44,10 +39,7 @@ export function resolveAgingPebbleColor(
   agingClass: WineAgingClass | null | undefined,
   polarity: Polarity
 ): string {
-  if (agingClass === "peak") return polarity === "neon" ? "#2BFF88" : "#38503B";
-  if (agingClass === "improve") return polarity === "neon" ? "#FFB703" : "#C88E3E";
-  if (agingClass === "fresh") return polarity === "neon" ? "#00E5FF" : "#2D4256";
-  return polarity === "neon" ? "#FFB703" : "#C88E3E";
+  return resolveCellarAgingHex(agingClass, polarity);
 }
 
 const YEAR_BUCKETS: Array<{ id: YearBucketId; label: string; min: number; max: number }> = [
@@ -209,8 +201,6 @@ export function CellarRackLayout({
   const [yearBucket, setYearBucket] = useState<YearBucketId>("all");
   const [selectedId, setSelectedId] = useState<string | null>(wines[0]?.id ?? null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
-  const polarity = useResolvedPolarity();
-  const stageGradId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const touchStartXRef = useRef<number | null>(null);
@@ -323,31 +313,6 @@ export function CellarRackLayout({
   );
 
   const lastEvent = activeWine?.cellarEvents[0] ?? null;
-
-  const stagePebbles = useMemo(() => {
-    if (!activeWine) return null;
-    const prevWine = safeIdx > 0 ? displayedWines[safeIdx - 1] : null;
-    const nextWine = safeIdx >= 0 && safeIdx < displayedWines.length - 1 ? displayedWines[safeIdx + 1] : null;
-    const activeSeed = `${activeWine.id}|${activeWine.title}`;
-    const [gStart, gEnd] = compileDuotonePebble(
-      [resolveAgingPebbleColor(activeWine.agingClass, polarity)],
-      polarity,
-      "tonal-1"
-    );
-    return {
-      centerPath: generateFourierPebble({ seed: activeSeed, cx: 400, cy: 185, rx: 112, ry: 122 }).path,
-      gStart,
-      gEnd,
-      leftPath: prevWine
-        ? generateFourierPebble({ seed: `${prevWine.id}|${prevWine.title}`, cx: 185, cy: 192, rx: 74, ry: 82 }).path
-        : null,
-      leftFill: prevWine ? compilePastelPebble(resolveAgingPebbleColor(prevWine.agingClass, polarity), polarity) : null,
-      rightPath: nextWine
-        ? generateFourierPebble({ seed: `${nextWine.id}|${nextWine.title}`, cx: 615, cy: 192, rx: 74, ry: 82 }).path
-        : null,
-      rightFill: nextWine ? compilePastelPebble(resolveAgingPebbleColor(nextWine.agingClass, polarity), polarity) : null,
-    };
-  }, [activeWine, displayedWines, safeIdx, polarity]);
 
   return (
     <section
@@ -486,36 +451,12 @@ export function CellarRackLayout({
         </div>
       </div>
 
-      {/* Main Planar-3D WebGL Bottle Stage with Organic Fourier Maturity Pebbles */}
+      {/* Main Planar-3D WebGL Bottle Stage with Per-Bottle World-Space Fourier Pebbles */}
       <div className="relative overflow-hidden">
-        {stagePebbles && (
-          <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center" aria-hidden="true">
-            <svg
-              viewBox="0 0 800 380"
-              preserveAspectRatio="xMidYMid meet"
-              className="w-full h-full max-w-4xl"
-            >
-              <defs>
-                <linearGradient id={`${stageGradId}-active`} x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor={stagePebbles.gStart} />
-                  <stop offset="100%" stopColor={stagePebbles.gEnd} />
-                </linearGradient>
-              </defs>
-              {stagePebbles.leftPath && stagePebbles.leftFill && (
-                <path d={stagePebbles.leftPath} fill={stagePebbles.leftFill} opacity={0.62} stroke="none" />
-              )}
-              {stagePebbles.rightPath && stagePebbles.rightFill && (
-                <path d={stagePebbles.rightPath} fill={stagePebbles.rightFill} opacity={0.62} stroke="none" />
-              )}
-              <path
-                d={stagePebbles.centerPath}
-                fill={`url(#${stageGradId}-active)`}
-                stroke="none"
-              />
-            </svg>
-            <div className="asp-horizon-line absolute inset-x-6 bottom-[12%] h-px border-t border-[var(--sys-hairline)]" />
-          </div>
-        )}
+        <div
+          className="asp-horizon-line pointer-events-none absolute inset-x-6 bottom-[12%] h-px border-t border-[var(--sys-hairline)] z-0"
+          aria-hidden="true"
+        />
         <div className="relative z-10">
           {displayedWines.length === 0 ? (
             <div className="flex h-[320px] items-center justify-center text-xs text-muted-foreground">

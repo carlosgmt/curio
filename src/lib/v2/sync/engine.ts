@@ -615,7 +615,14 @@ export function runV2SyncBatch(
           brand_or_creator = ?,
           model = COALESCE(?, model),
           year = COALESCE(?, year),
-          hero_image_url = COALESCE(hero_image_url, ?),
+          hero_image_url = CASE
+            WHEN ? IS NOT NULL AND trim(?) != '' AND (
+              hero_image_url IS NULL
+              OR trim(hero_image_url) = ''
+              OR (hero_image_url NOT LIKE '/%' AND hero_image_url NOT LIKE 'http%')
+            ) THEN ?
+            ELSE hero_image_url
+          END,
           canonical_url = COALESCE(canonical_url, ?),
           stance = ?,
           consumption_state = ?,
@@ -640,6 +647,8 @@ export function runV2SyncBatch(
         nextBrand,
         rec.model ?? null,
         rec.year ?? null,
+        rec.heroImageUrl ?? null,
+        rec.heroImageUrl ?? null,
         rec.heroImageUrl ?? null,
         cleanCanonical,
         nextStance,

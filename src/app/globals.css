@@ -344,6 +344,33 @@ body.demo-idle * {
   background: transparent;
   box-shadow: none;
 }
+.curio-cutout-pebble {
+  transform-origin: center;
+  will-change: transform;
+  transition: transform var(--spring-duration, 260ms) var(--spring-easing, cubic-bezier(0.22, 1, 0.36, 1));
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .group\/curio-card:hover .curio-cutout-pebble,
+  .group:hover .curio-cutout-pebble,
+  .curio-cutout-well:hover .curio-cutout-pebble,
+  .curio-gallery-card:focus-within .curio-cutout-pebble {
+    transform: scale(1.04) rotate(var(--asp-pebble-tilt, 2.4deg));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .group\/curio-card:active .curio-cutout-pebble,
+  .group:active .curio-cutout-pebble,
+  .curio-cutout-well:active .curio-cutout-pebble {
+    transform: scale(0.96) rotate(0deg);
+    transition-duration: var(--ink-duration, 120ms);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .curio-cutout-pebble {
+    transition: none;
+    transform: none;
+  }
+}
 .curio-cutout-img {
   filter: none;
 }

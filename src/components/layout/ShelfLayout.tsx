@@ -18,13 +18,11 @@ const VirtualBookshelf3D = dynamic(() => import("./VirtualBookshelf3D"), {
   ),
 });
 import {
-  type PressPalette,
   formatSpineMeta,
   getArchetypeSpec,
   getDeterministicClothPalette,
   resolveSameOriginImageUrl,
 } from "@/lib/press/archetypes";
-import { extractPaletteFromImageUrl } from "@/lib/press/palette";
 import { formatBookSourceLabel, resolveBookSources } from "@/lib/books/library";
 
 export interface ShelfLayoutProps {
@@ -47,9 +45,6 @@ export function ShelfLayout({
   const [selectedId, setSelectedId] = useState<string | null>(
     items[0]?.save.id ?? null
   );
-  const [palettesBySaveId, setPalettesBySaveId] = useState<
-    Record<string, PressPalette>
-  >({});
   const [inspectMode, setInspectMode] = useState<"front" | "spine">("front");
   const [resetSignal, setResetSignal] = useState(0);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
@@ -87,65 +82,6 @@ export function ShelfLayout({
     }
     return slice;
   }, [items, safeIdx, startIdx, endIdx]);
-
-  // Extract WCAG-safe palettes asynchronously for visible neighborhood
-  useEffect(() => {
-    if (visibleSlice.length === 0) return;
-    let cancelled = false;
-
-    const extractWindow = async () => {
-      // Prioritize active item first so backdrop adapts immediately
-      const ordered = [...visibleSlice].sort(
-        (a, b) => Math.abs(a.index - safeIdx) - Math.abs(b.index - safeIdx)
-      );
-      for (const { card } of ordered) {
-        if (cancelled) break;
-        const saveId = card.save.id;
-        if (palettesBySaveId[saveId]) continue;
-        const fallback = getDeterministicClothPalette(card);
-        const sameOriginUrl = resolveSameOriginImageUrl(card.entity?.heroImageUrl);
-        if (!sameOriginUrl) {
-          if (!cancelled) {
-            setPalettesBySaveId((prev) =>
-              prev[saveId] ? prev : { ...prev, [saveId]: fallback }
-            );
-          }
-          continue;
-        }
-        const extracted = await extractPaletteFromImageUrl(sameOriginUrl, fallback);
-        if (!cancelled) {
-          setPalettesBySaveId((prev) =>
-            prev[saveId] ? prev : { ...prev, [saveId]: extracted }
-          );
-        }
-      }
-    };
-
-    void extractWindow();
-    return () => {
-      cancelled = true;
-    };
-  }, [visibleSlice, safeIdx, palettesBySaveId]);
-
-  const activePalette = useMemo<PressPalette>(() => {
-    if (!activeCard) {
-      return {
-        id: "empty",
-        surface: "#1D1E20",
-        surfaceSecondary: "#151618",
-        ink: "#F2EFE9",
-        muted: "#BAB7B0",
-        accent: "#DFBF74",
-        rule: "#393B3F",
-        coverBg: "#2A2B2E",
-        coverInk: "#F2EFE9",
-      };
-    }
-    return (
-      palettesBySaveId[activeCard.save.id] ||
-      getDeterministicClothPalette(activeCard)
-    );
-  }, [activeCard, palettesBySaveId]);
 
   const activeMeta = useMemo(
     () => (activeCard ? formatSpineMeta(activeCard) : null),
@@ -203,14 +139,13 @@ export function ShelfLayout({
           saveId: card.save.id,
           spec: getArchetypeSpec(card),
           meta: formatSpineMeta(card),
-          palette:
-            palettesBySaveId[card.save.id] || getDeterministicClothPalette(card),
+          palette: getDeterministicClothPalette(card),
           imageUrl: resolveSameOriginImageUrl(card.entity?.heroImageUrl),
           pageCount: Number.isFinite(parsedPages) && parsedPages > 0 ? parsedPages : null,
           rating: typeof cv.rating === "number" ? cv.rating : typeof cv.myRating === "number" ? cv.myRating : null,
         };
       }),
-    [items, palettesBySaveId]
+    [items]
   );
 
   const handleKeyDown = useCallback(
@@ -319,42 +254,27 @@ export function ShelfLayout({
       onWheel={webglUnavailable ? handleWheel : undefined}
       onTouchStart={webglUnavailable ? handleTouchStart : undefined}
       onTouchEnd={webglUnavailable ? handleTouchEnd : undefined}
-      className="relative w-full overflow-hidden rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
-      style={{
-        backgroundColor: "#201819",
-        color: "#F2EFE9",
-        transition: "background-color 600ms ease, color 600ms ease",
-      }}
+      className="relative w-full overflow-hidden rounded-2xl border border-[var(--sys-hairline)] bg-[var(--sys-ground)] text-[var(--sys-ink)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
     >
-      {/* Ambient Cloth-Palette Bindery Stage Glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 opacity-75"
-        style={{
-          background: `radial-gradient(circle at 50% 42%, ${activePalette.coverBg}55 0%, #201819 70%)`,
-          transition: "background 600ms ease",
-        }}
-      />
-
       {/* Minimal Top Bindery Ledger */}
       <div className="relative z-10 flex items-center justify-between gap-3 px-5 sm:px-8 pt-4 pb-1 text-xs">
-        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#A8A196] truncate">
+        <span className="font-mono text-xs uppercase tracking-[0.14em] text-[var(--sys-ink-sec)] truncate">
           {isVinylCrate && shelfLabel === "CURIO PRESS ARCHIVE" ? "CURIO VINYL CRATE" : shelfLabel}
         </span>
 
-        <span className="font-mono text-[11px] tabular-nums text-[#A8A196]">
+        <span className="font-mono text-xs tabular-nums text-[var(--sys-ink-sec)]">
           {String(safeIdx + 1).padStart(2, "0")} / {String(items.length).padStart(2, "0")}
         </span>
 
         {!webglUnavailable ? (
-          <div className="flex items-center gap-3 font-mono text-[11px]">
+          <div className="flex items-center gap-3 font-mono text-xs">
             <button
               type="button"
               data-testid="press-shelf-flip-spine"
               onClick={() =>
                 setInspectMode((m) => (m === "spine" ? "front" : "spine"))
               }
-              className="text-[#F2EFE9] hover:text-[#4CA382] transition-colors cursor-pointer"
+              className="text-[var(--sys-ink)] hover:text-[var(--brand)] transition-colors cursor-pointer"
             >
               {inspectMode === "spine" ? "Show Cover" : "Flip Spine"}
             </button>
@@ -365,20 +285,20 @@ export function ShelfLayout({
                 setInspectMode("front");
                 setResetSignal((n) => n + 1);
               }}
-              className="text-[#A8A196] hover:text-[#F2EFE9] transition-colors cursor-pointer"
+              className="text-[var(--sys-ink-sec)] hover:text-[var(--sys-ink)] transition-colors cursor-pointer"
               title="Reset angle"
             >
               Reset
             </button>
           </div>
         ) : (
-          <div className="flex items-center gap-2 font-mono text-[11px]">
+          <div className="flex items-center gap-2 font-mono text-xs">
             <button
               type="button"
               onClick={() => setActiveByIndex(safeIdx - 1)}
               disabled={safeIdx <= 0}
               aria-label="Previous shelf object"
-              className="disabled:opacity-30 hover:text-[#4CA382] cursor-pointer"
+              className="disabled:opacity-30 hover:text-[var(--brand)] cursor-pointer"
             >
               ← Prev
             </button>
@@ -387,7 +307,7 @@ export function ShelfLayout({
               onClick={() => setActiveByIndex(safeIdx + 1)}
               disabled={safeIdx >= items.length - 1}
               aria-label="Next shelf object"
-              className="disabled:opacity-30 hover:text-[#4CA382] cursor-pointer"
+              className="disabled:opacity-30 hover:text-[var(--brand)] cursor-pointer"
             >
               Next →
             </button>
@@ -431,9 +351,7 @@ export function ShelfLayout({
             {visibleSlice.map(({ card, index }) => {
               const spec = getArchetypeSpec(card);
               const meta = formatSpineMeta(card);
-              const pal =
-                palettesBySaveId[card.save.id] ||
-                getDeterministicClothPalette(card);
+              const pal = getDeterministicClothPalette(card);
               const imgUrl = resolveSameOriginImageUrl(card.entity?.heroImageUrl);
               const isActive = index === safeIdx;
               const isLeft = index < safeIdx;
@@ -485,9 +403,6 @@ export function ShelfLayout({
                     style={{
                       width: w,
                       height: h,
-                      boxShadow: isActive
-                        ? "0 22px 40px -12px rgba(0, 0, 0, 0.58), 0 4px 12px rgba(0, 0, 0, 0.35)"
-                        : "0 10px 18px -8px rgba(0, 0, 0, 0.45)",
                     }}
                   >
                     {/* Peeking LP vinyl disc on active vinyl sleeve */}
@@ -503,7 +418,6 @@ export function ShelfLayout({
                           }px)`,
                           background:
                             "radial-gradient(circle, #18181b 24%, #09090b 25%, #27272a 26%, #09090b 38%, #18181b 55%, #09090b 72%, #27272a 98%)",
-                          boxShadow: "0 8px 18px rgba(0,0,0,0.45)",
                         }}
                       >
                         <div
@@ -546,7 +460,7 @@ export function ShelfLayout({
                         spec.id === "linen_folio" ? (
                           <div className="relative flex h-full w-full flex-col justify-between p-3.5">
                             <span
-                              className="font-mono text-[9px] uppercase tracking-[0.14em]"
+                              className="font-mono text-xs uppercase tracking-[0.12em]"
                               style={{ color: pal.accent }}
                             >
                               {spec.label}
@@ -594,7 +508,7 @@ export function ShelfLayout({
                             }}
                           >
                             <span
-                              className="font-mono text-[9px] uppercase tracking-[0.14em]"
+                              className="font-mono text-xs uppercase tracking-[0.12em]"
                               style={{ color: pal.accent }}
                             >
                               {meta.isWishlist ? `Wishlist · ${spec.label}` : spec.label}
@@ -603,7 +517,7 @@ export function ShelfLayout({
                               {meta.title}
                             </h4>
                             <div className="pt-1.5 border-t" style={{ borderColor: `${pal.coverInk}33` }}>
-                              <span className="font-mono text-[9px] uppercase tracking-[0.1em] block truncate opacity-85">
+                              <span className="font-mono text-xs uppercase tracking-[0.1em] block truncate opacity-85">
                                 {meta.creator}
                               </span>
                             </div>
@@ -641,12 +555,12 @@ export function ShelfLayout({
                       }}
                     >
                       <span
-                        className="press-writing-v font-serif-editorial text-[11px] font-medium tracking-wide max-h-[68%] overflow-hidden text-ellipsis whitespace-nowrap"
+                        className="press-writing-v font-serif-editorial text-xs font-medium tracking-wide max-h-[68%] overflow-hidden text-ellipsis whitespace-nowrap"
                       >
                         {meta.title}
                       </span>
                       <span
-                        className="font-mono text-[8px] uppercase tracking-wider opacity-75 truncate max-w-[90%]"
+                        className="font-mono text-xs uppercase tracking-wider opacity-75 truncate max-w-[90%]"
                         style={{ color: pal.accent }}
                       >
                         {meta.yearOrPrice || spec.label.slice(0, 4)}
@@ -682,11 +596,11 @@ export function ShelfLayout({
                         />
                       ) : (
                         <>
-                          <span className="press-writing-v font-serif-editorial text-[11px] font-medium tracking-wide max-h-[68%] overflow-hidden text-ellipsis whitespace-nowrap">
+                          <span className="press-writing-v font-serif-editorial text-xs font-medium tracking-wide max-h-[68%] overflow-hidden text-ellipsis whitespace-nowrap">
                             {meta.title}
                           </span>
                           <span
-                            className="font-mono text-[8px] uppercase tracking-wider opacity-75 truncate max-w-[90%]"
+                            className="font-mono text-xs uppercase tracking-wider opacity-75 truncate max-w-[90%]"
                             style={{ color: pal.accent }}
                           >
                             {meta.yearOrPrice || spec.label.slice(0, 4)}
@@ -717,12 +631,8 @@ export function ShelfLayout({
           </div>
         </div>
 
-        {/* Continuous shelf datum ledge */}
-        <div
-          aria-hidden="true"
-          className="mx-6 sm:mx-10 h-px"
-          style={{ backgroundColor: activePalette.rule }}
-        />
+        {/* Continuous shelf datum horizon line */}
+        <div aria-hidden="true" className="mx-6 sm:mx-10 asp-horizon-line" />
       </div>
       )}
 
@@ -730,17 +640,17 @@ export function ShelfLayout({
       <div className="relative z-10 px-5 sm:px-8 pt-2 pb-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="min-w-0 max-w-2xl">
-            <h3 className="font-serif-editorial text-2xl sm:text-[28px] leading-[1.15] font-normal tracking-tight text-[#F2EFE9]">
+            <h3 className="font-serif-editorial text-2xl sm:text-[28px] leading-[1.15] font-bold tracking-tight text-[var(--sys-ink)]">
               {activeMeta.title}
             </h3>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#A8A196]">
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--sys-ink-sec)]">
               {onSelectCreator &&
               activeMeta.creator &&
               activeMeta.creator.toLowerCase() !== "unknown author" ? (
                 <button
                   type="button"
                   onClick={() => onSelectCreator(activeMeta.creator)}
-                  className="text-[#4CA382] hover:underline underline-offset-4 cursor-pointer text-left"
+                  className="text-[var(--brand)] hover:underline underline-offset-4 cursor-pointer text-left"
                   title={`View all items by ${activeMeta.creator}`}
                 >
                   {activeMeta.creator}
@@ -752,13 +662,13 @@ export function ShelfLayout({
                 <span className="font-mono tabular-nums">· {activeMeta.yearOrPrice}</span>
               )}
               {activeMeta.isWishlist && (
-                <span className="font-mono text-[10px] text-[#4CA382]">· Wishlist</span>
+                <span className="font-mono text-xs text-[var(--brand)]">· Wishlist</span>
               )}
               {(activeCard.entity?.coreType === "BOOK" ||
                 activeCard.save.typePath === "/product/book") &&
                 resolveBookSources(activeCard.save as any, activeCard.entity as any).map(
                   (src) => (
-                    <span key={src} className="font-mono text-[10px] opacity-80">
+                    <span key={src} className="font-mono text-xs opacity-80">
                       · {formatBookSourceLabel(src)}
                     </span>
                   )
@@ -770,7 +680,7 @@ export function ShelfLayout({
             <button
               type="button"
               onClick={() => onOpenObject(activeCard, "standard")}
-              className="text-[#A8A196] hover:text-[#F2EFE9] transition-colors cursor-pointer"
+              className="text-[var(--sys-ink-sec)] hover:text-[var(--sys-ink)] transition-colors cursor-pointer"
             >
               Dossier
             </button>
@@ -778,7 +688,7 @@ export function ShelfLayout({
               type="button"
               data-testid="press-open-stage"
               onClick={() => onOpenObject(activeCard, "press")}
-              className="text-[#4CA382] hover:underline underline-offset-4 transition-colors cursor-pointer"
+              className="text-[var(--brand)] hover:underline underline-offset-4 transition-colors cursor-pointer"
             >
               {isVinylCrate ? "Open Sleeve →" : "Open Volume →"}
             </button>
@@ -791,7 +701,7 @@ export function ShelfLayout({
           activeIndex={safeIdx}
           onChange={setActiveByIndex}
           ariaLabel={isVinylCrate ? "Scrub vinyl crate" : "Scrub Press Shelf"}
-          accentColor="#4CA382"
+          accentColor="var(--brand)"
         />
       </div>
     </section>

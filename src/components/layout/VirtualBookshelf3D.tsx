@@ -9,6 +9,7 @@ import {
   createPageBlockCanvas,
   createSpineCanvas,
 } from "@/lib/press/proceduralTextures";
+import { createPlanarPebbleCanvas, readDomPolaritySafe } from "@/lib/aspect/planarPebble";
 
 export interface VirtualBookshelfItem {
   saveId: string;
@@ -37,12 +38,31 @@ export interface VirtualBookshelf3DProps {
 
 const VIRTUAL_WINDOW = 14;
 const FLOOR_Y = -0.82;
+const BOOK_PEBBLE_PALETTE = [
+  "#C88E3E",
+  "#5B7A5E",
+  "#C55836",
+  "#5C7D99",
+  "#C4A882",
+] as const;
+
+function pickBookPebbleHex(saveId: string): string {
+  let hash = 0;
+  for (let i = 0; i < saveId.length; i++) {
+    hash = (hash * 31 + saveId.charCodeAt(i)) | 0;
+  }
+  return BOOK_PEBBLE_PALETTE[Math.abs(hash) % BOOK_PEBBLE_PALETTE.length];
+}
 
 interface VolumeEntry {
   saveId: string;
   index: number;
   signature: string;
   group: THREE_NS.Group;
+  pebbleMesh: THREE_NS.Mesh;
+  pebbleMat: THREE_NS.MeshBasicMaterial;
+  pebbleTex: THREE_NS.CanvasTexture;
+  pebbleHex: string;
   hitMesh: THREE_NS.Mesh;
   coverMat: THREE_NS.MeshStandardMaterial;
   spec: ArchetypeSpec;
@@ -220,6 +240,12 @@ export default function VirtualBookshelf3D({
     const disposeEntry = (entry: VolumeEntry) => {
       if (sceneBundleRef.current) {
         sceneBundleRef.current.scene.remove(entry.group);
+        sceneBundleRef.current.scene.remove(entry.pebbleMesh);
+      }
+      try {
+        entry.pebbleTex.dispose();
+      } catch {
+        // ignore
       }
       for (const d of entry.disposables) {
         try {
@@ -262,10 +288,9 @@ export default function VirtualBookshelf3D({
 
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(width, height, false);
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFShadowMap;
+      renderer.shadowMap.enabled = false;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.06;
+      renderer.toneMappingExposure = 1.08;
       canvas.style.width = "100%";
       canvas.style.height = "100%";
       canvas.style.display = "block";
@@ -276,60 +301,80 @@ export default function VirtualBookshelf3D({
       host.replaceChildren(canvas);
 
       const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 60);
+      const camera = new THREE.PerspectiveCamera(20, width / height, 0.1, 80);
       const initCamX = bayPositionsRef.current[activeIndexRef.current] ?? 0;
       cameraXRef.current = initCamX;
-      camera.position.set(initCamX, 0.34, compact ? 5.6 : 5.25);
+      camera.position.set(initCamX, 0.08, compact ? 8.6 : 8.0);
 
-      const hemi = new THREE.HemisphereLight(0xfffaf2, 0x181715, 1.04);
+      let activePolarity = readDomPolaritySafe();
+      const hemi = new THREE.HemisphereLight(0xfffaf2, 0x262420, activePolarity === "light" ? 1.24 : 1.12);
       scene.add(hemi);
 
-      const keyLight = new THREE.DirectionalLight(0xfff4e6, 2.08);
-      keyLight.position.set(initCamX + 4.5, 5.2, 5.4);
-      keyLight.castShadow = true;
-      keyLight.shadow.mapSize.set(1024, 1024);
-      keyLight.shadow.camera.near = 1;
-      keyLight.shadow.camera.far = 22;
-      keyLight.shadow.camera.left = -9;
-      keyLight.shadow.camera.right = 9;
-      keyLight.shadow.camera.top = 4;
-      keyLight.shadow.camera.bottom = -4;
-      keyLight.shadow.bias = -0.0005;
+      const keyLight = new THREE.DirectionalLight(0xfff4e6, 1.98);
+      keyLight.position.set(initCamX + 4.2, 5.0, 5.8);
       scene.add(keyLight);
       scene.add(keyLight.target);
 
-      const rimLight = new THREE.DirectionalLight(0xdbe8ff, 0.72);
+      const rimLight = new THREE.DirectionalLight(0xdbe8ff, 0.82);
       rimLight.position.set(-4.5, 2.6, -2.5);
       scene.add(rimLight);
 
       // Warm pointer-reactive foil specular accent light
-      const foilLight = new THREE.PointLight(0xf5dec0, 1.35, 8, 1.4);
-      foilLight.position.set(initCamX + 1.1, 0.85, 2.8);
+      const foilLight = new THREE.PointLight(0xf5dec0, 1.25, 10, 1.3);
+      foilLight.position.set(initCamX + 1.1, 0.85, 3.2);
       scene.add(foilLight);
       let foilTargetXOffset = 1.1;
       let foilTargetY = 0.85;
 
-      // Architectural shelf plinth + brass/steel lip shadow receiver
-      const shelfLedgeGeom = new THREE.BoxGeometry(36, 0.12, 2.5);
-      const shelfLedgeMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color("#232427"),
-        roughness: 0.78,
-        metalness: 0.08,
-      });
-      const shelfLedgeMesh = new THREE.Mesh(shelfLedgeGeom, shelfLedgeMat);
-      shelfLedgeMesh.position.set(cameraXRef.current, FLOOR_Y - 0.06, 0.25);
-      shelfLedgeMesh.receiveShadow = true;
-      scene.add(shelfLedgeMesh);
+      const pebbleGeom = new THREE.PlaneGeometry(2.55, 2.75);
+      const buildVolumePebbleTex = (
+        saveId: string,
+        title: string,
+        hex: string,
+        pol: ReturnType<typeof readDomPolaritySafe>
+      ) => {
+        const pebbleCanvas = createPlanarPebbleCanvas({
+          seed: `${saveId}|${title}`,
+          colorHex: hex,
+          polarity: pol,
+          variant: "duotone",
+        });
+        const tex = new THREE.CanvasTexture(pebbleCanvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        return tex;
+      };
 
-      const frontLipGeom = new THREE.BoxGeometry(36, 0.015, 0.04);
-      const frontLipMat = new THREE.MeshStandardMaterial({
-        color: new THREE.Color("#3b3d42"),
-        roughness: 0.52,
-        metalness: 0.22,
+      const updateStageTheme = () => {
+        const nextPol = readDomPolaritySafe();
+        hemi.intensity = nextPol === "light" ? 1.24 : 1.12;
+        if (nextPol !== activePolarity) {
+          activePolarity = nextPol;
+          for (const entry of entries.values()) {
+            const oldTex = entry.pebbleTex;
+            const nextTex = buildVolumePebbleTex(
+              entry.saveId,
+              entry.meta.title,
+              entry.pebbleHex,
+              activePolarity
+            );
+            entry.pebbleMat.map = nextTex;
+            entry.pebbleMat.needsUpdate = true;
+            entry.pebbleTex = nextTex;
+            try {
+              oldTex.dispose();
+            } catch {
+              // ignore
+            }
+          }
+        }
+      };
+      const themeObserver = new MutationObserver(updateStageTheme);
+      themeObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["class", "data-polarity"],
       });
-      const frontLipMesh = new THREE.Mesh(frontLipGeom, frontLipMat);
-      frontLipMesh.position.set(cameraXRef.current, FLOOR_Y + 0.004, 1.48);
-      scene.add(frontLipMesh);
+      window.addEventListener("curio-aspect-change", updateStageTheme);
 
       const sharedBumpTex = new THREE.CanvasTexture(createBumpCanvas("buckram"));
       sharedBumpTex.wrapS = THREE.RepeatWrapping;
@@ -345,10 +390,7 @@ export default function VirtualBookshelf3D({
       sharedPageTex.colorSpace = THREE.SRGBColorSpace;
 
       sharedDisposables.push(
-        shelfLedgeGeom,
-        shelfLedgeMat,
-        frontLipGeom,
-        frontLipMat,
+        pebbleGeom,
         sharedBumpTex,
         sharedSleeveBumpTex,
         sharedPageTex
@@ -363,7 +405,7 @@ export default function VirtualBookshelf3D({
       };
 
       const buildSignature = (it: VirtualBookshelfItem) =>
-        `${it.palette.coverBg}|${it.meta.title}|${Boolean(it.meta.isWishlist)}|${it.spec.id}|${it.pageCount || ""}|${it.imageUrl || ""}`;
+        `${it.saveId}|${it.meta.title}|${Boolean(it.meta.isWishlist)}|${it.spec.id}|${it.pageCount || ""}|${it.imageUrl || ""}`;
 
       const buildEntry = (item: VirtualBookshelfItem, index: number): VolumeEntry => {
         const entryDisposables: { dispose: () => void }[] = [];
@@ -442,15 +484,11 @@ export default function VirtualBookshelf3D({
             backMat,
           ]);
           frontBoard.position.z = objD / 2 - boardT / 2;
-          frontBoard.castShadow = true;
-          frontBoard.receiveShadow = true;
           frontBoard.userData.saveId = item.saveId;
 
           const backBoardGeom = new THREE.BoxGeometry(objW, objH, boardT);
           const backBoard = new THREE.Mesh(backBoardGeom, backMat);
           backBoard.position.z = -(objD / 2 - boardT / 2);
-          backBoard.castShadow = true;
-          backBoard.receiveShadow = true;
           backBoard.userData.saveId = item.saveId;
 
           const pageW = Math.max(0.2, objW - overhangFore);
@@ -465,8 +503,6 @@ export default function VirtualBookshelf3D({
             backMat,
           ]);
           pageMesh.position.x = -overhangFore / 2;
-          pageMesh.castShadow = true;
-          pageMesh.receiveShadow = true;
           pageMesh.userData.saveId = item.saveId;
 
           // Slightly curved buckram spine wrapping around the left (-X) spine edge
@@ -482,8 +518,6 @@ export default function VirtualBookshelf3D({
           );
           const spineMesh = new THREE.Mesh(spineGeom, spineMat);
           spineMesh.position.x = -objW / 2 + 0.002;
-          spineMesh.castShadow = true;
-          spineMesh.receiveShadow = true;
           spineMesh.userData.saveId = item.saveId;
 
           // Woven head and tail bands tucked cleanly at spine ends of page block
@@ -528,8 +562,6 @@ export default function VirtualBookshelf3D({
             spec.id === "archival_box" ? backMat : coverMat,
             backMat,
           ]);
-          slabMesh.castShadow = true;
-          slabMesh.receiveShadow = true;
           slabMesh.userData.saveId = item.saveId;
           hitMesh = slabMesh;
           group.add(slabMesh);
@@ -546,7 +578,6 @@ export default function VirtualBookshelf3D({
               backMat,
             ]);
             lidMesh.position.z = objD * 0.39;
-            lidMesh.castShadow = true;
             lidMesh.userData.saveId = item.saveId;
             entryDisposables.push(lidGeom);
             group.add(lidMesh);
@@ -563,7 +594,6 @@ export default function VirtualBookshelf3D({
             const discMesh = new THREE.Mesh(discGeom, discMat);
             discMesh.rotation.x = Math.PI / 2;
             discMesh.position.set(objW * 0.28, 0, -0.005);
-            discMesh.castShadow = true;
             group.add(discMesh);
             entryDisposables.push(discGeom, discMat);
           }
@@ -571,7 +601,7 @@ export default function VirtualBookshelf3D({
 
         entryDisposables.push(coverTex, spineTex, coverMat, spineMat, backMat);
 
-        // Seat flush on shelf plinth
+        // Seat flush on shelf horizon line
         const restingY = FLOOR_Y + objH / 2 + 0.008;
         const initX = bayPositionsRef.current[index] ?? index * 1.06;
         const isAct = index === activeIndexRef.current;
@@ -585,11 +615,31 @@ export default function VirtualBookshelf3D({
         group.userData = { saveId: item.saveId, restingY };
         scene.add(group);
 
+        const pebbleHex = pickBookPebbleHex(item.saveId);
+        const pebbleTex = buildVolumePebbleTex(item.saveId, item.meta.title, pebbleHex, activePolarity);
+        const pebbleMat = new THREE.MeshBasicMaterial({
+          map: pebbleTex,
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+          opacity: isAct ? 1.0 : 0.0,
+        });
+        const pebbleMesh = new THREE.Mesh(pebbleGeom, pebbleMat);
+        pebbleMesh.position.set(initX, restingY + 0.04, isAct ? 0.42 : -0.35);
+        const initScale = isAct ? 1.06 : 0.9;
+        pebbleMesh.scale.set(initScale, initScale, 1);
+        scene.add(pebbleMesh);
+        entryDisposables.push(pebbleMat);
+
         const entry: VolumeEntry = {
           saveId: item.saveId,
           index,
           signature: buildSignature(item),
           group,
+          pebbleMesh,
+          pebbleMat,
+          pebbleTex,
+          pebbleHex,
           hitMesh,
           coverMat,
           spec,
@@ -841,6 +891,10 @@ export default function VirtualBookshelf3D({
         resizeObserver.observe(host);
       }
 
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
       const animate = () => {
         if (cancelled || !renderer) return;
         rafId = window.requestAnimationFrame(animate);
@@ -852,8 +906,6 @@ export default function VirtualBookshelf3D({
         camera.position.x = cameraXRef.current;
         camera.lookAt(cameraXRef.current, 0.04, 0);
 
-        shelfLedgeMesh.position.x = cameraXRef.current;
-        frontLipMesh.position.x = cameraXRef.current;
         keyLight.position.x = cameraXRef.current + 3.2;
         keyLight.target.position.set(cameraXRef.current, -0.1, 0.4);
         keyLight.target.updateMatrixWorld();
@@ -866,7 +918,8 @@ export default function VirtualBookshelf3D({
 
         for (const entry of entries.values()) {
           const isAct = entry.index === actIdx;
-          const isHov = entry.saveId === hoveredSaveIdRef.current;
+          const isHovered = entry.saveId === hoveredSaveIdRef.current;
+          const isHov = !isAct && isHovered;
           const restingY = Number(entry.group.userData?.restingY ?? -0.12);
 
           const tx = positions[entry.index] ?? entry.index * 1.06;
@@ -886,6 +939,24 @@ export default function VirtualBookshelf3D({
           entry.group.position.z += (tz - entry.group.position.z) * 0.16;
           entry.group.rotation.x += (trx - entry.group.rotation.x) * 0.16;
           entry.group.rotation.y += (tryAngle - entry.group.rotation.y) * 0.16;
+
+          const targetPZ = isAct ? 0.42 : -0.35;
+          const nextPZ = entry.pebbleMesh.position.z + (targetPZ - entry.pebbleMesh.position.z) * 0.16;
+          entry.pebbleMesh.position.set(entry.group.position.x, restingY + 0.04, nextPZ);
+          const targetPScale = isAct ? (isHovered ? 1.09 : 1.06) : isHov ? 0.98 : 0.9;
+          const nextScale = entry.pebbleMesh.scale.x + (targetPScale - entry.pebbleMesh.scale.x) * 0.16;
+          entry.pebbleMesh.scale.set(nextScale, nextScale, 1);
+          const tiltSign = entry.index % 2 === 0 ? 1 : -1;
+          const targetPRotZ = prefersReducedMotion
+            ? 0
+            : isHovered
+            ? tiltSign * 0.04
+            : isAct
+            ? tiltSign * 0.018
+            : 0;
+          entry.pebbleMesh.rotation.z += (targetPRotZ - entry.pebbleMesh.rotation.z) * 0.16;
+          const targetPOpacity = isAct ? 1.0 : isHov ? 0.42 : 0.0;
+          entry.pebbleMat.opacity += (targetPOpacity - entry.pebbleMat.opacity) * 0.16;
         }
 
         renderer.render(scene, camera);
@@ -894,6 +965,8 @@ export default function VirtualBookshelf3D({
       animate();
 
       return () => {
+        themeObserver.disconnect();
+        window.removeEventListener("curio-aspect-change", updateStageTheme);
         canvas.removeEventListener("webglcontextlost", handleContextLost);
         canvas.removeEventListener("pointermove", onPointerMove);
         canvas.removeEventListener("pointerdown", onPointerDown);

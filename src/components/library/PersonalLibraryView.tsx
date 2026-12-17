@@ -29,9 +29,7 @@ import {
   getArchetypeSpec,
   getDeterministicClothPalette,
   resolveSameOriginImageUrl,
-  type PressPalette,
 } from "@/lib/press/archetypes";
-import { extractPaletteFromImageUrl } from "@/lib/press/palette";
 import {
   compareLibraryBooks,
   formatBookSourceLabel,
@@ -80,9 +78,6 @@ export function PersonalLibraryView() {
   const [selectedSaveId, setSelectedSaveId] = useState<string | null>(null);
   const [resetSignal, setResetSignal] = useState(0);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
-  const [palettesBySaveId, setPalettesBySaveId] = useState<
-    Record<string, PressPalette>
-  >({});
 
   // Catalog Filters
   const [statusFilter, setStatusFilter] = useState<"ALL" | ReadingStatus | "NOT_READ">("ALL");
@@ -199,82 +194,20 @@ export function PersonalLibraryView() {
     [shelfBooks]
   );
 
-  // Extract WCAG-safe cloth palettes for visible shelf neighborhood
-  useEffect(() => {
-    if (shelfBooks.length === 0 || activeShelfIdx < 0) return;
-    let cancelled = false;
-    const start = Math.max(0, activeShelfIdx - 12);
-    const end = Math.min(shelfBooks.length - 1, activeShelfIdx + 12);
-
-    const run = async () => {
-      const slice: Array<{ book: LibraryBookView; dist: number }> = [];
-      for (let i = start; i <= end; i++) {
-        slice.push({ book: shelfBooks[i], dist: Math.abs(i - activeShelfIdx) });
-      }
-      slice.sort((a, b) => a.dist - b.dist);
-
-      for (const { book } of slice) {
-        if (cancelled) break;
-        if (palettesBySaveId[book.saveId]) continue;
-        const fallback = getDeterministicClothPalette(book.card, "book");
-        const sameOriginUrl = resolveSameOriginImageUrl(book.coverUrl);
-        if (!sameOriginUrl) {
-          setPalettesBySaveId((prev) =>
-            prev[book.saveId] ? prev : { ...prev, [book.saveId]: fallback }
-          );
-          continue;
-        }
-        const extracted = await extractPaletteFromImageUrl(sameOriginUrl, fallback);
-        if (!cancelled) {
-          setPalettesBySaveId((prev) =>
-            prev[book.saveId] ? prev : { ...prev, [book.saveId]: extracted }
-          );
-        }
-      }
-    };
-
-    void run();
-    return () => {
-      cancelled = true;
-    };
-  }, [shelfBooks, activeShelfIdx, palettesBySaveId]);
-
-  const activePalette = useMemo<PressPalette>(() => {
-    if (!activeBook) {
-      return {
-        id: "obsidian",
-        surface: "#1D1E20",
-        surfaceSecondary: "#151618",
-        ink: "#F2EFE9",
-        muted: "#BAB7B0",
-        accent: "#DFBF74",
-        rule: "#393B3F",
-        coverBg: "#2A2B2E",
-        coverInk: "#F2EFE9",
-      };
-    }
-    return (
-      palettesBySaveId[activeBook.saveId] ||
-      getDeterministicClothPalette(activeBook.card, "book")
-    );
-  }, [activeBook, palettesBySaveId]);
-
   const shelfItems3D = useMemo<VirtualBookshelfItem[]>(
     () =>
       shelfBooks.map((book) => ({
         saveId: book.saveId,
         spec: getArchetypeSpec(book.card, "book"),
         meta: formatSpineMeta(book.card),
-        palette:
-          palettesBySaveId[book.saveId] ||
-          getDeterministicClothPalette(book.card, "book"),
+        palette: getDeterministicClothPalette(book.card, "book"),
         imageUrl: resolveSameOriginImageUrl(book.coverUrl),
         pageCount: book.pageCount,
         isOwned: book.isOwned,
         readingStatus: book.readingStatus,
         rating: book.rating,
       })),
-    [shelfBooks, palettesBySaveId]
+    [shelfBooks]
   );
 
   const missingMetadataCount = useMemo(
@@ -454,7 +387,7 @@ export function PersonalLibraryView() {
     <main className="min-h-screen bg-background text-foreground pb-16">
       {/* < 48px Auto-Hiding Mobile Sticky Header */}
       <div
-        className={`md:hidden sticky top-0 z-30 h-11 px-3 flex items-center justify-between gap-2 bg-background/90 backdrop-blur-md border-b border-border transition-transform duration-150 ${
+        className={`md:hidden sticky top-0 z-30 h-11 px-3 flex items-center justify-between gap-2 bg-background border-b border-border transition-transform duration-150 ${
           mobileBarHidden ? "-translate-y-full focus-within:translate-y-0" : "translate-y-0"
         }`}
       >
@@ -469,7 +402,7 @@ export function PersonalLibraryView() {
           <span className="truncate font-serif text-sm text-foreground">
             Library
           </span>
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground shrink-0">
+          <span className="font-mono text-xs tabular-nums text-muted-foreground shrink-0">
             · {stats?.total ?? books.length}
           </span>
         </div>
@@ -478,7 +411,7 @@ export function PersonalLibraryView() {
           <button
             type="button"
             onClick={() => setIsLogModalOpen(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border border-border bg-card text-foreground cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground cursor-pointer"
           >
             <Plus className="w-3 h-3" />
             <span>Log</span>
@@ -488,7 +421,7 @@ export function PersonalLibraryView() {
               type="button"
               data-testid="mobile-open-exhibition-btn"
               onClick={() => setIsExhibitionOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
             >
               <Maximize2 className="w-3 h-3" />
               <span>Immerse</span>
@@ -498,7 +431,7 @@ export function PersonalLibraryView() {
       </div>
 
       {/* Top Editorial Navigation Bar (Desktop) */}
-      <header className="hidden md:block border-b border-border bg-background/90 backdrop-blur-sm sticky top-0 z-30">
+      <header className="hidden md:block border-b border-border bg-background sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
@@ -522,14 +455,14 @@ export function PersonalLibraryView() {
               <span>Cellar</span>
             </Link>
             <div className="min-w-0">
-              <h1 className="font-serif-editorial text-2xl sm:text-3xl leading-none tracking-tight text-foreground">
+              <h1 className="font-serif-editorial text-2xl sm:text-3xl font-bold leading-none tracking-tight text-foreground">
                 Personal Library
               </h1>
             </div>
             <button
               type="button"
               onClick={() => setIsSyncModalOpen(true)}
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-[10px] uppercase tracking-wider border cursor-pointer transition-colors ${
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-xs uppercase tracking-wider border cursor-pointer transition-colors ${
                 grStatus?.authStatus === "expired"
                   ? "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300"
                   : grStatus?.configured
@@ -666,22 +599,12 @@ export function PersonalLibraryView() {
           ref={stageRef}
           tabIndex={0}
           onKeyDown={handleShelfKeyDown}
-          className="rounded-2xl border border-border/80 overflow-hidden shadow-lift grid grid-cols-1 xl:grid-cols-[1.55fr_420px] outline-none"
+          className="rounded-2xl border border-border/80 overflow-hidden grid grid-cols-1 xl:grid-cols-[1.55fr_420px] outline-none"
         >
           {/* Left: 3D Bookshelf Stage */}
-          <div
-            className="relative flex flex-col justify-between min-w-0"
-            style={{
-              backgroundColor: activePalette.surface,
-              color: activePalette.ink,
-              transition: "background-color 400ms ease, color 400ms ease",
-            }}
-          >
+          <div className="relative flex flex-col justify-between min-w-0 bg-[var(--sys-ground)] text-[var(--sys-ink)]">
             {/* Stage Ledger Bar */}
-            <div
-              className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b"
-              style={{ borderColor: activePalette.rule }}
-            >
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-4 sm:px-6 py-3 border-b border-[var(--sys-hairline)]">
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [
@@ -704,39 +627,24 @@ export function PersonalLibraryView() {
                     type="button"
                     data-testid={`shelf-scope-${opt.id}`}
                     onClick={() => setShelfScope(opt.id)}
-                    className="px-3 py-1 rounded-full font-mono text-[10px] uppercase tracking-wider border transition-colors cursor-pointer"
-                    style={{
-                      borderColor:
-                        shelfScope === opt.id
-                          ? activePalette.accent
-                          : activePalette.rule,
-                      backgroundColor:
-                        shelfScope === opt.id
-                          ? activePalette.accent
-                          : activePalette.surfaceSecondary,
-                      color:
-                        shelfScope === opt.id
-                          ? activePalette.surfaceSecondary
-                          : activePalette.ink,
-                    }}
+                    className={`px-3 py-1 rounded-full font-mono text-xs uppercase tracking-wider border transition-colors cursor-pointer ${
+                      shelfScope === opt.id
+                        ? "bg-[var(--brand)] border-[var(--brand)] text-[var(--brand-foreground)]"
+                        : "bg-card border-[var(--sys-hairline)] text-[var(--sys-ink)] hover:border-[var(--brand)]"
+                    }`}
                   >
                     {opt.label}
                   </button>
                 ))}
               </div>
 
-              <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider">
+              <div className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider">
                 <button
                   type="button"
                   onClick={() =>
                     setShelfMode((m) => (m === "showcase" ? "spines" : "showcase"))
                   }
-                  className="px-2.5 py-1 rounded-full border cursor-pointer"
-                  style={{
-                    borderColor: activePalette.rule,
-                    backgroundColor: activePalette.surfaceSecondary,
-                    color: activePalette.ink,
-                  }}
+                  className="px-2.5 py-1 rounded-full border border-[var(--sys-hairline)] bg-card text-[var(--sys-ink)] hover:border-[var(--brand)] transition-colors cursor-pointer"
                 >
                   {shelfMode === "showcase" ? "Showcase" : "Spines"}
                 </button>
@@ -745,12 +653,7 @@ export function PersonalLibraryView() {
                   onClick={() =>
                     setInspectMode((m) => (m === "spine" ? "front" : "spine"))
                   }
-                  className="px-2.5 py-1 rounded-full border cursor-pointer"
-                  style={{
-                    borderColor: activePalette.rule,
-                    backgroundColor: activePalette.surfaceSecondary,
-                    color: activePalette.ink,
-                  }}
+                  className="px-2.5 py-1 rounded-full border border-[var(--sys-hairline)] bg-card text-[var(--sys-ink)] hover:border-[var(--brand)] transition-colors cursor-pointer"
                 >
                   {inspectMode === "spine" ? "Cover" : "Spine"}
                 </button>
@@ -761,12 +664,7 @@ export function PersonalLibraryView() {
                     setInspectMode("front");
                     setResetSignal((n) => n + 1);
                   }}
-                  className="p-1.5 rounded-full border cursor-pointer"
-                  style={{
-                    borderColor: activePalette.rule,
-                    backgroundColor: activePalette.surfaceSecondary,
-                    color: activePalette.ink,
-                  }}
+                  className="p-1.5 rounded-full border border-[var(--sys-hairline)] bg-card text-[var(--sys-ink)] hover:border-[var(--brand)] transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                 </button>
@@ -776,11 +674,8 @@ export function PersonalLibraryView() {
             {/* 3D WebGL Shelf or CSS Fallback */}
             {shelfBooks.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-24 px-6 text-center space-y-3">
-                <BookOpen
-                  className="w-8 h-8 opacity-50"
-                  style={{ color: activePalette.muted }}
-                />
-                <p className="font-serif-editorial text-xl">
+                <BookOpen className="w-8 h-8 opacity-50 text-[var(--sys-ink-sec)]" />
+                <p className="font-serif-editorial text-xl text-[var(--sys-ink)]">
                   {shelfScope === "owned"
                     ? "No owned books on the 3D shelf yet."
                     : shelfScope === "online"
@@ -792,11 +687,7 @@ export function PersonalLibraryView() {
                     <button
                       type="button"
                       onClick={() => setShelfScope("all")}
-                      className="px-4 py-1.5 rounded-full font-mono text-xs border cursor-pointer"
-                      style={{
-                        borderColor: activePalette.rule,
-                        color: activePalette.ink,
-                      }}
+                      className="px-4 py-1.5 rounded-full font-mono text-xs border border-[var(--sys-hairline)] text-[var(--sys-ink)] cursor-pointer"
                     >
                       Show All Books ({books.length})
                     </button>
@@ -804,11 +695,7 @@ export function PersonalLibraryView() {
                   <button
                     type="button"
                     onClick={() => setIsLogModalOpen(true)}
-                    className="px-4 py-1.5 rounded-full font-mono text-xs font-medium cursor-pointer"
-                    style={{
-                      backgroundColor: activePalette.accent,
-                      color: activePalette.surfaceSecondary,
-                    }}
+                    className="px-4 py-1.5 rounded-full font-mono text-xs font-medium bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
                   >
                     + Log Read Book
                   </button>
@@ -837,6 +724,7 @@ export function PersonalLibraryView() {
               <div className="px-6 py-10 flex items-end gap-3 overflow-x-auto min-h-[340px]">
                 {shelfBooks.map((b, idx) => {
                   const isAct = idx === activeShelfIdx;
+                  const pal = getDeterministicClothPalette(b.card, "book");
                   return (
                     <button
                       key={b.saveId}
@@ -844,12 +732,12 @@ export function PersonalLibraryView() {
                       onClick={() => setActiveShelfByIndex(idx)}
                       className={`shrink-0 rounded-r-md overflow-hidden border transition-transform cursor-pointer ${
                         isAct
-                          ? "w-40 h-56 -translate-y-2 shadow-2xl"
-                          : "w-12 h-52 opacity-80 hover:opacity-100"
+                          ? "w-40 h-56 -translate-y-2 border-[var(--brand)]"
+                          : "w-12 h-52 opacity-80 hover:opacity-100 border-[var(--sys-hairline)]"
                       }`}
                       style={{
-                        borderColor: activePalette.rule,
-                        backgroundColor: activePalette.coverBg,
+                        backgroundColor: pal.coverBg,
+                        color: pal.coverInk,
                       }}
                     >
                       {isAct && b.coverUrl ? (
@@ -872,21 +760,17 @@ export function PersonalLibraryView() {
               </div>
             )}
 
+            {/* Aspect 1px Litho Horizon Line */}
+            {shelfBooks.length > 0 && (
+              <div aria-hidden="true" className="mx-4 sm:mx-6 asp-horizon-line" />
+            )}
+
             {/* Synchronized Marquee + Shelf Scrubber */}
             {shelfBooks.length > 0 && activeBook && activeMeta && (
-              <div
-                className="relative z-10 border-t px-4 sm:px-6 py-3.5 space-y-2.5"
-                style={{
-                  borderColor: activePalette.rule,
-                  backgroundColor: `${activePalette.surfaceSecondary}CC`,
-                }}
-              >
+              <div className="relative z-10 bg-card px-4 sm:px-6 py-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div
-                      className="font-mono text-[10px] uppercase tracking-[0.12em] truncate"
-                      style={{ color: activePalette.accent }}
-                    >
+                    <div className="font-mono text-xs uppercase tracking-[0.12em] truncate text-[var(--brand)]">
                       {activeBook.author &&
                       activeBook.author.toLowerCase() !== "unknown author" ? (
                         <button
@@ -905,26 +789,21 @@ export function PersonalLibraryView() {
                       {activeBook.year ? ` · ${activeBook.year}` : ""}
                       {activeBook.pageCount ? ` · ${activeBook.pageCount} pp` : ""}
                     </div>
-                    <div className="font-serif-editorial text-xl sm:text-2xl truncate">
+                    <h2 className="font-serif-editorial text-xl sm:text-2xl font-bold truncate text-[var(--sys-ink)]">
                       {activeBook.title}
-                    </div>
+                    </h2>
                   </div>
-                  <div className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums shrink-0">
+                  <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums shrink-0">
                     <button
                       type="button"
                       onClick={() => setActiveShelfByIndex(activeShelfIdx - 1)}
                       disabled={activeShelfIdx <= 0}
                       aria-label="Previous book"
-                      className="h-7 w-7 inline-flex items-center justify-center rounded-full border disabled:opacity-30 cursor-pointer"
-                      style={{
-                        borderColor: activePalette.rule,
-                        backgroundColor: activePalette.surface,
-                        color: activePalette.ink,
-                      }}
+                      className="h-7 w-7 inline-flex items-center justify-center rounded-full border border-[var(--sys-hairline)] bg-[var(--sys-ground)] text-[var(--sys-ink)] disabled:opacity-30 cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                     </button>
-                    <span style={{ color: activePalette.muted }}>
+                    <span className="text-[var(--sys-ink-sec)]">
                       {String(activeShelfIdx + 1).padStart(2, "0")} /{" "}
                       {String(shelfBooks.length).padStart(2, "0")}
                     </span>
@@ -933,12 +812,7 @@ export function PersonalLibraryView() {
                       onClick={() => setActiveShelfByIndex(activeShelfIdx + 1)}
                       disabled={activeShelfIdx >= shelfBooks.length - 1}
                       aria-label="Next book"
-                      className="h-7 w-7 inline-flex items-center justify-center rounded-full border disabled:opacity-30 cursor-pointer"
-                      style={{
-                        borderColor: activePalette.rule,
-                        backgroundColor: activePalette.surface,
-                        color: activePalette.ink,
-                      }}
+                      className="h-7 w-7 inline-flex items-center justify-center rounded-full border border-[var(--sys-hairline)] bg-[var(--sys-ground)] text-[var(--sys-ink)] disabled:opacity-30 cursor-pointer"
                     >
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
@@ -951,9 +825,9 @@ export function PersonalLibraryView() {
                     activeIndex={activeShelfIdx}
                     onChange={setActiveShelfByIndex}
                     ariaLabel="Scrub bookshelf"
-                    accentColor={activePalette.accent}
-                    ruleColor={activePalette.rule}
-                    tickColor={activePalette.rule}
+                    accentColor="var(--brand)"
+                    ruleColor="var(--sys-hairline)"
+                    tickColor="var(--sys-hairline)"
                   />
                 )}
               </div>
@@ -994,7 +868,7 @@ export function PersonalLibraryView() {
               },
             ].map((metric) => (
               <div key={metric.label} className="py-3.5 px-4">
-                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                <div className="font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground">
                   {metric.label}
                 </div>
                 <div className="font-mono text-xl sm:text-2xl tabular-nums font-medium text-foreground mt-0.5">
@@ -1138,7 +1012,7 @@ export function PersonalLibraryView() {
               <button
                 type="button"
                 onClick={() => setTagFilter(null)}
-                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer ${
                   tagFilter === null
                     ? "bg-foreground text-background border-foreground"
                     : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -1153,7 +1027,7 @@ export function PersonalLibraryView() {
                   onClick={() =>
                     setTagFilter((cur) => (cur === t.tag ? null : t.tag))
                   }
-                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer ${
                     tagFilter?.toLowerCase() === t.tag.toLowerCase()
                       ? "bg-foreground text-background border-foreground"
                       : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -1220,13 +1094,13 @@ export function PersonalLibraryView() {
                         />
                       ) : (
                         <div className="w-full h-full p-4 flex flex-col justify-between bg-secondary">
-                          <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
+                          <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
                             {book.publisher || "Book"}
                           </span>
                           <div className="font-serif-editorial text-base font-medium leading-tight line-clamp-3">
                             {book.title}
                           </div>
-                          <span className="font-mono text-[10px] text-muted-foreground truncate">
+                          <span className="font-mono text-xs text-muted-foreground truncate">
                             {book.author}
                           </span>
                         </div>
@@ -1236,12 +1110,12 @@ export function PersonalLibraryView() {
                         {book.sources.slice(0, 2).map((src) => (
                           <span
                             key={src}
-                            className={`px-2 py-0.5 rounded-full font-mono text-[9px] uppercase tracking-wider backdrop-blur-xs border ${
+                            className={`px-2 py-0.5 rounded-full font-mono text-xs uppercase tracking-wider border ${
                               src === "MY_STUFF"
-                                ? "bg-neutral-950/80 text-emerald-300 border-emerald-400/30"
+                                ? "bg-neutral-950/90 text-emerald-300 border-emerald-400/30"
                                 : src === "GOODREADS"
-                                ? "bg-neutral-950/80 text-amber-200 border-amber-400/30"
-                                : "bg-neutral-950/75 text-neutral-200 border-white/15"
+                                ? "bg-neutral-950/90 text-amber-200 border-amber-400/30"
+                                : "bg-neutral-950/85 text-neutral-200 border-white/15"
                             }`}
                           >
                             {formatBookSourceLabel(src)}
@@ -1252,16 +1126,16 @@ export function PersonalLibraryView() {
 
                     <div className="p-3 flex-1 flex flex-col justify-between space-y-2">
                       <div>
-                        <h3 className="font-serif-editorial text-sm font-medium leading-snug line-clamp-2 text-foreground">
+                        <h3 className="font-serif-editorial text-sm font-bold leading-snug line-clamp-2 text-foreground">
                           {book.title}
                         </h3>
-                        <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                        <p className="text-xs text-muted-foreground truncate mt-0.5">
                           {book.author}
                         </p>
                       </div>
 
                       {book.personalNotes && (
-                        <p className="text-[11px] italic text-muted-foreground line-clamp-2 border-l border-border pl-2">
+                        <p className="text-xs italic text-muted-foreground line-clamp-2 border-l border-border pl-2">
                           {book.personalNotes}
                         </p>
                       )}
@@ -1271,12 +1145,12 @@ export function PersonalLibraryView() {
                           {book.rating ? (
                             <>
                               <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
-                              <span className="font-mono text-[10px] tabular-nums">
+                              <span className="font-mono text-xs tabular-nums">
                                 {book.rating}
                               </span>
                             </>
                           ) : (
-                            <span className="font-mono text-[10px] text-muted-foreground">
+                            <span className="font-mono text-xs text-muted-foreground">
                               {book.readingStatus === "FINISHED"
                                 ? "Finished"
                                 : book.readingStatus === "READING"
@@ -1292,7 +1166,7 @@ export function PersonalLibraryView() {
                             setSelectedSaveId(book.saveId);
                             setOpenBookSaveId(book.saveId);
                           }}
-                          className="font-mono text-[10px] text-muted-foreground hover:text-foreground cursor-pointer"
+                          className="font-mono text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                         >
                           Open →
                         </button>
@@ -1329,7 +1203,7 @@ export function PersonalLibraryView() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <h3 className="font-serif-editorial text-base font-medium truncate">
+                      <h3 className="font-serif-editorial text-base font-bold truncate">
                         {book.title}
                       </h3>
                       {book.isOwned ? (
@@ -1351,18 +1225,18 @@ export function PersonalLibraryView() {
                     {book.tags.slice(0, 3).map((t) => (
                       <span
                         key={t}
-                        className="px-2 py-0.5 rounded-full bg-secondary font-mono text-[10px]"
+                        className="px-2 py-0.5 rounded-full bg-secondary font-mono text-xs"
                       >
                         #{t}
                       </span>
                     ))}
                   </div>
-                  <div className="text-right font-mono text-[11px] tabular-nums shrink-0 space-y-0.5">
+                  <div className="text-right font-mono text-xs tabular-nums shrink-0 space-y-0.5">
                     <div>
                       {book.rating ? `${book.rating} ★` : book.readingStatus}
                     </div>
                     {book.dateRead && (
-                      <div className="text-[10px] text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         {book.dateRead}
                       </div>
                     )}

@@ -4,6 +4,7 @@ import type { PublicItemProjection } from "@/db/v2/visibility";
 import type { V2EdgeItem } from "@/lib/v2/edges/service";
 import type { V2ItemDetails } from "@/lib/v2/items/service";
 import { mapV2KindToLegacy } from "./archetypeMap";
+import { normalizeItemHeroImageUrl } from "./mediaUrl";
 
 export { mapV2KindToLegacy };
 
@@ -58,7 +59,7 @@ export function mapV2EdgeToLegacyConnectedItem(edge: V2EdgeItem): ConnectedItem 
     direction: edge.direction,
     saveId: edge.item.id,
     title: edge.item.title,
-    heroImageUrl: edge.item.heroImageUrl,
+    heroImageUrl: normalizeItemHeroImageUrl(edge.item.kind, edge.item.heroImageUrl),
     coreType,
     typePath,
     weight: edge.weight,
@@ -129,6 +130,25 @@ export function toLegacyCardProjectionFromDetails(details: V2ItemDetails): CardD
   if (item.kind === "recipe") {
     coreStructuredData.timesCooked = item.consumed_count;
     coreStructuredData.lastCookedAt = item.consumed_at;
+  } else if (
+    item.kind === "outfit" &&
+    (!Array.isArray(coreStructuredData.items) || coreStructuredData.items.length === 0)
+  ) {
+    const garmentEdges = details.edges.filter(
+      (e) =>
+        e.item.kind === "garment" &&
+        (e.relationType === "WORN_IN" || e.relationType === "PAIRED_WITH")
+    );
+    const wornEdges = garmentEdges.filter((e) => e.relationType === "WORN_IN");
+    const chosenEdges = wornEdges.length > 0 ? wornEdges : garmentEdges;
+    if (chosenEdges.length > 0) {
+      coreStructuredData.items = chosenEdges.map((e) => ({
+        saveId: e.item.id,
+        title: e.item.title,
+        brand: e.item.subtype || "Closet",
+        photoUrl: normalizeItemHeroImageUrl(e.item.kind, e.item.heroImageUrl),
+      }));
+    }
   }
 
   const userCustomValues: Record<string, unknown> = {};
@@ -202,7 +222,7 @@ export function toLegacyCardProjectionFromDetails(details: V2ItemDetails): CardD
       id: item.id,
       title: item.title,
       summary: item.summary,
-      heroImageUrl: item.hero_image_url,
+      heroImageUrl: normalizeItemHeroImageUrl(item.kind, item.hero_image_url),
       coreType,
       typePath,
       brandOrCreator: item.brand_or_creator,
@@ -333,7 +353,7 @@ export function toLegacyCardProjectionFromPublic(
       id: publicItem.id,
       title: publicItem.title,
       summary: publicItem.summary,
-      heroImageUrl: publicItem.heroImageUrl,
+      heroImageUrl: normalizeItemHeroImageUrl(publicItem.kind, publicItem.heroImageUrl),
       coreType,
       typePath,
       brandOrCreator: publicItem.brandOrCreator,

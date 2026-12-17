@@ -25,6 +25,10 @@ export function RecipeIndexCard({
 }: SilhouetteCardProps) {
   const [isCookMode, setIsCookMode] = useState<boolean>(false);
   const [currentStep, setCurrentStep] = useState<number>(0);
+  const [imgFailed, setImgFailed] = useState<boolean>(false);
+
+  const rawHero = typeof entity.heroImageUrl === "string" ? entity.heroImageUrl.trim() : "";
+  const heroSrc = rawHero.startsWith("/api/") ? `/curio${rawHero}` : rawHero;
 
   const data = (typeof entity.coreStructuredData === "object" && entity.coreStructuredData) || {};
   const prepTime = data.prepTimeMinutes ? `${data.prepTimeMinutes}m prep` : null;
@@ -60,15 +64,28 @@ export function RecipeIndexCard({
       data-testid="recipe-index-card"
       className="curio-gallery-card group relative flex flex-col justify-between overflow-hidden"
     >
+      {heroSrc && !imgFailed && (
+        <div className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--well-surface)] border-b border-[var(--gallery-hairline)]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={heroSrc}
+            alt={entity.title}
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.02]"
+          />
+        </div>
+      )}
+
       {/* Ruled Editorial Recipe Index Content */}
       <div className="p-5 flex-1 flex flex-col justify-between">
         <div>
           <div className="flex items-baseline justify-between gap-3">
-            <h3 className="font-serif-editorial text-lg sm:text-[19px] font-medium tracking-tight text-foreground leading-snug">
+            <h3 className="font-serif-editorial text-lg sm:text-[19px] font-bold tracking-tight text-foreground leading-snug">
               {entity.title}
             </h3>
             {(timingParts.length > 0 || baseYield) && (
-              <span className="text-[11px] font-mono tabular-nums text-muted-foreground shrink-0">
+              <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">
                 {[...timingParts, baseYield ? `${baseYield} srv` : null].filter(Boolean).join(" · ")}
               </span>
             )}
@@ -90,7 +107,7 @@ export function RecipeIndexCard({
                 ))}
               </ul>
               {overflowIngredients > 0 && (
-                <p className="pt-1.5 text-[11px] font-mono tabular-nums text-muted-foreground/80">
+                <p className="pt-1.5 text-xs font-mono tabular-nums text-muted-foreground/80">
                   +{overflowIngredients} more ingredients
                 </p>
               )}
@@ -186,7 +203,7 @@ export function RecipeIndexCard({
                 type="button"
                 disabled={currentStep === directions.length - 1}
                 onClick={() => setCurrentStep((prev) => Math.min(directions.length - 1, prev + 1))}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-semibold bg-white text-neutral-950 hover:bg-neutral-200 disabled:opacity-30 transition cursor-pointer shadow-lg"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-semibold bg-white text-neutral-950 hover:bg-neutral-200 disabled:opacity-30 transition cursor-pointer"
               >
                 <span>Next Step</span>
                 <ChevronRight className="w-5 h-5" aria-hidden="true" />

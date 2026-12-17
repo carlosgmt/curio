@@ -40,9 +40,17 @@ export function StudioMediaWell({
   const [detectedCutout, setDetectedCutout] = useState<boolean>(
     () => Boolean(forceCutout) || isLikelyCutoutMedia(src, structured)
   );
+  const [imgFailed, setImgFailed] = useState<boolean>(false);
   const polarity = useResolvedPolarity();
 
+  const resolvedSrc = useMemo(() => {
+    const trimmed = (src || "").trim();
+    if (!trimmed) return "";
+    return trimmed.startsWith("/api/") ? `/curio${trimmed}` : trimmed;
+  }, [src]);
+
   useEffect(() => {
+    setImgFailed(false);
     setDetectedCutout(Boolean(forceCutout) || isLikelyCutoutMedia(src, structured));
   }, [src, forceCutout, structured]);
 
@@ -65,6 +73,9 @@ export function StudioMediaWell({
     [pebbleColor, polarity]
   );
 
+  const pebbleTilt = (alt.length + src.length) % 2 === 0 ? "2.4deg" : "-2.4deg";
+  const monogram = (alt || "?").trim().slice(0, 2).toUpperCase() || "CR";
+
   return (
     <div
       className={`relative ${aspectClass} w-full flex items-center justify-center ${
@@ -77,29 +88,42 @@ export function StudioMediaWell({
         <svg
           viewBox="0 0 200 200"
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full z-0"
+          className="curio-cutout-pebble pointer-events-none absolute inset-0 w-full h-full z-0"
+          style={{ "--asp-pebble-tilt": pebbleTilt } as React.CSSProperties}
         >
           <path d={pebblePath} fill={pebbleFill} stroke="none" />
         </svg>
       )}
-      <img
-        src={src}
-        alt={alt}
-        referrerPolicy="no-referrer"
-        onError={onError}
-        onLoad={(e) => {
-          if (!isCutout && shouldProbeImageTransparency(src)) {
-            if (probeImageTransparency(e.currentTarget)) {
-              setDetectedCutout(true);
+      {resolvedSrc && !imgFailed ? (
+        <img
+          src={resolvedSrc}
+          alt={alt}
+          referrerPolicy="no-referrer"
+          onError={() => {
+            setImgFailed(true);
+            onError?.();
+          }}
+          onLoad={(e) => {
+            if (!isCutout && shouldProbeImageTransparency(resolvedSrc)) {
+              if (probeImageTransparency(e.currentTarget)) {
+                setDetectedCutout(true);
+              }
             }
-          }
-        }}
-        className={`relative z-10 w-full h-full transition-transform duration-300 ease-out group-hover:scale-[1.02] ${
-          isCutout
-            ? `object-contain ${paddingClass} curio-cutout-img`
-            : "object-cover"
-        } ${imgClassName}`}
-      />
+          }}
+          className={`relative z-10 w-full h-full transition-transform duration-300 ease-out group-hover:scale-[1.02] ${
+            isCutout
+              ? `object-contain ${paddingClass} curio-cutout-img`
+              : "object-cover"
+          } ${imgClassName}`}
+        />
+      ) : (
+        <div
+          aria-label={alt}
+          className="relative z-10 flex h-full w-full items-center justify-center font-serif-editorial text-lg font-bold tracking-[0.14em] text-[var(--sys-ink-sec)]"
+        >
+          {monogram}
+        </div>
+      )}
       {children}
     </div>
   );

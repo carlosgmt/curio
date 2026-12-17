@@ -10,6 +10,11 @@ import {
   type BottleSilhouette,
   type ResolvedBottleSpec,
 } from "@/lib/cellar/bottleSpecs";
+import {
+  createPlanarPebbleCanvas,
+  readDomPolaritySafe,
+  resolveCellarAgingHex,
+} from "@/lib/aspect/planarPebble";
 
 export interface VirtualCellarRack3DProps {
   wines: CellarWineView[];
@@ -21,8 +26,8 @@ export interface VirtualCellarRack3DProps {
 }
 
 const VIRTUAL_WINDOW = 14;
-const SLOT_SPACING = 0.88;
-const RACK_FLOOR_Y = -0.82;
+const SLOT_SPACING = 1.06;
+const RACK_FLOOR_Y = -0.88;
 const REST_Z = 0;
 const REST_TILT_X = 0;
 
@@ -31,6 +36,9 @@ interface BottleEntry {
   index: number;
   signature: string;
   group: THREE_NS.Group;
+  pebbleMesh: THREE_NS.Mesh;
+  pebbleMat: THREE_NS.MeshBasicMaterial;
+  pebbleTex: THREE_NS.CanvasTexture;
   hitMesh: THREE_NS.Mesh;
   labelMat: THREE_NS.MeshStandardMaterial;
   spec: ResolvedBottleSpec;
@@ -322,12 +330,13 @@ export default function VirtualCellarRack3D({
       host.replaceChildren(canvas);
 
       const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(16, width / height, 0.1, 80);
+      const camera = new THREE.PerspectiveCamera(18, width / height, 0.1, 80);
       const initX = activeIndexRef.current * SLOT_SPACING;
       cameraXRef.current = initX;
-      camera.position.set(initX, 0.14, compact ? 9.6 : 8.8);
+      camera.position.set(initX, 0.14, compact ? 9.6 : 9.0);
 
       // Clean matte-lit studio lighting without cast shadows or 3D rack clutter
+      let activePolarity = readDomPolaritySafe();
       const hemi = new THREE.HemisphereLight(0xfffaf0, 0x262420, readIsDarkMode() ? 1.18 : 1.28);
       scene.add(hemi);
 
@@ -344,15 +353,48 @@ export default function VirtualCellarRack3D({
       glassStreakLight.position.set(initX - 0.85, 0.8, 3.4);
       scene.add(glassStreakLight);
 
+      const pebbleGeom = new THREE.PlaneGeometry(1.24, 1.54);
+      sharedDisposables.push(pebbleGeom);
+
+      const buildBottlePebbleTex = (w: CellarWineView, pol: ReturnType<typeof readDomPolaritySafe>) => {
+        const pebbleCanvas = createPlanarPebbleCanvas({
+          seed: `${w.id}|${w.title}`,
+          colorHex: resolveCellarAgingHex(w.agingClass, pol),
+          polarity: pol,
+          variant: "duotone",
+        });
+        const tex = new THREE.CanvasTexture(pebbleCanvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        return tex;
+      };
+
       const updateStageTheme = () => {
         const dark = readIsDarkMode();
         hemi.intensity = dark ? 1.18 : 1.28;
+        const nextPol = readDomPolaritySafe();
+        if (nextPol !== activePolarity) {
+          activePolarity = nextPol;
+          for (const entry of entries.values()) {
+            const oldTex = entry.pebbleTex;
+            const nextTex = buildBottlePebbleTex(entry.wine, activePolarity);
+            entry.pebbleMat.map = nextTex;
+            entry.pebbleMat.needsUpdate = true;
+            entry.pebbleTex = nextTex;
+            try {
+              oldTex.dispose();
+            } catch {
+              // ignore
+            }
+          }
+        }
       };
       themeObserver = new MutationObserver(updateStageTheme);
       themeObserver.observe(document.documentElement, {
         attributes: true,
         attributeFilter: ["class", "data-polarity"],
       });
+      window.addEventListener("curio-aspect-change", updateStageTheme);
 
       // Shared profile geometries per silhouette so bottles share GPU buffers cleanly
       const profileGeoms = new Map<
@@ -384,7 +426,7 @@ export default function VirtualCellarRack3D({
       }
 
       const buildSignature = (w: CellarWineView) =>
-        `${w.title}|${w.winery || ""}|${w.vintage || ""}|${w.colorStyle || ""}|${w.bottleQty}|${w.bottleFormatMl}|${w.imageUrl || ""}`;
+        `${w.title}|${w.winery || ""}|${w.vintage || ""}|${w.colorStyle || ""}|${w.agingClass || ""}|${w.bottleQty}|${w.bottleFormatMl}|${w.imageUrl || ""}`;
 
       const buildEntry = (wine: CellarWineView, index: number): BottleEntry => {
         const entryDisposables: { dispose: () => void }[] = [];
@@ -453,13 +495,25 @@ export default function VirtualCellarRack3D({
         group.position.set(index * SLOT_SPACING, RACK_FLOOR_Y, REST_Z);
         group.rotation.set(REST_TILT_X, 0, 0);
 
+        const pebbleTex = buildBottlePebbleTex(wine, activePolarity);
+        const pebbleMat = new THREE.MeshBasicMaterial({
+          map: pebbleTex,
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+          opacity: index === activeIndexRef.current ? 1.0 : 0.72,
+        });
+        const pebbleMesh = new THREE.Mesh(pebbleGeom, pebbleMat);
+        pebbleMesh.position.set(index * SLOT_SPACING, RACK_FLOOR_Y + 0.94, -0.36);
+
         entryDisposables.push(
           labelTex,
           glassMat,
           capsuleMat,
           labelMat,
           hitGeom,
-          hitMat
+          hitMat,
+          pebbleMat
         );
 
         const entry: BottleEntry = {
@@ -467,6 +521,9 @@ export default function VirtualCellarRack3D({
           index,
           signature: buildSignature(wine),
           group,
+          pebbleMesh,
+          pebbleMat,
+          pebbleTex,
           hitMesh,
           labelMat,
           spec,
@@ -513,11 +570,18 @@ export default function VirtualCellarRack3D({
           } else {
             if (existing) {
               scene.remove(existing.group);
+              scene.remove(existing.pebbleMesh);
+              try {
+                existing.pebbleTex.dispose();
+              } catch {
+                // ignore
+              }
               disposeEntry(existing);
               entries.delete(w.id);
             }
             const created = buildEntry(w, i);
             entries.set(w.id, created);
+            scene.add(created.pebbleMesh);
             scene.add(created.group);
           }
         }
@@ -525,6 +589,12 @@ export default function VirtualCellarRack3D({
         for (const [id, entry] of entries.entries()) {
           if (!desiredIds.has(id)) {
             scene.remove(entry.group);
+            scene.remove(entry.pebbleMesh);
+            try {
+              entry.pebbleTex.dispose();
+            } catch {
+              // ignore
+            }
             disposeEntry(entry);
             entries.delete(id);
           }
@@ -682,6 +752,10 @@ export default function VirtualCellarRack3D({
         resizeObserver.observe(host);
       }
 
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
       const animate = () => {
         if (cancelled || !renderer) return;
         rafId = window.requestAnimationFrame(animate);
@@ -689,10 +763,10 @@ export default function VirtualCellarRack3D({
         const targetCamX = activeIndexRef.current * SLOT_SPACING + scrollPanOffsetRef.current;
         cameraXRef.current += (targetCamX - cameraXRef.current) * 0.14;
         camera.position.x = cameraXRef.current;
-        camera.lookAt(cameraXRef.current, 0.12, 0);
+        camera.lookAt(cameraXRef.current, 0.10, 0);
 
         keyLight.position.x = cameraXRef.current + 3.6;
-        keyLight.target.position.set(cameraXRef.current, 0.1, 0);
+        keyLight.target.position.set(cameraXRef.current, 0.08, 0);
         keyLight.target.updateMatrixWorld();
         glassStreakLight.position.x +=
           (cameraXRef.current - 0.85 - glassStreakLight.position.x) * 0.12;
@@ -700,11 +774,12 @@ export default function VirtualCellarRack3D({
         const actIdx = activeIndexRef.current;
         for (const entry of entries.values()) {
           const isAct = entry.index === actIdx;
-          const isHov = !isAct && entry.wineId === hoveredIdRef.current;
+          const isHovered = entry.wineId === hoveredIdRef.current;
+          const isHov = !isAct && isHovered;
 
           const tx = entry.index * SLOT_SPACING;
-          const ty = isAct ? RACK_FLOOR_Y + 0.08 : isHov ? RACK_FLOOR_Y + 0.04 : RACK_FLOOR_Y;
-          const tz = isAct ? 0.48 : isHov ? 0.22 : REST_Z;
+          const ty = isAct ? RACK_FLOOR_Y + 0.06 : isHov ? RACK_FLOOR_Y + 0.03 : RACK_FLOOR_Y;
+          const tz = isAct ? 0.42 : isHov ? 0.18 : REST_Z;
           const trx = 0;
           const tryAngle = isAct ? activeOrbitYRef.current : 0;
 
@@ -713,6 +788,22 @@ export default function VirtualCellarRack3D({
           entry.group.position.z += (tz - entry.group.position.z) * 0.16;
           entry.group.rotation.x += (trx - entry.group.rotation.x) * 0.16;
           entry.group.rotation.y += (tryAngle - entry.group.rotation.y) * 0.16;
+
+          entry.pebbleMesh.position.set(entry.group.position.x, RACK_FLOOR_Y + 0.94, -0.36);
+          const targetPScale = isAct ? (isHovered ? 1.15 : 1.12) : isHov ? 1.05 : 0.9;
+          const nextScale = entry.pebbleMesh.scale.x + (targetPScale - entry.pebbleMesh.scale.x) * 0.16;
+          entry.pebbleMesh.scale.set(nextScale, nextScale, 1);
+          const tiltSign = entry.index % 2 === 0 ? 1 : -1;
+          const targetPRotZ = prefersReducedMotion
+            ? 0
+            : isHovered
+            ? tiltSign * 0.045
+            : isAct
+            ? tiltSign * 0.018
+            : 0;
+          entry.pebbleMesh.rotation.z += (targetPRotZ - entry.pebbleMesh.rotation.z) * 0.16;
+          const targetPOpacity = isAct ? 1.0 : isHov ? 0.85 : 0.7;
+          entry.pebbleMat.opacity += (targetPOpacity - entry.pebbleMat.opacity) * 0.16;
         }
 
         renderer.render(scene, camera);
@@ -721,6 +812,7 @@ export default function VirtualCellarRack3D({
       animate();
 
       return () => {
+        window.removeEventListener("curio-aspect-change", updateStageTheme);
         canvas.removeEventListener("webglcontextlost", handleContextLost);
         canvas.removeEventListener("pointermove", onPointerMove);
         canvas.removeEventListener("pointerdown", onPointerDown);
@@ -747,6 +839,11 @@ export default function VirtualCellarRack3D({
       themeObserver?.disconnect();
       cleanupListeners?.();
       for (const entry of entries.values()) {
+        try {
+          entry.pebbleTex.dispose();
+        } catch {
+          // ignore
+        }
         disposeEntry(entry);
       }
       entries.clear();

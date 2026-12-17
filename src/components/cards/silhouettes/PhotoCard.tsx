@@ -14,14 +14,20 @@ export function PhotoCard({
   onSwapped,
 }: SilhouetteCardProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
   const data = (typeof entity?.coreStructuredData === "object" && entity.coreStructuredData) || {};
 
   const title = (save as any).privateTitle || entity?.title || "Photograph";
   const photographer = entity?.brandOrCreator || data.photographer || null;
-  const imageUrl =
+  const rawImageUrl =
     entity?.heroImageUrl ||
     data.imageUrl ||
     "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80";
+  const imageUrl =
+    typeof rawImageUrl === "string" && rawImageUrl.trim().startsWith("/api/")
+      ? `/curio${rawImageUrl.trim()}`
+      : rawImageUrl;
+  const monogram = (title || "C").trim().slice(0, 2).toUpperCase() || "PH";
 
   const camera = data.camera || data.body || null;
   const lens = data.lens || null;
@@ -46,15 +52,25 @@ export function PhotoCard({
       {/* Sartorialist / MACK Books Clean Gallery Print */}
       <div className="p-2.5 sm:p-3 flex flex-col">
         <div className="relative aspect-[4/3.6] w-full overflow-hidden rounded-[8px] bg-[var(--well-surface)]">
-          <img
-            src={imageUrl}
-            alt={title}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500 ease-out"
-          />
+          {imageUrl && !imgFailed ? (
+            <img
+              src={imageUrl}
+              alt={title}
+              referrerPolicy="no-referrer"
+              onError={() => setImgFailed(true)}
+              className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500 ease-out"
+            />
+          ) : (
+            <div
+              aria-label={title}
+              className="flex h-full w-full items-center justify-center font-serif-editorial text-lg font-bold tracking-[0.14em] text-[var(--sys-ink-sec)]"
+            >
+              {monogram}
+            </div>
+          )}
 
           {(camera || igBadge) && (
-            <div className="curio-hover-chrome absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md text-white text-[10px] font-mono border border-white/15">
+            <div className="curio-hover-chrome absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-neutral-950/90 text-white text-xs font-mono border border-white/15">
               {camera && <Camera className="w-3 h-3 text-[#4CA382]" aria-hidden="true" />}
               <span className="truncate max-w-[140px]">{camera || igBadge}</span>
             </div>
@@ -72,7 +88,7 @@ export function PhotoCard({
             )}
           </div>
           {exifSpecs.length > 0 && (
-            <span className="text-[10px] font-mono tabular-nums text-muted-foreground shrink-0 truncate max-w-[140px]">
+            <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0 truncate max-w-[140px]">
               {exifSpecs.slice(0, 2).join(" · ")}
             </span>
           )}

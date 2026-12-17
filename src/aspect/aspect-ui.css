@@ -1437,6 +1437,21 @@ dialog.asp-dialog::backdrop {
   height: 100%;
   pointer-events: none;
   z-index: 0;
+  transform-origin: center;
+  will-change: transform;
+  transition: transform var(--spring-duration, 260ms) var(--spring-easing, cubic-bezier(0.22, 1, 0.36, 1));
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .asp-pebble-stage:hover .asp-pebble-bg,
+  .asp-pebble-stage:focus-within .asp-pebble-bg {
+    transform: scale(1.035) rotate(var(--asp-pebble-tilt, 2.2deg));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .asp-pebble-stage:active .asp-pebble-bg {
+    transform: scale(0.96) rotate(0deg);
+    transition-duration: var(--ink-duration, 120ms);
+  }
 }
 
 .asp-pebble-foreground {
@@ -2532,7 +2547,9 @@ dialog.asp-dialog::backdrop {
   .asp-artifact-slot,
   .asp-donut-legend-row,
   .asp-donut-core-pebble,
+  .asp-pebble-bg,
   .asp-scatter-dot {
     transition: none;
+    transform: none;
   }
 }

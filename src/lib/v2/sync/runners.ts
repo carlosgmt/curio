@@ -12,6 +12,7 @@ import {
   type ClosetOutfitRaw,
 } from "@/lib/v2/sync/adapters";
 import { runV2SyncBatch, updateSyncConnector } from "@/lib/v2/sync/engine";
+import { toCurioClosetMediaUrl } from "@/lib/v2/projection/mediaUrl";
 import {
   drainPurchaseHubPushJobs,
   getPurchaseHubApiBaseUrl,
@@ -172,8 +173,8 @@ function normalizeClosetGarmentPayload(g: ClosetGarmentPayload): ClosetGarmentRa
     currency: g.currency ?? null,
     source_url: g.source_url ?? null,
     notes: g.notes ?? null,
-    photo_url: g.photo_path ?? g.image ?? null,
-    cutout_url: g.cutout_path ?? g.cutout ?? null,
+    photo_url: toCurioClosetMediaUrl("garments", g.photo_path ?? g.image ?? null),
+    cutout_url: toCurioClosetMediaUrl("cutouts", g.cutout_path ?? g.cutout ?? null),
     updated_at: g.updated_at ?? null,
   };
 }
@@ -189,7 +190,10 @@ function normalizeClosetOutfitPayload(o: ClosetOutfitPayload): ClosetOutfitRaw {
     temp_c: o.temp_c ?? null,
     location: o.location ?? null,
     notes: o.notes ?? null,
-    photo_url: o.cover_path ?? o.photo_path ?? null,
+    photo_url:
+      toCurioClosetMediaUrl("covers", o.cover_path ?? null) ??
+      toCurioClosetMediaUrl("outfits", o.photo_path ?? null) ??
+      null,
     items: Array.isArray(o.items) ? o.items.map((it) => ({ id: it.id })) : [],
   };
 }

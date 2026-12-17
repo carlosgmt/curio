@@ -352,6 +352,18 @@ async function resolveMediaRequest(
     return { kind: "response", response: NextResponse.json({ error: "Forbidden: Path traversal" }, { status: 403 }) };
   }
 
+  if (
+    sanitizedSlug[0] === "instagram" &&
+    !fs.existsSync(/*turbopackIgnore: true*/ targetPath) &&
+    fs.existsSync(/*turbopackIgnore: true*/ "/Volumes/Photo/CurioMedia/instagram")
+  ) {
+    const igRoot = path.resolve("/Volumes/Photo/CurioMedia/instagram");
+    const igCandidate = path.resolve(igRoot, ...sanitizedSlug.slice(1));
+    if (igCandidate.startsWith(igRoot + path.sep) && fs.existsSync(/*turbopackIgnore: true*/ igCandidate)) {
+      targetPath = igCandidate;
+    }
+  }
+
   let isPublicFallback = false;
   const isScopedWineInternalAuth =
     sanitizedSlug.length === 2 &&
@@ -401,7 +413,13 @@ async function resolveMediaRequest(
         const bucket = sanitizedSlug[1];
         const filename = sanitizedSlug[2];
         const closetApiBase = (process.env.CLOSET_API_URL || "http://127.0.0.1:8710").replace(/\/+$/, "");
-        const upstreamUrl = `${closetApiBase}/api/media/${bucket}/${encodeURIComponent(filename)}`;
+        const pairedBucket: Record<string, string> = {
+          cutouts: "garments",
+          garments: "cutouts",
+          covers: "outfits",
+          outfits: "covers",
+        };
+        const candidateBuckets = pairedBucket[bucket] ? [bucket, pairedBucket[bucket]] : [bucket];
 
         try {
           const controller = new AbortController();
@@ -410,17 +428,24 @@ async function resolveMediaRequest(
           if (existsOnDisk && cachedStat && !forceRevalidate) {
             headers["If-Modified-Since"] = cachedStat.mtime.toUTCString();
           }
-          const upstreamRes = await fetch(upstreamUrl, { signal: controller.signal, headers });
+
+          let upstreamRes: Response | null = null;
+          for (const candidateBucket of candidateBuckets) {
+            const candidateUrl = `${closetApiBase}/api/media/${candidateBucket}/${encodeURIComponent(filename)}`;
+            const res = await fetch(candidateUrl, { signal: controller.signal, headers });
+            upstreamRes = res;
+            if (res.status === 304 || res.ok) break;
+          }
           clearTimeout(timeout);
 
-          if (upstreamRes.status === 304 && existsOnDisk) {
+          if (upstreamRes?.status === 304 && existsOnDisk) {
             try {
               const now = new Date();
               await fs.promises.utimes(/*turbopackIgnore: true*/ targetPath, now, now);
             } catch {
               // Ignore utimes permission issues
             }
-          } else if (upstreamRes.ok) {
+          } else if (upstreamRes?.ok) {
             const bytes = Buffer.from(await upstreamRes.arrayBuffer());
             try {
               await fs.promises.mkdir(/*turbopackIgnore: true*/ path.dirname(targetPath), { recursive: true });

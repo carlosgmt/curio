@@ -14,7 +14,10 @@ export function WebLinkCard({
   onSwapped,
 }: SilhouetteCardProps) {
   const [copied, setCopied] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
   const data = (typeof entity?.coreStructuredData === "object" && entity.coreStructuredData) || {};
+  const rawHero = typeof entity?.heroImageUrl === "string" ? entity.heroImageUrl.trim() : "";
+  const heroSrc = rawHero.startsWith("/api/") ? `/curio${rawHero}` : rawHero;
 
   const title = entity?.title || "Web Link";
   const url = entity?.canonicalUrl || data.rawUrl || "#";
@@ -62,7 +65,7 @@ export function WebLinkCard({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[11px] font-mono tabular-nums text-muted-foreground/80">
+            <span className="text-xs font-mono tabular-nums text-muted-foreground/80">
               {readingTime} min
             </span>
             <button
@@ -77,12 +80,13 @@ export function WebLinkCard({
         </div>
 
         {/* Thumbnail if present */}
-        {entity?.heroImageUrl && (
+        {heroSrc && !imgFailed && (
           <div className="relative aspect-[16/10] w-full rounded-[8px] overflow-hidden bg-[var(--well-surface)] mb-3">
             <img
-              src={entity.heroImageUrl}
+              src={heroSrc}
               alt={title}
               referrerPolicy="no-referrer"
+              onError={() => setImgFailed(true)}
               className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
             />
           </div>

@@ -257,6 +257,10 @@ export function PebbleStage({
   }, [seed]);
 
   const captionLen = typeof caption === 'string' ? caption.length : 0;
+  const pebbleTilt =
+    Array.from(seed).reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % 2 === 0
+      ? '2.2deg'
+      : '-2.2deg';
   const placeBelow =
     placement === 'below'
       ? true
@@ -272,7 +276,7 @@ export function PebbleStage({
           height={size}
           viewBox="0 0 200 200"
           className="asp-pebble-bg"
-          style={{ position: 'absolute', inset: 0 }}
+          style={{ position: 'absolute', inset: 0, '--asp-pebble-tilt': pebbleTilt } as React.CSSProperties}
           aria-hidden="true"
         >
           {gradientStops && (

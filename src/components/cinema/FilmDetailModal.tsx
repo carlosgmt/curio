@@ -175,7 +175,7 @@ export function FilmDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/80 overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -184,7 +184,7 @@ export function FilmDetailModal({
         aria-label={film.title}
         data-testid="film-detail-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl rounded-3xl bg-neutral-950 text-neutral-100 border border-neutral-800 shadow-2xl overflow-hidden my-auto"
+        className="w-full max-w-4xl rounded-3xl bg-neutral-950 text-neutral-100 border border-neutral-800 overflow-hidden my-auto"
       >
         {/* Top bar */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-neutral-800">
@@ -216,7 +216,7 @@ export function FilmDetailModal({
           </div>
           <div className="flex items-center gap-2">
             {savedToast && (
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-emerald-400">
+              <span className="inline-flex items-center gap-1 font-mono text-xs text-emerald-400">
                 <Check className="w-3 h-3" />
                 Saved
               </span>
@@ -235,7 +235,7 @@ export function FilmDetailModal({
         <div className="grid grid-cols-1 md:grid-cols-[270px_1fr] gap-6 p-6">
           {/* Poster Column */}
           <div className="space-y-3">
-            <div className="aspect-[2/3] w-full rounded-xl overflow-hidden bg-neutral-900 border border-neutral-800 shadow-xl">
+            <div className="aspect-[2/3] w-full rounded-xl overflow-hidden bg-neutral-900 border border-neutral-800">
               {film.posterUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -258,7 +258,7 @@ export function FilmDetailModal({
               {film.sources.map((src) => (
                 <span
                   key={src}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-neutral-900 border border-neutral-800 font-mono text-[10px] uppercase tracking-wider text-neutral-300"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-neutral-900 border border-neutral-800 font-mono text-xs uppercase tracking-wider text-neutral-300"
                 >
                   {src === "MY_STUFF" && <ShoppingBag className="w-2.5 h-2.5 text-emerald-400" />}
                   {formatFilmSourceLabel(src)}
@@ -270,7 +270,7 @@ export function FilmDetailModal({
           {/* Details Column — Direct Movie Title (no extra Curator Title) */}
           <div className="space-y-5 min-w-0">
             <div className="space-y-1.5">
-              <h2 className="font-serif-editorial text-3xl sm:text-4xl leading-tight text-white">
+              <h2 className="font-serif-editorial text-3xl sm:text-4xl font-bold leading-tight text-white">
                 {film.title}
               </h2>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-neutral-300">

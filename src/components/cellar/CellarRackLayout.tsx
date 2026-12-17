@@ -1,12 +1,19 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ArrowLeft, ArrowRight, Eye, Gift, GlassWater, Minus, Plus, Share2, UtensilsCrossed } from "lucide-react";
+import {
+  compileDuotonePebble,
+  compilePastelPebble,
+  generateFourierPebble,
+  type Polarity,
+} from "@/aspect/core-math";
 import type { CardData } from "@/components/cards/PolymorphicCard";
 import type { CellarWineView, WineAgingClass } from "@/lib/v2/api/cellar";
 import { HairlineTickRuler } from "@/components/ui/HairlineTickRuler";
 import { createEstateLabelCanvas, resolveBottleSpec } from "@/lib/cellar/bottleSpecs";
+import { useResolvedPolarity } from "@/lib/theme/useResolvedPolarity";
 
 const VirtualCellarRack3D = dynamic(() => import("./VirtualCellarRack3D"), {
   ssr: false,
@@ -32,6 +39,16 @@ const AGING_DOT_CLASS: Record<WineAgingClass, string> = {
   peak: "bg-[var(--brand)]",
   fresh: "bg-emerald-600 dark:bg-emerald-400",
 };
+
+export function resolveAgingPebbleColor(
+  agingClass: WineAgingClass | null | undefined,
+  polarity: Polarity
+): string {
+  if (agingClass === "peak") return polarity === "neon" ? "#2BFF88" : "#38503B";
+  if (agingClass === "improve") return polarity === "neon" ? "#FFB703" : "#C88E3E";
+  if (agingClass === "fresh") return polarity === "neon" ? "#00E5FF" : "#2D4256";
+  return polarity === "neon" ? "#FFB703" : "#C88E3E";
+}
 
 const YEAR_BUCKETS: Array<{ id: YearBucketId; label: string; min: number; max: number }> = [
   { id: "2025-2026", label: "2025–2026", min: 2025, max: 2026 },
@@ -159,7 +176,7 @@ function WebglFallbackBottle({ wine }: { wine: CellarWineView }) {
         <img
           src={src}
           alt={wine.title}
-          className="max-h-[270px] w-auto object-contain rounded-lg shadow-lg"
+          className="max-h-[270px] w-auto object-contain rounded-lg"
         />
       )}
     </div>
@@ -192,6 +209,8 @@ export function CellarRackLayout({
   const [yearBucket, setYearBucket] = useState<YearBucketId>("all");
   const [selectedId, setSelectedId] = useState<string | null>(wines[0]?.id ?? null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const polarity = useResolvedPolarity();
+  const stageGradId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const touchStartXRef = useRef<number | null>(null);
@@ -304,6 +323,31 @@ export function CellarRackLayout({
   );
 
   const lastEvent = activeWine?.cellarEvents[0] ?? null;
+
+  const stagePebbles = useMemo(() => {
+    if (!activeWine) return null;
+    const prevWine = safeIdx > 0 ? displayedWines[safeIdx - 1] : null;
+    const nextWine = safeIdx >= 0 && safeIdx < displayedWines.length - 1 ? displayedWines[safeIdx + 1] : null;
+    const activeSeed = `${activeWine.id}|${activeWine.title}`;
+    const [gStart, gEnd] = compileDuotonePebble(
+      [resolveAgingPebbleColor(activeWine.agingClass, polarity)],
+      polarity,
+      "tonal-1"
+    );
+    return {
+      centerPath: generateFourierPebble({ seed: activeSeed, cx: 400, cy: 185, rx: 112, ry: 122 }).path,
+      gStart,
+      gEnd,
+      leftPath: prevWine
+        ? generateFourierPebble({ seed: `${prevWine.id}|${prevWine.title}`, cx: 185, cy: 192, rx: 74, ry: 82 }).path
+        : null,
+      leftFill: prevWine ? compilePastelPebble(resolveAgingPebbleColor(prevWine.agingClass, polarity), polarity) : null,
+      rightPath: nextWine
+        ? generateFourierPebble({ seed: `${nextWine.id}|${nextWine.title}`, cx: 615, cy: 192, rx: 74, ry: 82 }).path
+        : null,
+      rightFill: nextWine ? compilePastelPebble(resolveAgingPebbleColor(nextWine.agingClass, polarity), polarity) : null,
+    };
+  }, [activeWine, displayedWines, safeIdx, polarity]);
 
   return (
     <section
@@ -436,33 +480,63 @@ export function CellarRackLayout({
             </div>
           )}
 
-          <span className="hidden sm:inline-block font-mono tabular-nums text-[11px] text-muted-foreground">
+          <span className="hidden sm:inline-block font-mono tabular-nums text-xs text-muted-foreground">
             {displayedWines.length > 0 ? `${safeIdx + 1} / ${displayedWines.length}` : "0 / 0"}
           </span>
         </div>
       </div>
 
-      {/* Main 3D WebGL Rack Stage */}
-      <div className="relative z-10">
-        {displayedWines.length === 0 ? (
-          <div className="flex h-[320px] items-center justify-center text-xs text-muted-foreground">
-            No bottles in this rack filter.
+      {/* Main Planar-3D WebGL Bottle Stage with Organic Fourier Maturity Pebbles */}
+      <div className="relative overflow-hidden">
+        {stagePebbles && (
+          <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center" aria-hidden="true">
+            <svg
+              viewBox="0 0 800 380"
+              preserveAspectRatio="xMidYMid meet"
+              className="w-full h-full max-w-4xl"
+            >
+              <defs>
+                <linearGradient id={`${stageGradId}-active`} x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor={stagePebbles.gStart} />
+                  <stop offset="100%" stopColor={stagePebbles.gEnd} />
+                </linearGradient>
+              </defs>
+              {stagePebbles.leftPath && stagePebbles.leftFill && (
+                <path d={stagePebbles.leftPath} fill={stagePebbles.leftFill} opacity={0.62} stroke="none" />
+              )}
+              {stagePebbles.rightPath && stagePebbles.rightFill && (
+                <path d={stagePebbles.rightPath} fill={stagePebbles.rightFill} opacity={0.62} stroke="none" />
+              )}
+              <path
+                d={stagePebbles.centerPath}
+                fill={`url(#${stageGradId}-active)`}
+                stroke="none"
+              />
+            </svg>
+            <div className="asp-horizon-line absolute inset-x-6 bottom-[12%] h-px border-t border-[var(--sys-hairline)]" />
           </div>
-        ) : webglUnavailable && activeWine ? (
-          <WebglFallbackBottle wine={activeWine} />
-        ) : (
-          <VirtualCellarRack3D
-            wines={displayedWines}
-            activeIndex={safeIdx}
-            onSelectIndex={setActiveByIndex}
-            onActivateActiveItem={(idx) => {
-              const target = displayedWines[idx];
-              if (target) onSelectWine(target);
-            }}
-            onWebglUnavailable={() => setWebglUnavailable(true)}
-            compact={compact}
-          />
         )}
+        <div className="relative z-10">
+          {displayedWines.length === 0 ? (
+            <div className="flex h-[320px] items-center justify-center text-xs text-muted-foreground">
+              No bottles in this rack filter.
+            </div>
+          ) : webglUnavailable && activeWine ? (
+            <WebglFallbackBottle wine={activeWine} />
+          ) : (
+            <VirtualCellarRack3D
+              wines={displayedWines}
+              activeIndex={safeIdx}
+              onSelectIndex={setActiveByIndex}
+              onActivateActiveItem={(idx) => {
+                const target = displayedWines[idx];
+                if (target) onSelectWine(target);
+              }}
+              onWebglUnavailable={() => setWebglUnavailable(true)}
+              compact={compact}
+            />
+          )}
+        </div>
 
         {/* Left & Right Stage Navigation Chevrons */}
         {safeIdx > 0 && (
@@ -470,7 +544,7 @@ export function CellarRackLayout({
             type="button"
             onClick={() => setActiveByIndex(safeIdx - 1)}
             aria-label="Previous bottle"
-            className="hidden sm:flex items-center justify-center absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full border border-border bg-card/85 text-foreground hover:border-[var(--brand)] transition-colors duration-150 cursor-pointer shadow-sm"
+            className="hidden sm:flex items-center justify-center absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full border border-border bg-card text-foreground hover:border-[var(--brand)] transition-colors duration-150 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
@@ -480,7 +554,7 @@ export function CellarRackLayout({
             type="button"
             onClick={() => setActiveByIndex(safeIdx + 1)}
             aria-label="Next bottle"
-            className="hidden sm:flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full border border-border bg-card/85 text-foreground hover:border-[var(--brand)] transition-colors duration-150 cursor-pointer shadow-sm"
+            className="hidden sm:flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full border border-border bg-card text-foreground hover:border-[var(--brand)] transition-colors duration-150 cursor-pointer"
           >
             <ArrowRight className="w-4 h-4" />
           </button>
@@ -491,7 +565,7 @@ export function CellarRackLayout({
       {activeWine && (
         <div
           data-testid="rack-active-strip"
-          className="relative z-20 px-4 sm:px-6 pt-3 pb-4 border-t border-[var(--gallery-hairline)] bg-card/65 backdrop-blur-sm space-y-3"
+          className="relative z-20 px-4 sm:px-6 pt-3 pb-4 border-t border-[var(--gallery-hairline)] bg-card space-y-3"
         >
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="min-w-0 flex-1 space-y-1">
@@ -501,11 +575,11 @@ export function CellarRackLayout({
                     {activeWine.winery}
                   </span>
                 )}
-                <h3 className="font-serif-editorial text-xl sm:text-2xl font-medium leading-tight text-foreground">
+                <h3 className="font-serif-editorial text-xl sm:text-2xl font-bold leading-tight text-foreground">
                   {activeWine.title}
                 </h3>
                 {activeWine.vintage && (
-                  <span className="font-serif italic text-base tabular-nums text-[var(--brand)]">
+                  <span className="font-mono font-semibold text-base tabular-nums text-[var(--brand)]">
                     {activeWine.vintage}
                   </span>
                 )}
@@ -536,7 +610,7 @@ export function CellarRackLayout({
                   </span>
                 )}
                 {lastEvent && (
-                  <span className="font-mono text-[11px] text-foreground/80">
+                  <span className="font-mono text-xs text-foreground/80">
                     {lastEvent.type === "drank" ? "Drank" : "Gifted"} {lastEvent.date}
                     {lastEvent.note ? ` · ${lastEvent.note}` : ""}
                   </span>

@@ -14,8 +14,13 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { compilePastelPebble, generateFourierPebble } from "@/aspect/core-math";
+import { TonalBarChart } from "@/aspect/react";
 import { apiFetch } from "@/lib/apiClient";
 import { CurioLogo } from "@/components/layout/CurioLogo";
+import { useResolvedPolarity } from "@/lib/theme/useResolvedPolarity";
+
+const ALBUM_STAGE_SEEDS = ["#C88E3E", "#235161", "#38503B"] as const;
 
 type PeriodKey = "4w" | "6m" | "all";
 type ActiveTab = "digest" | "discovery" | "concerts";
@@ -245,11 +250,12 @@ export function MusicDigestView() {
     (c) => c.status !== "dismissed"
   ).length;
 
+  const polarity = useResolvedPolarity();
   const isAuthExpired = data?.connectorStatus?.status === "expired";
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-[var(--brand-soft)] selection:text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-border bg-background">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Link
@@ -269,7 +275,7 @@ export function MusicDigestView() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden sm:inline text-[11px] font-mono tabular-nums text-muted-foreground">
+            <span className="hidden sm:inline text-xs font-mono tabular-nums text-muted-foreground">
               Synced {formatDateDisplay(data?.lastSyncedAt || data?.updatedAt)}
             </span>
             <button
@@ -291,7 +297,7 @@ export function MusicDigestView() {
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
         <section className="space-y-2 pb-6 border-b border-border">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h1 className="font-serif-editorial text-3xl sm:text-4xl font-normal tracking-tight text-foreground">
+            <h1 className="font-serif-editorial text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
               Personal Music Digest
             </h1>
             <Link
@@ -319,7 +325,7 @@ export function MusicDigestView() {
         ) : unauthenticated ? (
           <div className="py-10 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <h2 className="font-serif-editorial text-xl text-foreground">
+              <h2 className="font-serif-editorial text-xl font-bold text-foreground">
                 Sign in required
               </h2>
               <p className="text-sm text-muted-foreground">
@@ -429,15 +435,28 @@ export function MusicDigestView() {
             {tab === "digest" && (
               <div className="space-y-10">
                 {(activePeriodBucket.top_genres?.length ?? 0) > 0 && (
-                  <section className="space-y-3">
-                    <h2 className="font-serif-editorial text-xl font-normal text-foreground">
+                  <section className="space-y-4">
+                    <h2 className="font-serif-editorial text-xl font-bold text-foreground">
                       Top Genres
                     </h2>
+                    <TonalBarChart
+                      title="Top Genres"
+                      subtitle={PERIOD_LABELS[period]}
+                      tone="tint"
+                      categories={(activePeriodBucket.top_genres ?? []).slice(0, 6).map((g) => g.genre)}
+                      series={[
+                        {
+                          label: "Weight",
+                          values: (activePeriodBucket.top_genres ?? []).slice(0, 6).map((g) => Math.round(g.weight)),
+                        },
+                      ]}
+                      height={176}
+                    />
                     <div className="flex flex-wrap gap-2">
                       {(activePeriodBucket.top_genres ?? []).map((g) => (
                         <span
                           key={g.genre}
-                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono bg-card border border-border text-foreground"
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono bg-secondary text-foreground"
                         >
                           <span>{g.genre}</span>
                           <span className="text-muted-foreground tabular-nums">
@@ -452,7 +471,7 @@ export function MusicDigestView() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
                   <section className="space-y-3">
                     <div className="flex items-baseline justify-between border-b border-border pb-2">
-                      <h2 className="font-serif-editorial text-xl font-normal text-foreground">
+                      <h2 className="font-serif-editorial text-xl font-bold text-foreground">
                         Top Artists
                       </h2>
                       <span className="text-xs font-mono tabular-nums text-muted-foreground">
@@ -487,7 +506,7 @@ export function MusicDigestView() {
                                   </p>
                                 )}
                               </div>
-                              <div className="flex items-center gap-2 shrink-0 text-[11px] font-mono text-muted-foreground">
+                              <div className="flex items-center gap-2 shrink-0 text-xs font-mono text-muted-foreground">
                                 {(artist.sources ?? []).length > 0 && (
                                   <span>{(artist.sources ?? []).join("+")}</span>
                                 )}
@@ -501,7 +520,7 @@ export function MusicDigestView() {
 
                   <section className="space-y-3">
                     <div className="flex items-baseline justify-between border-b border-border pb-2">
-                      <h2 className="font-serif-editorial text-xl font-normal text-foreground">
+                      <h2 className="font-serif-editorial text-xl font-bold text-foreground">
                         Top Albums
                       </h2>
                       <span className="text-xs font-mono tabular-nums text-muted-foreground">
@@ -513,41 +532,105 @@ export function MusicDigestView() {
                         No clean album listening aggregated for this window yet.
                       </p>
                     ) : (
-                      <ol className="divide-y divide-border border-b border-border">
-                        {(activePeriodBucket.top_albums ?? [])
-                          .slice(0, 30)
-                          .map((album, idx) => (
-                            <li
-                              key={`${album.title}-${album.artist}-${idx}`}
-                              className="py-2.5 flex items-baseline justify-between gap-3"
-                            >
-                              <div className="min-w-0">
-                                <div className="flex items-baseline gap-2.5">
-                                  <span className="text-xs font-mono tabular-nums text-muted-foreground w-5 shrink-0">
-                                    {idx + 1}.
-                                  </span>
-                                  <span className="text-sm font-medium text-foreground truncate">
-                                    {album.title}
-                                  </span>
+                      <div className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          {(activePeriodBucket.top_albums ?? []).slice(0, 3).map((album, idx) => {
+                            const pebble = generateFourierPebble({
+                              seed: `${album.title}|${album.artist}|${idx}`,
+                              cx: 70,
+                              cy: 48,
+                              rx: 44,
+                              ry: 38,
+                            }).path;
+                            const fill = compilePastelPebble(
+                              ALBUM_STAGE_SEEDS[idx % ALBUM_STAGE_SEEDS.length],
+                              polarity
+                            );
+                            return (
+                              <div
+                                key={`featured-${album.title}-${album.artist}-${idx}`}
+                                className="rounded-xl bg-card p-3 flex flex-col justify-between gap-2"
+                              >
+                                <div className="relative h-24 flex items-center justify-center">
+                                  <svg viewBox="0 0 140 96" className="w-full h-full" aria-hidden="true">
+                                    <path d={pebble} fill={fill} stroke="none" />
+                                    <circle cx="80" cy="48" r="24" fill="var(--sys-ink)" />
+                                    <circle cx="80" cy="48" r="8" fill="var(--p-300, #C6B28B)" />
+                                    <circle cx="80" cy="48" r="2.2" fill="var(--sys-ground)" />
+                                    <rect
+                                      x="30"
+                                      y="22"
+                                      width="46"
+                                      height="52"
+                                      rx="3"
+                                      fill="var(--sys-ground)"
+                                      stroke="var(--sys-hairline)"
+                                      strokeWidth="1"
+                                    />
+                                    <text
+                                      x="53"
+                                      y="52"
+                                      textAnchor="middle"
+                                      fill="var(--sys-ink)"
+                                      fontSize="12"
+                                      fontWeight="700"
+                                      fontFamily="JetBrains Mono, monospace"
+                                    >
+                                      0{idx + 1}
+                                    </text>
+                                  </svg>
                                 </div>
-                                <p className="text-xs text-muted-foreground pl-7 truncate">
-                                  {album.artist}
-                                </p>
+                                <div className="min-w-0">
+                                  <div className="text-sm font-bold text-foreground truncate">
+                                    {album.title}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground truncate">
+                                    {album.artist}
+                                    {album.year ? ` · ${album.year}` : ""}
+                                  </div>
+                                </div>
                               </div>
-                              {album.year && (
-                                <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">
-                                  {album.year}
-                                </span>
-                              )}
-                            </li>
-                          ))}
-                      </ol>
+                            );
+                          })}
+                        </div>
+                        {(activePeriodBucket.top_albums ?? []).length > 3 && (
+                          <ol className="divide-y divide-border border-b border-border">
+                            {(activePeriodBucket.top_albums ?? [])
+                              .slice(3, 30)
+                              .map((album, idx) => (
+                                <li
+                                  key={`${album.title}-${album.artist}-${idx + 3}`}
+                                  className="py-2.5 flex items-baseline justify-between gap-3"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="flex items-baseline gap-2.5">
+                                      <span className="text-xs font-mono tabular-nums text-muted-foreground w-5 shrink-0">
+                                        {idx + 4}.
+                                      </span>
+                                      <span className="text-sm font-medium text-foreground truncate">
+                                        {album.title}
+                                      </span>
+                                    </div>
+                                    <p className="text-xs text-muted-foreground pl-7 truncate">
+                                      {album.artist}
+                                    </p>
+                                  </div>
+                                  {album.year && (
+                                    <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">
+                                      {album.year}
+                                    </span>
+                                  )}
+                                </li>
+                              ))}
+                          </ol>
+                        )}
+                      </div>
                     )}
                   </section>
 
                   <section className="space-y-3">
                     <div className="flex items-baseline justify-between border-b border-border pb-2">
-                      <h2 className="font-serif-editorial text-xl font-normal text-foreground">
+                      <h2 className="font-serif-editorial text-xl font-bold text-foreground">
                         Top Tracks
                       </h2>
                       <span className="text-xs font-mono tabular-nums text-muted-foreground">
@@ -594,7 +677,7 @@ export function MusicDigestView() {
 
                   <section className="space-y-3">
                     <div className="flex items-baseline justify-between border-b border-border pb-2">
-                      <h2 className="font-serif-editorial text-xl font-normal text-foreground">
+                      <h2 className="font-serif-editorial text-xl font-bold text-foreground">
                         Clean Playlists
                       </h2>
                       <span className="text-xs font-mono tabular-nums text-muted-foreground">
@@ -624,7 +707,7 @@ export function MusicDigestView() {
                                   </p>
                                 )}
                               </div>
-                              <div className="text-[11px] font-mono tabular-nums text-muted-foreground shrink-0">
+                              <div className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">
                                 {pl.platform ? `${pl.platform} · ` : ""}
                                 {pl.track_count ?? 0} tracks
                               </div>
@@ -640,7 +723,7 @@ export function MusicDigestView() {
             {tab === "discovery" && (
               <section className="space-y-4">
                 <div className="flex items-baseline justify-between border-b border-border pb-2">
-                  <h2 className="font-serif-editorial text-2xl font-normal text-foreground">
+                  <h2 className="font-serif-editorial text-2xl font-bold text-foreground">
                     Discovery Queue
                   </h2>
                   <span className="text-xs font-mono tabular-nums text-muted-foreground">
@@ -673,11 +756,11 @@ export function MusicDigestView() {
                               <span className="text-xs text-muted-foreground">
                                 by {pick.artist_name}
                               </span>
-                              <span className="text-[11px] font-mono text-muted-foreground">
+                              <span className="text-xs font-mono text-muted-foreground">
                                 · {formatKindLabel(pick.kind)}
                               </span>
                               {pick.release_date && (
-                                <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                                <span className="text-xs font-mono tabular-nums text-muted-foreground">
                                   · {pick.release_date}
                                 </span>
                               )}
@@ -687,7 +770,7 @@ export function MusicDigestView() {
                                 {pick.reason}
                               </p>
                             )}
-                            <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-muted-foreground">
                               {pick.source && <span>Source: {pick.source}</span>}
                               {(pick.genres?.length ?? 0) > 0 && (
                                 <span>
@@ -770,7 +853,7 @@ export function MusicDigestView() {
             {tab === "concerts" && (
               <section className="space-y-4">
                 <div className="flex items-baseline justify-between border-b border-border pb-2">
-                  <h2 className="font-serif-editorial text-2xl font-normal text-foreground">
+                  <h2 className="font-serif-editorial text-2xl font-bold text-foreground">
                     Upcoming Shows in Zürich &amp; Switzerland
                   </h2>
                   <span className="text-xs font-mono tabular-nums text-muted-foreground">
@@ -812,7 +895,7 @@ export function MusicDigestView() {
                                   .join(" · ")}
                               </span>
                               {concert.source && (
-                                <span className="text-[11px] font-mono">
+                                <span className="text-xs font-mono">
                                   ({concert.source})
                                 </span>
                               )}
@@ -821,7 +904,7 @@ export function MusicDigestView() {
                                   href={concert.url}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--brand)] hover:underline"
+                                  className="inline-flex items-center gap-1 text-xs font-mono text-[var(--brand)] hover:underline"
                                 >
                                   <span>Tickets</span>
                                   <ExternalLink className="w-3 h-3" aria-hidden="true" />

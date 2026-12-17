@@ -179,17 +179,17 @@ export function LogFilmModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65">
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Log Film"
-        className="w-full max-w-2xl rounded-3xl bg-card border border-border shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+        className="w-full max-w-2xl rounded-3xl bg-card border border-border overflow-hidden flex flex-col max-h-[90vh]"
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
           <div className="flex items-center gap-2.5">
             <Film className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-            <h2 className="font-serif-editorial text-xl text-foreground">
+            <h2 className="font-serif-editorial text-xl font-bold text-foreground">
               Log Film
             </h2>
           </div>

@@ -176,7 +176,7 @@ export function FilmInspectorDrawer({
       <div className="p-5 sm:p-6 space-y-5 overflow-y-auto">
         {/* Header Metadata */}
         <div className="flex items-start gap-4">
-          <div className="w-16 h-24 rounded-lg bg-muted border border-border overflow-hidden shrink-0 shadow-xs">
+          <div className="w-16 h-24 rounded-lg bg-muted border border-border overflow-hidden shrink-0">
             {film.posterUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -186,7 +186,7 @@ export function FilmInspectorDrawer({
                 className="w-full h-full object-cover"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center p-1 text-center font-serif-editorial text-[10px] text-muted-foreground">
+              <div className="w-full h-full flex items-center justify-center p-1 text-center font-serif-editorial text-xs text-muted-foreground">
                 {film.title.slice(0, 24)}
               </div>
             )}
@@ -197,7 +197,7 @@ export function FilmInspectorDrawer({
                 type="button"
                 onClick={handleToggleOwned}
                 title="Toggle Physical Edition (Blu-ray / 4K)"
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10px] uppercase tracking-wider border cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-xs uppercase tracking-wider border cursor-pointer transition-colors ${
                   film.isOwned
                     ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
                     : "bg-secondary border-border text-muted-foreground hover:text-foreground"
@@ -219,7 +219,7 @@ export function FilmInspectorDrawer({
                 type="button"
                 onClick={handleToggleRewatch}
                 title="Toggle Rewatch flag"
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-[10px] uppercase tracking-wider border cursor-pointer transition-colors ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono text-xs uppercase tracking-wider border cursor-pointer transition-colors ${
                   film.rewatch
                     ? "bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300"
                     : "bg-secondary border-border text-muted-foreground hover:text-foreground"
@@ -229,19 +229,19 @@ export function FilmInspectorDrawer({
                 {film.rewatch ? "Rewatch" : "1st Watch"}
               </button>
               {film.retailer && (
-                <span className="font-mono text-[10px] text-muted-foreground">
+                <span className="font-mono text-xs text-muted-foreground">
                   via {film.retailer}
                 </span>
               )}
               {savedToast && (
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
+                <span className="inline-flex items-center gap-1 font-mono text-xs text-emerald-600 dark:text-emerald-400">
                   <Check className="w-3 h-3" />
                   Saved
                 </span>
               )}
             </div>
 
-            <h2 className="font-serif-editorial text-xl sm:text-2xl leading-tight text-foreground">
+            <h2 className="font-serif-editorial text-xl sm:text-2xl font-bold leading-tight text-foreground">
               {film.title}
             </h2>
             <p className="text-xs text-muted-foreground">

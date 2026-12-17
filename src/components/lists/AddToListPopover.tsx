@@ -201,7 +201,7 @@ export function AddToListPopover({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-950/60 backdrop-blur-2xs animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 animate-in fade-in duration-150"
       onClick={(e) => {
         e.stopPropagation();
         if (e.target === e.currentTarget) onClose();
@@ -212,7 +212,7 @@ export function AddToListPopover({
         aria-modal="true"
         aria-labelledby={headingId}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-sm rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-5 shadow-2xl flex flex-col max-h-[85vh]"
+        className="relative w-full max-w-sm rounded-2xl bg-card text-card-foreground border border-border p-5 flex flex-col max-h-[85vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-neutral-200 dark:border-neutral-800">

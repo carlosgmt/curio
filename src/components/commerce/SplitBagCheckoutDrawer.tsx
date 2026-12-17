@@ -107,7 +107,7 @@ export function SplitBagCheckoutDrawer({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="absolute inset-0 bg-black/65"
             onClick={onClose}
             aria-hidden="true"
           />
@@ -119,7 +119,7 @@ export function SplitBagCheckoutDrawer({
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ type: "spring", damping: 28, stiffness: 300 }}
-              className="w-screen max-w-md bg-stone-900 border-l border-stone-800 text-stone-100 shadow-2xl flex flex-col"
+              className="w-screen max-w-md bg-stone-900 border-l border-stone-800 text-stone-100 flex flex-col"
             >
               {/* Header */}
               <div className="px-6 py-5 border-b border-stone-800 flex items-center justify-between">

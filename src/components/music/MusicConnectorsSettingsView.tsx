@@ -222,7 +222,7 @@ export function MusicConnectorsSettingsView() {
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-[var(--brand-soft)] selection:text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-border bg-background">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Link
@@ -266,7 +266,7 @@ export function MusicConnectorsSettingsView() {
 
       <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-10">
         <section className="space-y-2 pb-6 border-b border-border">
-          <h1 className="font-serif-editorial text-3xl sm:text-4xl font-normal tracking-tight text-foreground">
+          <h1 className="font-serif-editorial text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
             Music Data Connectors
           </h1>
           <p className="text-sm text-muted-foreground max-w-2xl">
@@ -285,7 +285,7 @@ export function MusicConnectorsSettingsView() {
         ) : unauthenticated ? (
           <div className="py-10 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <h2 className="font-serif-editorial text-xl text-foreground">
+              <h2 className="font-serif-editorial text-xl font-bold text-foreground">
                 Sign in required
               </h2>
               <p className="text-sm text-muted-foreground">
@@ -307,7 +307,7 @@ export function MusicConnectorsSettingsView() {
           <>
             <section className="space-y-3">
               <div className="flex items-baseline justify-between border-b border-border pb-2">
-                <h2 className="font-serif-editorial text-2xl font-normal text-foreground">
+                <h2 className="font-serif-editorial text-2xl font-bold text-foreground">
                   Local Staging Archive &amp; Quarantine
                 </h2>
                 <span className="text-xs font-mono text-muted-foreground">

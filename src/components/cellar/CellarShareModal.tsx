@@ -155,7 +155,7 @@ export function CellarShareModal({ wine, onClose }: CellarShareModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onClose();
       }}
@@ -164,7 +164,7 @@ export function CellarShareModal({ wine, onClose }: CellarShareModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="cellar-share-title"
-        className="w-full max-w-md rounded-2xl border border-border bg-card text-foreground shadow-xl overflow-hidden"
+        className="w-full max-w-md rounded-2xl border border-border bg-card text-foreground overflow-hidden"
       >
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-border">
           <div>

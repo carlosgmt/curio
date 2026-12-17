@@ -211,7 +211,7 @@ export function CreateListModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-950/70 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 animate-in fade-in duration-200"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -220,7 +220,7 @@ export function CreateListModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
-        className="relative w-full max-w-md rounded-3xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-6 shadow-2xl flex flex-col max-h-[90vh]"
+        className="relative w-full max-w-md rounded-3xl bg-card text-card-foreground border border-border p-6 flex flex-col max-h-[90vh]"
       >
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-neutral-200 dark:border-neutral-800">

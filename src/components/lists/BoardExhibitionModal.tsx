@@ -208,17 +208,17 @@ export function BoardExhibitionModal({
             hudVisible ? "opacity-100" : "opacity-0 pointer-events-none"
           }`}
         >
-          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#A8A196] truncate max-w-[55vw]">
+          <span className="font-mono text-xs uppercase tracking-[0.14em] text-[#A8A196] truncate max-w-[55vw]">
             {boardTitle}
           </span>
-          <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
+          <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
             <span className="text-[#A8A196]">
               {items.length > 0 ? `${activeIndex + 1} / ${items.length}` : "0 / 0"}
             </span>
             <button
               type="button"
               onClick={() => dialogRef.current?.close()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-white/15 bg-white/10 backdrop-blur-md text-[#F2EFE9] hover:bg-white/15 transition cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-white/20 bg-neutral-900 text-[#F2EFE9] hover:bg-neutral-800 transition cursor-pointer"
               aria-label="Close exhibition"
             >
               <span>Close</span>

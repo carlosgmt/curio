@@ -94,7 +94,7 @@ export function PublicBoardView({
     <main className="min-h-screen bg-background text-foreground pb-16">
       {/* < 48px Auto-Hiding Mobile Sticky Header */}
       <div
-        className={`md:hidden sticky top-0 z-30 h-11 px-3 flex items-center justify-between gap-2 bg-background/90 backdrop-blur-md border-b border-border transition-transform duration-150 ${
+        className={`md:hidden sticky top-0 z-30 h-11 px-3 flex items-center justify-between gap-2 bg-background border-b border-border transition-transform duration-150 ${
           mobileBarHidden ? "-translate-y-full focus-within:translate-y-0" : "translate-y-0"
         }`}
       >
@@ -109,7 +109,7 @@ export function PublicBoardView({
           <span className="truncate font-serif text-sm text-foreground">
             {list.title}
           </span>
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground shrink-0">
+          <span className="font-mono text-xs tabular-nums text-muted-foreground shrink-0">
             · {itemCount}
           </span>
         </div>

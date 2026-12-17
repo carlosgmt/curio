@@ -14,25 +14,26 @@ import {
   Loader2,
   Lock,
   LogOut,
-  Monitor,
-  Moon,
   RefreshCw,
   Shield,
   Sparkles,
-  Sun,
 } from "lucide-react";
+import { AspectSettingsPanel, AspectThemeContext } from "@/aspect/react";
+import { compileTheme, type HarmonyMode } from "@/aspect/core-math";
 import { CurioLogo } from "@/components/layout/CurioLogo";
 import { AffiliateSettingsModal } from "@/components/commerce/AffiliateSettingsModal";
 import { ClipperModal } from "@/components/clip/ClipperModal";
 import { TypesSettingsModal } from "@/components/types/TypesSettingsModal";
 import { apiFetch, getApiUrl } from "@/lib/apiClient";
 import {
-  ACCENT_PRESETS,
-  applyAppearance,
-  readAppearance,
-  type AccentPreset,
-  type ThemeMode,
+  applyAspectAppearance,
+  CURIO_SEED_PRESETS,
+  DEFAULT_HARMONY,
+  DEFAULT_SEED_HEX,
+  readAspectAppearance,
+  type PolarityPreference,
 } from "@/lib/theme/appearance";
+import { useResolvedPolarity } from "@/lib/theme/useResolvedPolarity";
 import {
   DEFAULT_MCP_SCOPES,
   MCP_DOMAIN_DEFS,
@@ -85,8 +86,20 @@ export default function SettingsPage() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
 
-  const [theme, setTheme] = useState<ThemeMode>("system");
-  const [accent, setAccent] = useState<AccentPreset>("viridian");
+  const [polarity, setPolarity] = useState<PolarityPreference>("auto");
+  const [seedHex, setSeedHex] = useState<string>(DEFAULT_SEED_HEX);
+  const [harmony, setHarmony] = useState<HarmonyMode>(DEFAULT_HARMONY);
+  const resolvedPolarity = useResolvedPolarity();
+  const aspectThemeValue = useMemo(
+    () => ({
+      seedHex,
+      polarity,
+      resolvedPolarity,
+      harmony,
+      theme: compileTheme({ seedHex, polarity: resolvedPolarity, harmony }),
+    }),
+    [seedHex, polarity, resolvedPolarity, harmony]
+  );
 
   const [boards, setBoards] = useState<BoardSummary[]>([]);
   const [togglingBoardId, setTogglingBoardId] = useState<string | null>(null);
@@ -322,20 +335,27 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
-    const initial = readAppearance();
-    setTheme(initial.theme);
-    setAccent(initial.accent);
+    const initial = readAspectAppearance();
+    setPolarity(initial.polarity);
+    setSeedHex(initial.seedHex);
+    setHarmony(initial.harmony);
+    applyAspectAppearance(initial);
     void loadAll();
   }, [loadAll]);
 
-  const handleThemeChange = (nextTheme: ThemeMode) => {
-    setTheme(nextTheme);
-    applyAppearance(nextTheme, accent);
+  const handlePolarityChange = (nextPolarity: PolarityPreference) => {
+    setPolarity(nextPolarity);
+    applyAspectAppearance({ polarity: nextPolarity, seedHex, harmony });
   };
 
-  const handleAccentChange = (nextAccent: AccentPreset) => {
-    setAccent(nextAccent);
-    applyAppearance(theme, nextAccent);
+  const handleSeedChange = (nextSeed: string) => {
+    setSeedHex(nextSeed);
+    applyAspectAppearance({ polarity, seedHex: nextSeed, harmony });
+  };
+
+  const handleHarmonyChange = (nextHarmony: HarmonyMode) => {
+    setHarmony(nextHarmony);
+    applyAspectAppearance({ polarity, seedHex, harmony: nextHarmony });
   };
 
   const orderedBoards = useMemo(() => {
@@ -541,7 +561,7 @@ export default function SettingsPage() {
             </Link>
             <div className="flex items-center gap-3">
               <CurioLogo variant="compact" size={26} />
-              <h1 className="font-serif-editorial text-3xl sm:text-4xl font-normal tracking-[-0.02em] text-foreground">
+              <h1 className="font-serif-editorial text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-foreground">
                 Settings
               </h1>
             </div>
@@ -562,110 +582,27 @@ export default function SettingsPage() {
           <div className="pb-2 border-b border-border">
             <h2
               id="settings-appearance"
-              className="font-serif-editorial text-2xl font-normal text-foreground"
+              className="font-serif-editorial text-2xl font-bold text-foreground"
             >
               Appearance
             </h2>
             <p className="text-xs text-muted-foreground mt-1">
-              Choose paper or obsidian contrast and your preferred archival accent color.
+              Choose paper, warm basalt, or OLED Neon polarity, seed pigment, and OKLCH harmony.
             </p>
           </div>
 
-          <div className="space-y-6">
-            {/* Theme Mode */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <div className="text-sm font-medium text-foreground">Theme Mode</div>
-                <div className="text-xs text-muted-foreground">
-                  Follow your device setting or lock Curio to Light or Dark.
-                </div>
-              </div>
-              <div
-                data-testid="theme-mode-selector"
-                className="inline-flex items-center p-1 rounded-full bg-card border border-border self-start sm:self-auto"
-              >
-                {(
-                  [
-                    { id: "system", label: "System", icon: Monitor },
-                    { id: "light", label: "Light", icon: Sun },
-                    { id: "dark", label: "Dark", icon: Moon },
-                  ] as const
-                ).map((opt) => {
-                  const Icon = opt.icon;
-                  const active = theme === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      data-testid={`theme-option-${opt.id}`}
-                      aria-pressed={active}
-                      onClick={() => handleThemeChange(opt.id)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono transition-colors duration-150 cursor-pointer ${
-                        active
-                          ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{opt.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Color Accents */}
-            <div className="space-y-3 pt-2 border-t border-border/60">
-              <div>
-                <div className="text-sm font-medium text-foreground">Color Accent</div>
-                <div className="text-xs text-muted-foreground">
-                  Applied across active boards, pins, buttons, and reading progress accents.
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {ACCENT_PRESETS.map((preset) => {
-                  const active = accent === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      data-testid={`accent-option-${preset.id}`}
-                      aria-pressed={active}
-                      onClick={() => handleAccentChange(preset.id)}
-                      className={`flex items-start gap-3 p-3.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer ${
-                        active
-                          ? "border-[var(--brand)] bg-[var(--brand-soft)]"
-                          : "border-border bg-card hover:border-foreground/30"
-                      }`}
-                    >
-                      <span className="flex items-center gap-1 pt-0.5 shrink-0" aria-hidden="true">
-                        <span
-                          className="w-4 h-4 rounded-full border border-black/15"
-                          style={{ backgroundColor: preset.lightSwatch }}
-                        />
-                        <span
-                          className="w-4 h-4 rounded-full border border-white/15 -ml-1.5"
-                          style={{ backgroundColor: preset.darkSwatch }}
-                        />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-medium text-foreground truncate">
-                            {preset.label}
-                          </span>
-                          {active && (
-                            <Check className="w-3.5 h-3.5 text-[var(--brand)] shrink-0" aria-hidden="true" />
-                          )}
-                        </div>
-                        <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">
-                          {preset.description}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          <div className="rounded-xl bg-card border border-border p-4 sm:p-5">
+            <AspectThemeContext.Provider value={aspectThemeValue}>
+              <AspectSettingsPanel
+                polarity={polarity}
+                onPolarityChange={handlePolarityChange}
+                seedHex={seedHex}
+                onSeedChange={handleSeedChange}
+                harmony={harmony}
+                onHarmonyChange={handleHarmonyChange}
+                seedPresets={CURIO_SEED_PRESETS}
+              />
+            </AspectThemeContext.Provider>
           </div>
         </section>
 
@@ -676,12 +613,12 @@ export default function SettingsPage() {
           </div>
         ) : !user ? (
           <div className="p-6 rounded-xl bg-card border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h2 className="font-serif-editorial text-xl text-foreground">Sign in required</h2>
-              <p className="text-xs text-muted-foreground mt-1">
-                Sign in from your Curio archive to manage published boards, sync connections, and MCP scopes.
-              </p>
-            </div>
+              <div>
+                <h2 className="font-serif-editorial text-xl font-bold text-foreground">Sign in required</h2>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Sign in from your Curio archive to manage published boards, sync connections, and MCP scopes.
+                </p>
+              </div>
             <Link
               href="/"
               className="inline-flex items-center justify-center px-4 py-2 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] shrink-0"
@@ -697,7 +634,7 @@ export default function SettingsPage() {
                 <div>
                   <h2
                     id="settings-boards"
-                    className="font-serif-editorial text-2xl font-normal text-foreground"
+                    className="font-serif-editorial text-2xl font-bold text-foreground"
                   >
                     Published Boards
                   </h2>
@@ -733,11 +670,11 @@ export default function SettingsPage() {
                           >
                             {depth > 0 ? `↳ ${board.title}` : board.title}
                           </span>
-                          <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                          <span className="text-xs font-mono tabular-nums text-muted-foreground">
                             {board.itemCount}
                           </span>
                           <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono ${
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-mono ${
                               isPublic
                                 ? "bg-[var(--brand-soft)] text-[var(--brand)]"
                                 : "bg-secondary text-muted-foreground"
@@ -751,7 +688,7 @@ export default function SettingsPage() {
                             <span>{isPublic ? "Public" : "Private"}</span>
                           </span>
                         </div>
-                        <div className="text-[11px] font-mono text-muted-foreground mt-0.5 truncate">
+                        <div className="text-xs font-mono text-muted-foreground mt-0.5 truncate">
                           /list/{board.slug}
                         </div>
                       </div>
@@ -762,7 +699,7 @@ export default function SettingsPage() {
                             <button
                               type="button"
                               onClick={() => void handleCopyPublicUrl(board.slug)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border border-border bg-card text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                             >
                               {copiedSlug === board.slug ? (
                                 <>
@@ -780,7 +717,7 @@ export default function SettingsPage() {
                               href={getApiUrl(`/list/${board.slug}`)}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border border-border bg-card text-muted-foreground hover:text-foreground transition-colors"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-muted-foreground hover:text-foreground transition-colors"
                             >
                               <span>Open</span>
                               <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -792,7 +729,7 @@ export default function SettingsPage() {
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleToggleBoardVisibility(board)}
-                          className={`px-3 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer disabled:opacity-50 ${
+                          className={`px-3 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer disabled:opacity-50 ${
                             isPublic
                               ? "border-border bg-card text-foreground hover:border-foreground/40"
                               : "border-[var(--brand)]/40 bg-[var(--brand-soft)] text-[var(--brand)] hover:border-[var(--brand)]"
@@ -816,7 +753,7 @@ export default function SettingsPage() {
               <div className="pb-2 border-b border-border">
                 <h2
                   id="settings-connections"
-                  className="font-serif-editorial text-2xl font-normal text-foreground"
+                  className="font-serif-editorial text-2xl font-bold text-foreground"
                 >
                   Live Connections &amp; Sync Sources
                 </h2>
@@ -848,12 +785,12 @@ export default function SettingsPage() {
                             aria-hidden="true"
                           />
                           <span className="text-sm font-medium text-foreground">{src.name}</span>
-                          <span className="text-[11px] font-mono text-muted-foreground">
+                          <span className="text-xs font-mono text-muted-foreground">
                             · {src.statusLabel}
                           </span>
                         </div>
                         <p className="text-xs text-muted-foreground">{src.description}</p>
-                        <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-muted-foreground/85 tabular-nums">
+                        <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-muted-foreground/85 tabular-nums">
                           <span>Last synced: {formatTimestamp(src.lastSyncedAt)}</span>
                           {notice && (
                             <span className="text-[var(--brand)] font-medium">{notice}</span>
@@ -920,7 +857,7 @@ export default function SettingsPage() {
                 <div>
                   <h2
                     id="settings-mcp"
-                    className="font-serif-editorial text-2xl font-normal text-foreground"
+                    className="font-serif-editorial text-2xl font-bold text-foreground"
                   >
                     Modular MCP Agent Access
                   </h2>
@@ -957,12 +894,12 @@ export default function SettingsPage() {
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-medium text-foreground">{domain.label}</div>
-                        <div className="text-[11px] text-muted-foreground mt-0.5 line-clamp-1">
+                        <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
                           {domain.description}
                         </div>
                       </div>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0 ${
+                        className={`px-2 py-0.5 rounded-full text-xs font-mono shrink-0 ${
                           enabled
                             ? "bg-[var(--mcp-scope)] text-[var(--mcp-scope-foreground)]"
                             : "bg-secondary text-muted-foreground"
@@ -980,7 +917,7 @@ export default function SettingsPage() {
                   data-testid="settings-mcp-audit"
                   className="pt-3 border-t border-border/60 space-y-2"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-muted-foreground">
                     <span>Recent MCP Activity</span>
                     {mcpUpdatedAt && (
                       <span className="tabular-nums">
@@ -993,7 +930,7 @@ export default function SettingsPage() {
                       {mcpAudit.slice(0, 5).map((ev) => (
                         <div
                           key={ev.id}
-                          className="py-1.5 flex items-center justify-between gap-2 text-[11px] font-mono"
+                          className="py-1.5 flex items-center justify-between gap-2 text-xs font-mono"
                         >
                           <span className="text-foreground truncate">
                             {ev.toolName}
@@ -1015,7 +952,7 @@ export default function SettingsPage() {
               <div className="pb-2 border-b border-border">
                 <h2
                   id="settings-account"
-                  className="font-serif-editorial text-2xl font-normal text-foreground"
+                  className="font-serif-editorial text-2xl font-bold text-foreground"
                 >
                   Account &amp; Archive Tools
                 </h2>

@@ -1,7 +1,11 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { applyAppearance, readAppearance, subscribeSystemTheme } from "@/lib/theme/appearance";
+import {
+  applyAspectAppearance,
+  readAspectAppearance,
+  subscribeSystemTheme,
+} from "@/lib/theme/appearance";
 
 // Automatically prefix root-relative /api/ requests with Next.js basePath (/curio)
 // so client-side fetch calls correctly route through Tailscale Serve reverse proxies.
@@ -19,8 +23,7 @@ if (typeof window !== "undefined") {
 
 export function ClientFetchInterceptor({ children }: { children: React.ReactNode }) {
   useEffect(() => {
-    const { theme, accent } = readAppearance();
-    applyAppearance(theme, accent);
+    applyAspectAppearance(readAspectAppearance());
     return subscribeSystemTheme(() => {});
   }, []);
 

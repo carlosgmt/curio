@@ -382,7 +382,7 @@ export function PersonalCinemaView() {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-background text-foreground p-6 text-center space-y-4">
         <Film className="w-10 h-10 text-amber-600 dark:text-amber-400" />
-        <h1 className="font-serif-editorial text-3xl">Personal Cinema</h1>
+        <h1 className="font-serif-editorial text-3xl font-extrabold">Personal Cinema</h1>
         <p className="text-sm text-muted-foreground max-w-md">
           Sign in to explore your 3D edition shelf, Letterboxd diary, and film notes.
         </p>
@@ -427,7 +427,7 @@ export function PersonalCinemaView() {
     <main className="min-h-screen bg-background text-foreground pb-16">
       {/* < 48px Auto-Hiding Mobile Sticky Header */}
       <div
-        className={`md:hidden sticky top-0 z-30 h-11 px-3 flex items-center justify-between gap-2 bg-background/90 backdrop-blur-md border-b border-border transition-transform duration-150 ${
+        className={`md:hidden sticky top-0 z-30 h-11 px-3 flex items-center justify-between gap-2 bg-background border-b border-border transition-transform duration-150 ${
           mobileBarHidden ? "-translate-y-full focus-within:translate-y-0" : "translate-y-0"
         }`}
       >
@@ -442,7 +442,7 @@ export function PersonalCinemaView() {
           <span className="truncate font-serif text-sm text-foreground">
             Cinema
           </span>
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground shrink-0">
+          <span className="font-mono text-xs tabular-nums text-muted-foreground shrink-0">
             · {stats?.total ?? films.length}
           </span>
         </div>
@@ -451,7 +451,7 @@ export function PersonalCinemaView() {
           <button
             type="button"
             onClick={() => setIsLogModalOpen(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border border-border bg-card text-foreground cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground cursor-pointer"
           >
             <Plus className="w-3 h-3" />
             <span>Log</span>
@@ -461,7 +461,7 @@ export function PersonalCinemaView() {
               type="button"
               data-testid="mobile-open-exhibition-btn"
               onClick={() => setIsExhibitionOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
             >
               <Maximize2 className="w-3 h-3" />
               <span>Immerse</span>
@@ -471,7 +471,7 @@ export function PersonalCinemaView() {
       </div>
 
       {/* Top Editorial Navigation Bar (Desktop) */}
-      <header className="hidden md:block border-b border-border bg-background/90 backdrop-blur-sm sticky top-0 z-30">
+      <header className="hidden md:block border-b border-border bg-background sticky top-0 z-30">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
@@ -496,14 +496,14 @@ export function PersonalCinemaView() {
               <span>Cellar</span>
             </Link>
             <div className="min-w-0">
-              <h1 className="font-serif-editorial text-2xl sm:text-3xl leading-none tracking-tight text-foreground">
+              <h1 className="font-serif-editorial text-2xl sm:text-3xl font-extrabold leading-none tracking-tight text-foreground">
                 Personal Cinema
               </h1>
             </div>
             <button
               type="button"
               onClick={() => setIsSyncModalOpen(true)}
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-[10px] uppercase tracking-wider border cursor-pointer transition-colors ${
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-xs uppercase tracking-wider border cursor-pointer transition-colors ${
                 lbStatus?.configured
                   ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
                   : "bg-secondary border-border text-muted-foreground hover:text-foreground"
@@ -600,7 +600,7 @@ export function PersonalCinemaView() {
           ref={stageRef}
           tabIndex={0}
           onKeyDown={handleShelfKeyDown}
-          className="rounded-2xl border border-border/80 overflow-hidden shadow-lift grid grid-cols-1 xl:grid-cols-[1.55fr_420px] outline-none"
+          className="rounded-2xl border border-border/80 overflow-hidden grid grid-cols-1 xl:grid-cols-[1.55fr_420px] outline-none"
         >
           {/* Left: 3D Edition Stage */}
           <div
@@ -630,7 +630,7 @@ export function PersonalCinemaView() {
                     type="button"
                     data-testid={`cinema-scope-${opt.id}`}
                     onClick={() => setShelfScope(opt.id)}
-                    className="px-3 py-1 rounded-full font-mono text-[10px] uppercase tracking-wider border transition-colors cursor-pointer"
+                    className="px-3 py-1 rounded-full font-mono text-xs uppercase tracking-wider border transition-colors cursor-pointer"
                     style={{
                       borderColor:
                         shelfScope === opt.id
@@ -651,7 +651,7 @@ export function PersonalCinemaView() {
                 ))}
               </div>
 
-              <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider">
+              <div className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider">
                 <button
                   type="button"
                   onClick={() =>
@@ -767,7 +767,7 @@ export function PersonalCinemaView() {
                       onClick={() => setActiveShelfByIndex(idx)}
                       className={`shrink-0 rounded-r-md overflow-hidden border transition-transform cursor-pointer ${
                         isAct
-                          ? "w-40 h-56 -translate-y-2 shadow-2xl"
+                          ? "w-40 h-56 -translate-y-2"
                           : "w-12 h-52 opacity-80 hover:opacity-100"
                       }`}
                       style={{
@@ -1185,17 +1185,17 @@ export function PersonalCinemaView() {
                       )}
                       <div className="absolute top-2 right-2 flex items-center gap-1">
                         {film.rewatch && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-amber-500/90 text-black font-mono text-[9px] uppercase tracking-wider inline-flex items-center gap-0.5">
+                          <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-black font-mono text-xs uppercase tracking-wider inline-flex items-center gap-0.5">
                             <Repeat className="w-2.5 h-2.5" />
                           </span>
                         )}
                         <span
-                          className={`px-2 py-0.5 rounded-full font-mono text-[9px] uppercase tracking-wider backdrop-blur-xs ${
+                          className={`px-2 py-0.5 rounded-full font-mono text-xs uppercase tracking-wider ${
                             film.isOwned
-                              ? "bg-emerald-950/80 text-emerald-200 border border-emerald-500/40"
+                              ? "bg-emerald-950 text-emerald-200 border border-emerald-500/40"
                               : film.watchStatus === "WATCHLIST"
-                              ? "bg-black/75 text-amber-200 border border-amber-400/30"
-                              : "bg-black/70 text-white/90"
+                              ? "bg-neutral-900 text-amber-200 border border-amber-400/30"
+                              : "bg-neutral-900 text-white"
                           }`}
                         >
                           {film.isOwned
@@ -1209,31 +1209,31 @@ export function PersonalCinemaView() {
 
                     <div className="p-3 space-y-1.5 flex-1 flex flex-col justify-between">
                       <div>
-                        <h3 className="font-serif-editorial text-sm font-medium leading-snug line-clamp-2 text-foreground">
+                        <h3 className="font-serif-editorial text-sm font-bold leading-snug line-clamp-2 text-foreground">
                           {film.title}
                         </h3>
-                        <p className="text-[11px] text-muted-foreground truncate mt-0.5">
+                        <p className="text-xs text-muted-foreground truncate mt-0.5">
                           {film.director}
                           {film.releaseYear ? ` · ${film.releaseYear}` : ""}
                         </p>
                       </div>
 
                       <div className="space-y-1.5 pt-1">
-                        <div className="flex items-center justify-between text-[11px] font-mono">
+                        <div className="flex items-center justify-between text-xs font-mono">
                           {film.rating ? (
                             <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 tabular-nums">
                               <Star className="w-3 h-3 fill-current" />
                               {film.rating}
                             </span>
                           ) : (
-                            <span className="text-muted-foreground text-[10px]">
+                            <span className="text-muted-foreground text-xs">
                               {film.watchStatus === "WATCHLIST"
                                 ? "Watchlist"
                                 : "Unrated"}
                             </span>
                           )}
                           {film.dateWatched && (
-                            <span className="text-[10px] text-muted-foreground tabular-nums">
+                            <span className="text-xs text-muted-foreground tabular-nums">
                               {film.dateWatched}
                             </span>
                           )}
@@ -1244,13 +1244,13 @@ export function PersonalCinemaView() {
                             {film.tags.slice(0, 2).map((t) => (
                               <span
                                 key={t}
-                                className="px-1.5 py-0.5 rounded-full bg-secondary font-mono text-[9px] text-muted-foreground"
+                                className="px-1.5 py-0.5 rounded-full bg-secondary font-mono text-xs text-muted-foreground"
                               >
                                 #{t}
                               </span>
                             ))}
                             {film.tags.length > 2 && (
-                              <span className="font-mono text-[9px] text-muted-foreground">
+                              <span className="font-mono text-xs text-muted-foreground">
                                 +{film.tags.length - 2}
                               </span>
                             )}
@@ -1287,7 +1287,7 @@ export function PersonalCinemaView() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <h3 className="font-serif-editorial text-base font-medium truncate">
+                      <h3 className="font-serif-editorial text-base font-bold truncate">
                         {film.title}
                       </h3>
                       {film.isOwned && (

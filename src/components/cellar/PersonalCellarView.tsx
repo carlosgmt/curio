@@ -25,8 +25,9 @@ import { StudioMediaWell } from "@/components/cards/StudioMediaWell";
 import { CardLightboxModal } from "@/components/lightbox/CardLightboxModal";
 import { CurioMark } from "@/components/layout/CurioLogo";
 import { AuthModal } from "@/components/auth/AuthModal";
-import { CellarRackLayout } from "./CellarRackLayout";
+import { CellarRackLayout, resolveAgingPebbleColor } from "./CellarRackLayout";
 import { CellarShareModal } from "./CellarShareModal";
+import { useResolvedPolarity } from "@/lib/theme/useResolvedPolarity";
 import type {
   CellarStats,
   CellarWineView,
@@ -75,6 +76,7 @@ export function PersonalCellarView() {
   const [searchQuery, setSearchQuery] = useState("");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"grid" | "rack">("rack");
+  const polarity = useResolvedPolarity();
 
   // Busy states
   const [busyWineId, setBusyWineId] = useState<string | null>(null);
@@ -402,7 +404,7 @@ export function PersonalCellarView() {
   return (
     <div className="min-h-screen bg-background text-foreground pb-20">
       {/* Compact Mobile Top Bar */}
-      <header className="md:hidden sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm px-4 py-3 flex items-center justify-between gap-2">
+      <header className="md:hidden sticky top-0 z-30 border-b border-border bg-background px-4 py-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Link
             href="/"
@@ -412,7 +414,7 @@ export function PersonalCellarView() {
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <CurioMark />
-          <h1 className="font-serif-editorial text-xl tracking-tight truncate">
+          <h1 className="font-serif-editorial text-xl font-bold tracking-tight truncate">
             Wine Cellar
           </h1>
         </div>
@@ -427,7 +429,7 @@ export function PersonalCellarView() {
       </header>
 
       {/* Desktop Top Navigation Bar */}
-      <header className="hidden md:block sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-sm">
+      <header className="hidden md:block sticky top-0 z-30 border-b border-border bg-background">
         <div className="max-w-6xl mx-auto px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
@@ -453,7 +455,7 @@ export function PersonalCellarView() {
             </Link>
             <div className="flex items-center gap-2.5 pl-1">
               <CurioMark />
-              <h1 className="font-serif-editorial text-2xl leading-none tracking-tight text-foreground">
+              <h1 className="font-serif-editorial text-2xl font-bold leading-none tracking-tight text-foreground">
                 Wine Cellar
               </h1>
             </div>
@@ -772,8 +774,10 @@ export function PersonalCellarView() {
                         alt={wine.title}
                         aspectClass="aspect-[4/4.3]"
                         forceCutout
+                        pebbleColor={resolveAgingPebbleColor(wine.agingClass, polarity)}
                         paddingClass="p-3"
                       />
+                      <div className="asp-horizon-line mt-2 h-px w-full border-t border-[var(--sys-hairline)]" />
                     </button>
                   ) : (
                     <button
@@ -782,22 +786,22 @@ export function PersonalCellarView() {
                       className="mx-4 mt-4 rounded-xl border border-[var(--gallery-hairline)] bg-[var(--well-surface)] px-4 py-4 flex flex-col justify-between gap-3 text-left cursor-pointer focus-visible:outline-none hover:border-[var(--line-strong)] transition-colors"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.14em] text-muted-foreground">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-[0.1em] text-muted-foreground">
                           <Wine className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
                           <span>{wine.colorStyle ? wine.colorStyle.toUpperCase() : "CELLAR LOG"}</span>
                         </span>
                         {lastEvent && (
-                          <span className="text-[10px] font-mono tabular-nums text-muted-foreground">
+                          <span className="text-xs font-mono tabular-nums text-muted-foreground">
                             {lastEvent.type} · {lastEvent.date}
                           </span>
                         )}
                       </div>
                       <div className="border-t border-[var(--gallery-hairline)] pt-2.5 flex items-baseline justify-between gap-3">
-                        <span className="font-serif-editorial text-sm font-medium text-foreground/90 truncate">
+                        <span className="font-serif-editorial text-sm font-bold text-foreground/90 truncate">
                           {wine.winery || wine.appellation || wine.region || wine.country || wine.title}
                         </span>
                         {wine.vintage && (
-                          <span className="font-serif italic text-sm tabular-nums text-[var(--brand)] shrink-0">
+                          <span className="font-mono font-semibold text-sm tabular-nums text-[var(--brand)] shrink-0">
                             {wine.vintage}
                           </span>
                         )}
@@ -810,7 +814,7 @@ export function PersonalCellarView() {
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         {wine.agingClass ? (
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-foreground/85">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground/85">
                             <span
                               className={`w-1.5 h-1.5 rounded-full ${AGING_DOT_CLASS[wine.agingClass]}`}
                               aria-hidden="true"
@@ -824,7 +828,7 @@ export function PersonalCellarView() {
                           <span />
                         )}
                         {wine.bottleFormatMl !== 750 && (
-                          <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                          <span className="text-xs font-mono tabular-nums text-muted-foreground">
                             {wine.bottleFormatMl} ml
                           </span>
                         )}
@@ -841,10 +845,10 @@ export function PersonalCellarView() {
                         onClick={() => setLightboxCard(wine.card)}
                         className="text-left block w-full cursor-pointer group-hover:text-[var(--brand)] transition-colors duration-150"
                       >
-                        <h2 className="font-serif-editorial text-lg font-medium leading-snug text-foreground">
+                        <h2 className="font-serif-editorial text-lg font-bold leading-snug text-foreground">
                           {wine.title}
                           {wine.vintage ? (
-                            <span className="font-serif italic text-base tabular-nums text-[var(--brand)] ml-1.5">
+                            <span className="font-mono font-semibold text-base tabular-nums text-[var(--brand)] ml-1.5">
                               {wine.vintage}
                             </span>
                           ) : null}
@@ -864,7 +868,7 @@ export function PersonalCellarView() {
                       )}
 
                       {wine.cellarPairings.length > 0 && (
-                        <p className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1 truncate">
+                        <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1 truncate">
                           <UtensilsCrossed className="w-3 h-3 shrink-0 text-[var(--brand)]" aria-hidden="true" />
                           <span className="truncate">{wine.cellarPairings.slice(0, 3).join(" · ")}</span>
                         </p>
@@ -872,12 +876,12 @@ export function PersonalCellarView() {
 
                       {lastEvent && (
                         <div className="mt-1.5 space-y-0.5">
-                          <p className="text-[11px] font-mono text-muted-foreground truncate">
+                          <p className="text-xs font-mono text-muted-foreground truncate">
                             Last: {lastEvent.type} {lastEvent.date}
                             {lastEvent.recipient ? ` → ${lastEvent.recipient}` : ""}
                           </p>
                           {lastEvent.note && (
-                            <p className="text-[11px] text-foreground/75 truncate">
+                            <p className="text-xs text-foreground/75 truncate">
                               {lastEvent.note}
                             </p>
                           )}
@@ -950,7 +954,7 @@ export function PersonalCellarView() {
       <dialog
         ref={eventDialogRef}
         onClose={() => setEventDialog(null)}
-        className="m-auto rounded-2xl border border-border bg-card text-foreground p-0 w-[min(460px,calc(100vw-2rem))] shadow-float backdrop:bg-black/50"
+        className="m-auto rounded-2xl border border-border bg-card text-foreground p-0 w-[min(460px,calc(100vw-2rem))] backdrop:bg-black/60"
       >
         {eventDialog && (
           <form onSubmit={handleSubmitEvent} className="p-5 space-y-4">
@@ -1083,11 +1087,11 @@ export function PersonalCellarView() {
       <dialog
         ref={addDialogRef}
         onClose={() => setAddOpen(false)}
-        className="m-auto rounded-2xl border border-border bg-card text-foreground p-0 w-[min(540px,calc(100vw-2rem))] shadow-float backdrop:bg-black/50"
+        className="m-auto rounded-2xl border border-border bg-card text-foreground p-0 w-[min(540px,calc(100vw-2rem))] backdrop:bg-black/60"
       >
         <form onSubmit={handleCreateWine} className="p-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
-            <h2 className="font-serif-editorial text-xl font-medium">
+            <h2 className="font-serif-editorial text-xl font-bold">
               Add Wine to Cellar
             </h2>
             <button

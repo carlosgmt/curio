@@ -1945,7 +1945,7 @@ export default function Home() {
     <main className="min-h-screen bg-background text-foreground py-8 sm:py-12 px-4 sm:px-6 lg:px-8 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
       {/* < 48px Auto-Hiding Mobile Sticky Gallery Bar */}
       <div
-        className={`md:hidden sticky top-0 z-30 -mx-4 px-4 h-11 mb-3 flex items-center justify-between gap-2 bg-background/95 backdrop-blur-md border-b border-border transition-transform duration-150 ${
+        className={`md:hidden sticky top-0 z-30 -mx-4 px-4 h-11 mb-3 flex items-center justify-between gap-2 bg-background border-b border-border transition-transform duration-150 ${
           mobileBarHidden ? "-translate-y-full focus-within:translate-y-0" : "translate-y-0"
         }`}
       >
@@ -4232,17 +4232,17 @@ export default function Home() {
 
       {/* Floating Dismissable Prompt: Create List for New Type */}
       {newTypePrompt && (
-        <div className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-4 right-4 sm:left-auto sm:right-6 z-50 sm:max-w-sm p-4 rounded-3xl bg-white dark:bg-neutral-900 border border-amber-300/80 dark:border-amber-800/80 shadow-2xl animate-in slide-in-from-bottom-5 duration-300 backdrop-blur-md">
+        <div className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-4 right-4 sm:left-auto sm:right-6 z-50 sm:max-w-sm p-4 rounded-3xl bg-card border border-border animate-in slide-in-from-bottom-5 duration-300">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-400 shrink-0">
+              <div className="w-8 h-8 rounded-2xl bg-[var(--brand-soft)] border border-border flex items-center justify-center text-[var(--brand)] shrink-0">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div>
-                <h4 className="text-xs font-bold text-neutral-900 dark:text-neutral-100">
+                <h4 className="text-xs font-bold text-foreground">
                   New type added: {newTypePrompt.name}
                 </h4>
-                <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
+                <p className="text-xs text-muted-foreground mt-0.5">
                   Would you like to create a dedicated list for your {newTypePrompt.name} saves?
                 </p>
               </div>

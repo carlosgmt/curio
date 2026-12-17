@@ -16,11 +16,15 @@ import {
   Settings,
   Sun,
   X,
+  Zap,
 } from "lucide-react";
 import type { SmartList } from "@/db";
 import { getBoardGlyph } from "@/components/lists/ListTabsBar";
 import { apiFetch } from "@/lib/apiClient";
-import { applyAppearance, readAppearance, type ThemeMode } from "@/lib/theme/appearance";
+import {
+  applyAspectAppearance,
+  type PolarityPreference,
+} from "@/lib/theme/appearance";
 
 export interface CommandPaletteProps {
   isOpen: boolean;
@@ -239,9 +243,8 @@ export function CommandPalette({
       });
     }
 
-    const setTheme = (mode: ThemeMode) => {
-      const { accent } = readAppearance();
-      applyAppearance(mode, accent);
+    const setTheme = (polarity: PolarityPreference) => {
+      applyAspectAppearance({ polarity });
       onClose();
     };
 
@@ -312,23 +315,30 @@ export function CommandPalette({
       {
         id: "action:theme-light",
         section: "Actions",
-        label: "Theme: Light Paper",
+        label: "Theme: Light Litho",
         icon: <Sun className="w-4 h-4 text-muted-foreground" aria-hidden="true" />,
         onSelect: () => setTheme("light"),
       },
       {
         id: "action:theme-dark",
         section: "Actions",
-        label: "Theme: Dark Obsidian",
+        label: "Theme: Dark Basalt",
         icon: <Moon className="w-4 h-4 text-muted-foreground" aria-hidden="true" />,
         onSelect: () => setTheme("dark"),
       },
       {
+        id: "action:theme-neon",
+        section: "Actions",
+        label: "Theme: Neon OLED",
+        icon: <Zap className="w-4 h-4 text-muted-foreground" aria-hidden="true" />,
+        onSelect: () => setTheme("neon"),
+      },
+      {
         id: "action:theme-system",
         section: "Actions",
-        label: "Theme: Follow System",
+        label: "Theme: Auto (System)",
         icon: <Monitor className="w-4 h-4 text-muted-foreground" aria-hidden="true" />,
-        onSelect: () => setTheme("system"),
+        onSelect: () => setTheme("auto"),
       },
     ];
 
@@ -408,7 +418,7 @@ export function CommandPalette({
         }
         pressedOutsideRef.current = false;
       }}
-      className="mt-12 sm:mt-20 mb-auto mx-auto w-[calc(100%-1.5rem)] max-w-xl rounded-2xl bg-card text-foreground border border-[var(--gallery-hairline)] p-0 shadow-[var(--shadow-float)] backdrop:bg-black/50"
+      className="mt-12 sm:mt-20 mb-auto mx-auto w-[calc(100%-1.5rem)] max-w-xl rounded-2xl bg-card text-foreground border border-[var(--gallery-hairline)] p-0 backdrop:bg-black/60"
     >
       <div className="flex items-center gap-2.5 px-4 py-3 border-b border-border">
         <Search className="w-4 h-4 text-[var(--brand)] shrink-0" aria-hidden="true" />
@@ -447,7 +457,7 @@ export function CommandPalette({
             return (
               <React.Fragment key={entry.id}>
                 {showHeader && (
-                  <div className="px-4 pt-2.5 pb-1 text-[10px] font-mono uppercase tracking-[0.12em] text-muted-foreground">
+                  <div className="px-4 pt-2.5 pb-1 text-xs font-mono uppercase tracking-[0.12em] text-muted-foreground">
                     {entry.section}
                   </div>
                 )}
@@ -476,7 +486,7 @@ export function CommandPalette({
                     <div className="min-w-0">
                       <div className="text-sm font-medium truncate">{entry.label}</div>
                       {entry.subtitle && (
-                        <div className="text-[11px] font-mono text-muted-foreground truncate">
+                        <div className="text-xs font-mono text-muted-foreground truncate">
                           {entry.subtitle}
                         </div>
                       )}

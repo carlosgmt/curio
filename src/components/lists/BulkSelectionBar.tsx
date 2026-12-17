@@ -89,7 +89,7 @@ export function BulkSelectionBar({
   return (
     <div
       data-testid="bulk-selection-bar"
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-4xl rounded-2xl bg-card/95 backdrop-blur-md border border-border shadow-[var(--shadow-float)] p-3 flex flex-col gap-2"
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-4xl rounded-2xl bg-card border border-border p-3 flex flex-col gap-2"
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2">

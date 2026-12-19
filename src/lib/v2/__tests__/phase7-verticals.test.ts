@@ -6,6 +6,8 @@ import { applyV2Schema } from "@/db/v2/ddl";
 import { seedV2Defaults } from "@/db/v2/seeds";
 import { handleV2BatchImport, handleV2ClipCapture, handleV2OmniboxCapture } from "@/lib/v2/api/capture";
 import { mapPurchaseHubItemToV2Record } from "@/lib/v2/sync/purchaseHub";
+import { runV2SyncBatch } from "@/lib/v2/sync/engine";
+import { createItem } from "@/lib/v2/items/service";
 import { extractWineFromClip, isWineHost } from "@/lib/enrichment/providers/wines";
 import { parseCellarTrackerCSV, parseVivinoCSV } from "@/lib/importers/wines";
 import { extractDesignFromClip, isDesignHost, resolveDesignObject } from "@/lib/enrichment/providers/design";
@@ -465,5 +467,106 @@ describe("Phase 7 Wave 1 Verticals (Wines, Design/Furniture, Art & Creators)", (
       })
     );
     expect(creatorCardHtml).toContain("designer · Germany");
+  });
+
+  it("7D Sync regression: keeps explicit Books & Media items out of wine heuristic, promotes product→wine, and guards cross-kind facet merges", () => {
+    const bookRec = mapPurchaseHubItemToV2Record({
+      product_id: "prd_book_provini",
+      canonical_name: "Bösch, Robert: Engiadina - Deutsch / Englisch",
+      category: "Books & Media",
+      retailers: "provini",
+    });
+    expect(bookRec.kind).toBe("book");
+
+    const { db, userId } = setupMemoryDb();
+    try {
+      const prod = createItem(db, {
+        ownerId: userId,
+        kind: "product",
+        title: "Viña Tondonia Reserva",
+        stance: "owned",
+      });
+      db.prepare(
+        `INSERT INTO item_observations (id, owner_id, item_id, source_system, ingestion_channel, source_role, external_id)
+         VALUES ('obs-prod-wine', ?, ?, 'purchase_hub', 'sync', 'authoritative_ownership', 'prd_wine_promo')`
+      ).run(userId, prod.item.id);
+
+      const promoRes = runV2SyncBatch(db, userId, {
+        sourceSystem: "purchase_hub",
+        supportsFullSnapshotPrune: false,
+        records: [
+          {
+            sourceSystem: "purchase_hub",
+            externalId: "prd_wine_promo",
+            sourceRole: "authoritative_ownership",
+            kind: "wine",
+            subtype: "wine",
+            silhouette: "tall_portrait",
+            primaryDomain: "cooking",
+            title: "Viña Tondonia Reserva",
+            stance: "owned",
+            facets: { winery: "R. López de Heredia", country: "Spain", region: "Rioja" },
+            privateState: { purchaseHubSyncedQty: 2 },
+          },
+        ],
+      });
+      expect(promoRes.updated).toBe(1);
+      const promoted = db
+        .prepare(`SELECT kind, subtype, silhouette, primary_domain, facets_json, private_state_json FROM items WHERE id = ?`)
+        .get(prod.item.id) as {
+          kind: string;
+          subtype: string;
+          silhouette: string;
+          primary_domain: string;
+          facets_json: string;
+          private_state_json: string;
+        };
+      expect(promoted.kind).toBe("wine");
+      expect(promoted.subtype).toBe("wine");
+      expect(promoted.silhouette).toBe("tall_portrait");
+      expect(promoted.primary_domain).toBe("cooking");
+      expect(JSON.parse(promoted.facets_json)).toEqual({
+        winery: "R. López de Heredia",
+        country: "Spain",
+        region: "Rioja",
+      });
+      expect(JSON.parse(promoted.private_state_json).bottleQty).toBe(2);
+
+      const bookItem = createItem(db, {
+        ownerId: userId,
+        kind: "book",
+        title: "Engiadina",
+        stance: "owned",
+        facets: { pageCount: 240 },
+      });
+      db.prepare(
+        `INSERT INTO item_observations (id, owner_id, item_id, source_system, ingestion_channel, source_role, external_id)
+         VALUES ('obs-book-mismatch', ?, ?, 'purchase_hub', 'sync', 'authoritative_ownership', 'prd_book_mismatch')`
+      ).run(userId, bookItem.item.id);
+
+      const mismatchRes = runV2SyncBatch(db, userId, {
+        sourceSystem: "purchase_hub",
+        supportsFullSnapshotPrune: false,
+        records: [
+          {
+            sourceSystem: "purchase_hub",
+            externalId: "prd_book_mismatch",
+            sourceRole: "authoritative_ownership",
+            kind: "wine",
+            title: "Engiadina",
+            stance: "owned",
+            facets: { winery: "Provini", country: "Switzerland", region: "Graubünden" },
+          },
+        ],
+      });
+      expect(mismatchRes.updated).toBe(1);
+      const bookAfter = db
+        .prepare(`SELECT kind, facets_json FROM items WHERE id = ?`)
+        .get(bookItem.item.id) as { kind: string; facets_json: string };
+      expect(bookAfter.kind).toBe("book");
+      expect(JSON.parse(bookAfter.facets_json)).toEqual({ pageCount: 240 });
+    } finally {
+      db.close();
+    }
   });
 });

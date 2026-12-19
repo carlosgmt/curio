@@ -138,9 +138,20 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
   const isWineAccessory = /\b(glass|glasses|gläser|copa|copas|decanter|opener|corkscrew|sacacorchos|rack|cooler|stopper|aerator)\b/i.test(
     raw.canonical_name ?? ""
   );
+  const isGenericOrFoodCategory =
+    catLower === "" ||
+    catLower === "other" ||
+    catLower === "food & drink" ||
+    catLower === "food and drink" ||
+    catLower === "groceries" ||
+    catLower === "beverages" ||
+    catLower === "drinks" ||
+    catLower === "wine & spirits" ||
+    catLower === "wine and spirits";
   const isWineReceipt =
     catLower === "wine" ||
-    (!isWineAccessory &&
+    (isGenericOrFoodCategory &&
+      !isWineAccessory &&
       (/\b(provini|m[oö]venpick wein|mondovino|coop mondovino|vinoselecci[oó]n|vilaviniteca|vila viniteca|uvinum|lavinia|dec[aá]ntalo|bodeboca|vinello|weinco|vinoteca|flaschenpost|baur au lac vins|bindella|vergani|schuler|wyhus|landolt|manor wein|club del gourmet|denner wein|denner wine|vivino|wine)\b/.test(
         (raw.retailers ?? "").toLowerCase()
       ) ||

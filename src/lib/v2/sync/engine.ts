@@ -539,18 +539,29 @@ export function runV2SyncBatch(
       const nextConsumedCount = Math.max(existingRow.consumed_count, rec.consumedCount ?? 0);
       const nextRating = rec.rating !== undefined && rec.rating !== null ? rec.rating : existingRow.rating;
 
+      const promoteProductKind =
+        !isReferenceOnly &&
+        existingRow.kind === "product" &&
+        rec.kind !== "product" &&
+        !overrides.kind;
+      const effectiveKind: ItemKind = promoteProductKind ? rec.kind : existingRow.kind;
+
       const curFacets = safeJsonParse<Record<string, unknown>>(existingRow.facets_json, {});
       const mergedFacets = isReferenceOnly
         ? curFacets
-        : existingRow.kind === "wine"
-          ? validateFacetsForKind(existingRow.kind, { ...(rec.facets ?? {}), ...curFacets })
-          : validateFacetsForKind(existingRow.kind, { ...curFacets, ...(rec.facets ?? {}) });
+        : promoteProductKind
+          ? validateFacetsForKind(effectiveKind, rec.facets ?? {})
+          : rec.kind !== existingRow.kind
+            ? curFacets
+            : existingRow.kind === "wine"
+              ? validateFacetsForKind(existingRow.kind, { ...(rec.facets ?? {}), ...curFacets })
+              : validateFacetsForKind(existingRow.kind, { ...curFacets, ...(rec.facets ?? {}) });
 
       const curPrivate = safeJsonParse<Record<string, unknown>>(existingRow.private_state_json, {});
       const incomingPrivate: Record<string, unknown> = { ...(rec.privateState ?? {}) };
       let overrideWineConsumption = nextConsumption;
       if (
-        existingRow.kind === "wine" &&
+        effectiveKind === "wine" &&
         typeof incomingPrivate.purchaseHubSyncedQty === "number"
       ) {
         const extractDate = (v: unknown): string | null =>
@@ -610,6 +621,10 @@ export function runV2SyncBatch(
 
       db.prepare(
         `UPDATE items SET
+          kind = ?,
+          subtype = ?,
+          silhouette = ?,
+          primary_domain = ?,
           title = ?,
           summary = ?,
           brand_or_creator = ?,
@@ -642,6 +657,10 @@ export function runV2SyncBatch(
           updated_at = datetime('now')
          WHERE id = ?`
       ).run(
+        effectiveKind,
+        promoteProductKind ? (rec.subtype ?? existingRow.subtype) : existingRow.subtype,
+        promoteProductKind ? (rec.silhouette ?? existingRow.silhouette) : existingRow.silhouette,
+        promoteProductKind ? (rec.primaryDomain ?? existingRow.primary_domain) : existingRow.primary_domain,
         nextTitle,
         nextSummary,
         nextBrand,

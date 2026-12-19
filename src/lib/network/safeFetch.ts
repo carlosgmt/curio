@@ -1,4 +1,6 @@
 import dns from "node:dns";
+import http from "node:http";
+import https from "node:https";
 import net from "node:net";
 
 export interface SafeFetchOptions {
@@ -127,6 +129,120 @@ const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024; // 2MB hard cutoff
 const DEFAULT_MAX_REDIRECTS = 3;
 
+async function pinnedNodeFetch(
+  parsedUrl: URL,
+  ip: string,
+  family: number,
+  options: SafeFetchOptions | undefined,
+  signal: AbortSignal,
+  maxBytes: number
+): Promise<Response> {
+  const isHttps = parsedUrl.protocol === "https:";
+  const mod = isHttps ? https : http;
+  const defaultPort = isHttps ? 443 : 80;
+  const port = parsedUrl.port ? Number(parsedUrl.port) : defaultPort;
+  const hostNoBrackets = parsedUrl.hostname.replace(/^\[|\]$/g, "");
+  const headersObj = new Headers(options?.headers);
+  const reqHeaders: Record<string, string> = {};
+  headersObj.forEach((v, k) => {
+    reqHeaders[k] = v;
+  });
+  reqHeaders.host = parsedUrl.host;
+
+  let bodyBytes: Uint8Array | undefined;
+  if (options?.body !== undefined && options.body !== null) {
+    bodyBytes = new Uint8Array(await new Response(options.body).arrayBuffer());
+  }
+
+  return await new Promise<Response>((resolve, reject) => {
+    let settled = false;
+    const done = (fn: () => void) => {
+      if (!settled) {
+        settled = true;
+        signal.removeEventListener("abort", onAbort);
+        fn();
+      }
+    };
+
+    const req = mod.request(
+      {
+        host: ip,
+        port,
+        family,
+        path: `${parsedUrl.pathname}${parsedUrl.search}`,
+        method: options?.method ?? "GET",
+        headers: reqHeaders,
+        ...(isHttps && !net.isIP(hostNoBrackets) ? { servername: hostNoBrackets } : {}),
+      },
+      (res) => {
+        const resHeaders = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (v === undefined) continue;
+          if (Array.isArray(v)) {
+            for (const item of v) resHeaders.append(k, item);
+          } else {
+            resHeaders.set(k, v);
+          }
+        }
+        const status = res.statusCode ?? 500;
+        const statusText = res.statusMessage ?? "";
+        if (status === 204 || status === 304 || [301, 302, 303, 307, 308].includes(status)) {
+          res.resume();
+          done(() => resolve(new Response(null, { status, statusText, headers: resHeaders })));
+          return;
+        }
+        const contentLength = resHeaders.get("content-length");
+        if (contentLength && parseInt(contentLength, 10) > maxBytes) {
+          res.destroy();
+          done(() =>
+            reject(
+              new Error(
+                `SSRF Protection: Response content-length (${contentLength} bytes) exceeds cutoff of ${maxBytes} bytes.`
+              )
+            )
+          );
+          return;
+        }
+        const chunks: Uint8Array[] = [];
+        let totalBytes = 0;
+        res.on("data", (chunk: Buffer) => {
+          totalBytes += chunk.byteLength;
+          if (totalBytes > maxBytes) {
+            res.destroy();
+            done(() =>
+              reject(new Error(`SSRF Protection: Response body cutoff reached (${maxBytes} bytes exceeded).`))
+            );
+            return;
+          }
+          chunks.push(chunk);
+        });
+        res.on("end", () => {
+          const buffer = new Uint8Array(totalBytes);
+          let offset = 0;
+          for (const c of chunks) {
+            buffer.set(c, offset);
+            offset += c.byteLength;
+          }
+          done(() => resolve(new Response(buffer, { status, statusText, headers: resHeaders })));
+        });
+        res.on("error", (err) => done(() => reject(err)));
+      }
+    );
+
+    const onAbort = () => {
+      req.destroy(signal.reason instanceof Error ? signal.reason : new Error("Request aborted"));
+    };
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+    req.on("error", (err) => done(() => reject(err)));
+    if (bodyBytes) req.write(bodyBytes);
+    req.end();
+  });
+}
+
 /**
  * SSRF-hardened fetch implementation:
  * - DNS resolution & private/loopback/cloud metadata IP blocking
@@ -144,6 +260,7 @@ export async function safeFetch(
   const maxBytes = options?.maxBytes ?? DEFAULT_MAX_BYTES;
   const maxRedirects = options?.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
   const allowedContentTypes = options?.allowedContentTypes ?? DEFAULT_ALLOWED_CONTENT_TYPES;
+  const hasCustomFetch = Boolean(options?.fetchFn);
   const fetchFn = options?.fetchFn ?? fetch;
 
   const controller = new AbortController();
@@ -180,15 +297,23 @@ export async function safeFetch(
         hostname === "localhost" ||
         hostname.endsWith(".localhost") ||
         hostname.endsWith(".local") ||
-        hostname.endsWith(".internal")
+        hostname.endsWith(".internal") ||
+        hostname.endsWith(".home.arpa") ||
+        hostname.endsWith(".ts.net")
       ) {
         throw new Error(`SSRF Protection: Localhost and internal hostnames are blocked (${hostname}).`);
       }
 
-      if (net.isIP(hostname)) {
-        if (isBlockedIP(hostname)) {
+      let pinnedIp = "";
+      let pinnedFamily = 0;
+      const ipLiteral = hostname.replace(/^\[|\]$/g, "");
+      const ipFamily = net.isIP(ipLiteral);
+      if (ipFamily) {
+        if (isBlockedIP(ipLiteral)) {
           throw new Error(`SSRF Protection: Direct IP destination ${hostname} is blocked.`);
         }
+        pinnedIp = ipLiteral;
+        pinnedFamily = ipFamily;
       } else {
         const lookupFn = options?.dnsLookup ?? (async (h: string) => {
           return await dns.promises.lookup(h, { all: true });
@@ -206,15 +331,20 @@ export async function safeFetch(
             );
           }
         }
+        const chosen = addresses.find((r) => (r.family || net.isIP(r.address)) === 4) || addresses[0];
+        pinnedIp = chosen.address;
+        pinnedFamily = chosen.family || net.isIP(pinnedIp) || 4;
       }
 
-      const response = await fetchFn(currentUrl, {
-        method: options?.method ?? "GET",
-        headers: options?.headers,
-        body: options?.body,
-        signal: controller.signal,
-        redirect: "manual",
-      });
+      const response = hasCustomFetch
+        ? await fetchFn(currentUrl, {
+            method: options?.method ?? "GET",
+            headers: options?.headers,
+            body: options?.body,
+            signal: controller.signal,
+            redirect: "manual",
+          })
+        : await pinnedNodeFetch(parsedUrl, pinnedIp, pinnedFamily, options, controller.signal, maxBytes);
 
       // Handle HTTP redirects manually to re-verify destination
       if ([301, 302, 303, 307, 308].includes(response.status)) {

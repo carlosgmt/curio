@@ -39,6 +39,7 @@ export interface PurchaseHubRawItem {
   first_bought?: string | null;
   last_bought?: string | null;
   native_currency?: string | null;
+  latest_unit_price?: number | null;
   total_spent?: number | null;
   total_spent_eur?: number | null;
   warranty_until?: string | null;
@@ -265,10 +266,13 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
     primaryDomain = "kids";
   }
 
-  const pricePaidCents =
-    typeof raw.total_spent === "number" && raw.total_spent > 0
-      ? Math.round(raw.total_spent * 100)
-      : null;
+  const rawUnitPrice =
+    typeof raw.latest_unit_price === "number" && Number.isFinite(raw.latest_unit_price) && raw.latest_unit_price > 0
+      ? raw.latest_unit_price
+      : typeof raw.total_spent === "number" && Number.isFinite(raw.total_spent) && raw.total_spent > 0
+        ? raw.total_spent
+        : null;
+  const pricePaidCents = rawUnitPrice !== null ? Math.round(rawUnitPrice * 100) : null;
 
   const isPriv = isPrivateUrl(raw.source_url);
   const publicUrl = isPriv ? null : normalizePublicUrl(raw.source_url);
@@ -277,10 +281,18 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
     owned: "owned",
     sold: "sold",
     disposed: "retired",
+    lost: "retired",
+    broken: "retired",
     returned: "archived",
     gifted: "archived",
+    other: "archived",
   };
   const stance = stanceMap[(raw.ownership_status ?? "owned").toLowerCase()] ?? "owned";
+
+  const heroImageUrl =
+    raw.image_filename && /^[A-Za-z0-9._-]+$/.test(raw.image_filename.trim())
+      ? `/curio/api/v1/media/purchase-hub/${encodeURIComponent(raw.image_filename.trim())}`
+      : (raw.image_url ?? null);
 
   const incomingBottleQty =
     kind === "wine"
@@ -319,7 +331,7 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
     year,
     primaryDomain,
     domains: primaryDomain ? [primaryDomain] : [],
-    heroImageUrl: raw.image_url ?? null,
+    heroImageUrl,
     canonicalUrl: publicUrl,
     stance,
     ownerScope: mapOwnerScope(raw.owner_scope),
@@ -658,6 +670,7 @@ export async function pushItemEditToPurchaseHub(
     locationLabel?: string | null;
     warrantyUntil?: string | null;
     notes?: string | null;
+    stance?: string;
   },
   opts?: PurchaseHubPushOptions
 ): Promise<boolean> {
@@ -675,6 +688,16 @@ export async function pushItemEditToPurchaseHub(
   if (fields.locationLabel !== undefined) payload.location = fields.locationLabel ?? "";
   if (fields.warrantyUntil !== undefined) payload.warranty_until = fields.warrantyUntil ?? null;
   if (fields.notes !== undefined) payload.notes = fields.notes ?? "";
+  if (fields.stance !== undefined) {
+    const stanceToOwnership: Record<string, string> = {
+      owned: "owned",
+      sold: "sold",
+      retired: "disposed",
+      archived: "other",
+    };
+    const mapped = stanceToOwnership[fields.stance.toLowerCase()];
+    if (mapped) payload.ownership_status = mapped;
+  }
   if (Object.keys(payload).length === 0) return false;
 
   const fetchFn = opts?.fetchFn ?? fetch;

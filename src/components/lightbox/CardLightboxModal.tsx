@@ -1971,7 +1971,7 @@ export function CardLightboxModal({
                 Ownership &amp; Purchase Hub
               </span>
               <a
-                href="/my-stuff/"
+                href={`/my-stuff/item/${encodeURIComponent(String(ext.purchaseHubProductId))}`}
                 target="_blank"
                 rel="noreferrer"
                 className="text-[11px] font-mono text-neutral-600 dark:text-neutral-300 hover:underline"

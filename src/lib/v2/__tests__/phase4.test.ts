@@ -513,4 +513,90 @@ describe("Curio v2 Sync, Provenance & Purchase Hub Manual Flow (Phase 4)", () =>
     expect(chefStub.isPrivateUrl).toBe(true);
     expect(chefStub.canonicalUrl).toBeNull();
   });
+
+  test("Purchase Hub sync prefers local media proxy, unit price, extended statuses, and stance write-back", async () => {
+    // 1. Seed item with an external http hero image URL
+    const initial = mapPurchaseHubItemToV2Record({
+      product_id: "prd_sync_gap_1",
+      canonical_name: "Stoll Kaffee Honduras",
+      category: "Electronics",
+      ownership_status: "owned",
+      total_spent: 496.46,
+      native_currency: "CHF",
+      image_url: "https://cdn.example.com/coffee-old.jpg",
+    });
+    expect(initial.heroImageUrl).toBe("https://cdn.example.com/coffee-old.jpg");
+    expect(initial.pricePaidCents).toBe(49646);
+    runV2SyncBatch(db, ownerId, {
+      sourceSystem: "purchase_hub",
+      supportsFullSnapshotPrune: true,
+      records: [initial],
+    });
+
+    // 2. Re-sync with image_filename + latest_unit_price -> upgrades external URL to local proxy & uses unit price
+    const upgraded = mapPurchaseHubItemToV2Record({
+      product_id: "prd_sync_gap_1",
+      canonical_name: "Stoll Kaffee Honduras",
+      category: "Electronics",
+      ownership_status: "owned",
+      latest_unit_price: 17.0,
+      total_spent: 496.46,
+      native_currency: "CHF",
+      image_filename: "prd_sync_gap_1.jpg",
+      image_url: "https://cdn.example.com/coffee-old.jpg",
+    });
+    expect(upgraded.heroImageUrl).toBe("/curio/api/v1/media/purchase-hub/prd_sync_gap_1.jpg");
+    expect(upgraded.pricePaidCents).toBe(1700);
+    runV2SyncBatch(db, ownerId, {
+      sourceSystem: "purchase_hub",
+      supportsFullSnapshotPrune: true,
+      records: [upgraded],
+    });
+
+    const row = db
+      .prepare(`SELECT id, hero_image_url, price_paid_cents FROM items WHERE title = ?`)
+      .get("Stoll Kaffee Honduras") as { id: string; hero_image_url: string; price_paid_cents: number };
+    expect(row.hero_image_url).toBe("/curio/api/v1/media/purchase-hub/prd_sync_gap_1.jpg");
+    expect(row.price_paid_cents).toBe(1700);
+
+    // 3. Extended ownership_status mappings
+    expect(
+      mapPurchaseHubItemToV2Record({
+        product_id: "prd_lost_1",
+        canonical_name: "Lost Umbrella",
+        ownership_status: "lost",
+      }).stance
+    ).toBe("retired");
+    expect(
+      mapPurchaseHubItemToV2Record({
+        product_id: "prd_broken_1",
+        canonical_name: "Broken Cable",
+        ownership_status: "broken",
+      }).stance
+    ).toBe("retired");
+    expect(
+      mapPurchaseHubItemToV2Record({
+        product_id: "prd_other_1",
+        canonical_name: "Other Item",
+        ownership_status: "other",
+      }).stance
+    ).toBe("archived");
+
+    // 4. Stance write-back forwards ownership_status to Purchase Hub PATCH
+    const captured: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const mockFetch = (async (url: string | URL, init?: RequestInit) => {
+      captured.push({ url: String(url), body: JSON.parse(String(init?.body ?? "{}")) });
+      return new Response(JSON.stringify({ product_id: "prd_sync_gap_1" }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const ok = await pushItemEditToPurchaseHub(
+      db,
+      row.id,
+      { stance: "sold" },
+      { baseUrl: "http://ph.local", fetchFn: mockFetch }
+    );
+    expect(ok).toBe(true);
+    expect(captured).toHaveLength(1);
+    expect(captured[0].body).toEqual({ ownership_status: "sold" });
+  });
 });

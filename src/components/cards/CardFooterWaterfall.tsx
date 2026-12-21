@@ -159,7 +159,7 @@ export function CardFooterWaterfall({
         ? `/closet/#garment-${data.closetId}`
         : "/closet/";
     const purchaseHubTarget = ext.purchaseHubProductId
-      ? `/my-stuff/#product-${ext.purchaseHubProductId}`
+      ? `/my-stuff/item/${encodeURIComponent(String(ext.purchaseHubProductId))}`
       : "/my-stuff/";
     const primaryOwnedHref = isClosetItem ? closetTarget : purchaseHubTarget;
     const primaryOwnedLabel = isClosetItem ? "Open in Closet" : "Open in My Stuff";
@@ -170,7 +170,8 @@ export function CardFooterWaterfall({
       (entity.canonicalUrl &&
       /^https?:\/\//i.test(entity.canonicalUrl) &&
       !entity.canonicalUrl.includes("/closet/#") &&
-      !entity.canonicalUrl.includes("/my-stuff/#")
+      !entity.canonicalUrl.includes("/my-stuff/#") &&
+      !entity.canonicalUrl.includes("/my-stuff/item/")
         ? entity.canonicalUrl
         : null);
 

@@ -323,6 +323,7 @@ export async function handlePatchV2Item(
             locationLabel: data.locationLabel,
             warrantyUntil: data.warrantyUntil,
             notes: data.personalNotes,
+            stance: data.stance,
           },
           opts?.purchaseHubOptions
         );

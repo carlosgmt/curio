@@ -6,121 +6,16 @@ import type { CardData } from "@/components/cards/PolymorphicCard";
 import { QuoteEditor } from "@/components/cards/silhouettes/QuoteEditor";
 import { QuoteAudioPlayer } from "./QuoteAudioPlayer";
 import {
-  computeQuoteAgeLabel,
+  formatQuoteCopyText,
   formatQuoteDateShort,
-  formatQuoteMonthYear,
-  isMatildaSpeakerClient,
+  normalizeQuoteCard,
+  type NormalizedQuoteEntry,
 } from "@/lib/quotes/format";
 
 export interface QuoteTimelineViewProps {
   items: CardData[];
   onQuoteSaved?: () => void;
   onCardClick?: (card: CardData) => void;
-}
-
-interface NormalizedQuoteEntry {
-  card: CardData;
-  id: string;
-  text: string;
-  speaker: string;
-  spokenAt: string;
-  ageLabel: string | null;
-  locationLabel: string;
-  context: string;
-  audioUrl: string | null;
-  audioDurationSec: number | null;
-  capturedBy: string | null;
-  captureChannel: string | null;
-  chapterKey: string;
-  chapterLabel: string;
-}
-
-function normalizeEntry(card: CardData): NormalizedQuoteEntry {
-  const custom = (typeof card.save.userCustomValues === "object" && card.save.userCustomValues) || {};
-  const structured = (typeof card.entity?.coreStructuredData === "object" && card.entity?.coreStructuredData) || {};
-
-  const text = String(
-    custom.text ||
-      custom.quoteText ||
-      structured.quoteText ||
-      card.entity?.summary ||
-      card.save.personalNotes ||
-      card.entity?.title ||
-      ""
-  );
-  const speaker = String(
-    custom.author ||
-      custom.speaker ||
-      structured.speaker ||
-      card.entity?.brandOrCreator ||
-      "Matilda"
-  );
-  const rawDate = String(
-    custom.date ||
-      custom.spokenAt ||
-      structured.spokenAt ||
-      (typeof card.save.createdAt === "string"
-        ? card.save.createdAt.slice(0, 10)
-        : new Date(card.save.createdAt).toISOString().slice(0, 10))
-  );
-  const spokenAt = rawDate.slice(0, 10);
-  const ageLabel =
-    (typeof custom.ageLabel === "string" && custom.ageLabel) ||
-    (typeof structured.ageLabel === "string" && structured.ageLabel) ||
-    (isMatildaSpeakerClient(speaker) ? computeQuoteAgeLabel(spokenAt) : null);
-
-  const locationLabel = String(custom.location || structured.locationLabel || "");
-  const context = String(
-    custom.context ||
-      structured.context ||
-      (card.save.personalNotes && card.save.personalNotes !== text ? card.save.personalNotes : "") ||
-      ""
-  );
-  const audioUrl =
-    typeof custom.audioUrl === "string"
-      ? custom.audioUrl
-      : typeof structured.audioUrl === "string"
-      ? structured.audioUrl
-      : null;
-  const audioDurationSec =
-    typeof custom.audioDurationSec === "number"
-      ? custom.audioDurationSec
-      : typeof structured.audioDurationSec === "number"
-      ? structured.audioDurationSec
-      : null;
-  const capturedBy =
-    typeof custom.capturedBy === "string"
-      ? custom.capturedBy
-      : typeof structured.capturedBy === "string"
-      ? structured.capturedBy
-      : null;
-  const captureChannel =
-    typeof custom.captureChannel === "string"
-      ? custom.captureChannel
-      : typeof structured.captureChannel === "string"
-      ? structured.captureChannel
-      : null;
-
-  const monthKey = /^\d{4}-\d{2}/.test(spokenAt) ? spokenAt.slice(0, 7) : "undated";
-  const monthLabel = formatQuoteMonthYear(spokenAt);
-  const chapterLabel = [ageLabel, monthLabel].filter(Boolean).join(" · ");
-
-  return {
-    card,
-    id: card.save.id,
-    text,
-    speaker,
-    spokenAt,
-    ageLabel,
-    locationLabel,
-    context,
-    audioUrl,
-    audioDurationSec,
-    capturedBy,
-    captureChannel,
-    chapterKey: `${monthKey}|${ageLabel || ""}`,
-    chapterLabel,
-  };
 }
 
 export function QuoteTimelineView({ items, onQuoteSaved, onCardClick }: QuoteTimelineViewProps) {
@@ -149,7 +44,7 @@ export function QuoteTimelineView({ items, onQuoteSaved, onCardClick }: QuoteTim
 
   const chapters = useMemo(() => {
     const entries = items
-      .map(normalizeEntry)
+      .map(normalizeQuoteCard)
       .filter((entry) => (!audioOnly ? true : Boolean(entry.audioUrl)));
 
     entries.sort((a, b) => {
@@ -171,12 +66,7 @@ export function QuoteTimelineView({ items, onQuoteSaved, onCardClick }: QuoteTim
 
   const handleCopy = (e: React.MouseEvent, entry: NormalizedQuoteEntry) => {
     e.stopPropagation();
-    const parts = [entry.speaker, entry.ageLabel, formatQuoteDateShort(entry.spokenAt)]
-      .filter(Boolean)
-      .join(" · ");
-    const tail = [entry.context, entry.locationLabel].filter(Boolean).join(" · ");
-    const full = `"${entry.text}"\n— ${parts}${tail ? `\n${tail}` : ""}`;
-    void navigator.clipboard.writeText(full);
+    void navigator.clipboard.writeText(formatQuoteCopyText(entry));
     setCopiedId(entry.id);
     setTimeout(() => setCopiedId((cur) => (cur === entry.id ? null : cur)), 1800);
   };

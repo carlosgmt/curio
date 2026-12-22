@@ -1,7 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="112" fill="#121110"/>
-  <path d="M96 176V96H176M336 96H416V176M96 336V416H176M336 416H416V336" stroke="#F2EFE9" stroke-width="20" stroke-linecap="square"/>
-  <rect x="150" y="168" width="166" height="28" rx="6" fill="#F2EFE9"/>
-  <rect x="150" y="232" width="286" height="48" rx="8" fill="#4CA382"/>
-  <rect x="150" y="316" width="166" height="28" rx="6" fill="#F2EFE9"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Curio">
+  <defs>
+    <linearGradient id="u4Bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#C88E3E"/>
+      <stop offset="100%" stop-color="#724800"/>
+    </linearGradient>
+    <linearGradient id="u4Folio" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#47AB85"/>
+      <stop offset="100%" stop-color="#2E8262"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#u4Bg)"/>
+  <path d="M 459.54,256.00 C 458.30,281.05 451.72,307.27 441.10,329.66 C 430.48,352.05 414.16,373.59 395.83,390.34 C 377.49,407.10 354.40,420.74 331.10,430.19 C 307.79,439.64 281.70,445.51 256.00,447.06 C 230.30,448.62 202.24,446.99 176.88,439.51 C 151.53,432.03 124.00,419.49 103.86,402.17 C 83.73,384.85 65.33,359.93 56.05,335.57 C 46.77,311.21 44.98,281.25 48.19,256.00 C 51.40,230.75 63.04,205.58 75.30,184.09 C 87.57,162.59 104.09,143.89 121.77,127.03 C 139.45,110.18 159.03,94.41 181.40,82.96 C 203.77,71.50 229.96,61.01 256.00,58.29 C 282.04,55.57 312.50,57.83 337.64,66.64 C 362.77,75.44 388.33,92.32 406.81,111.11 C 425.29,129.90 439.74,155.23 448.53,179.38 C 457.32,203.53 460.78,230.95 459.54,256.00 Z" fill="#FAF9F6"/>
+  <g fill="none" stroke="#624F37" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 118,188 L 118,124 L 182,124"/>
+    <path d="M 330,124 L 394,124 L 394,188"/>
+    <path d="M 118,324 L 118,388 L 182,388"/>
+    <path d="M 330,388 L 394,388 L 394,324"/>
+  </g>
+  <rect x="162" y="176" width="144" height="30" rx="15" fill="#624F37"/>
+  <rect x="162" y="306" width="144" height="30" rx="15" fill="#624F37"/>
+  <rect x="162" y="232" width="248" height="48" rx="24" fill="url(#u4Folio)"/>
 </svg>

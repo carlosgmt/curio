@@ -7,13 +7,15 @@
   "scope": "/curio/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#F2EFE9",
-  "theme_color": "#121110",
+  "background_color": "#FAF9F6",
+  "theme_color": "#C88E3E",
   "categories": ["productivity", "lifestyle"],
   "icons": [
     { "src": "/curio/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/curio/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/curio/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/curio/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/curio/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/curio/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "share_target": {
     "action": "/curio/api/v1/share-target",

@@ -10,6 +10,19 @@ import {
 import { AspectGlyph } from './AspectGlyph';
 import { Button } from './Controls';
 
+function safeMediaUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (/^(\/(?!\/)|\.\/|\.\.\/)/.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return trimmed;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 export interface CardProps {
   tone?: 'low' | 'base' | 'ground';
   className?: string;
@@ -713,6 +726,7 @@ export function MaskedAperture({
   size = 152,
   caption,
   badge,
+  interactive = true,
   children,
 }: {
   seed: string;
@@ -721,6 +735,7 @@ export function MaskedAperture({
   size?: number;
   caption?: ReactNode;
   badge?: AspectGlyphName;
+  interactive?: boolean;
   children?: ReactNode;
 }) {
   const rawId = useId();
@@ -731,29 +746,32 @@ export function MaskedAperture({
   );
 
   return (
-    <div className="asp-masked-aperture">
+    <div className={`asp-masked-aperture${interactive ? ' asp-masked-aperture--interactive' : ''}`}>
       <div style={{ position: 'relative', width: size, height: size }}>
-        <svg width={size} height={size} viewBox="0 0 200 200" role="img" aria-label={alt}>
+        <svg className="lb-mask-svg" width={size} height={size} viewBox="0 0 200 200" role="img" aria-label={alt}>
           <defs>
             <clipPath id={clipId}>
-              <path d={pebble.path} />
+              <path className={interactive ? 'lb-mask-path' : undefined} d={pebble.path} />
             </clipPath>
           </defs>
           <g clipPath={`url(#${clipId})`}>
-            <rect x="0" y="0" width="200" height="200" fill="var(--sys-low)" />
-            {imageUrl ? (
-              <image
-                href={imageUrl}
-                x="0"
-                y="0"
-                width="200"
-                height="200"
-                preserveAspectRatio="xMidYMid slice"
-              />
-            ) : (
-              children
-            )}
+            <g className={interactive ? 'lb-mask-media' : undefined}>
+              <rect x="0" y="0" width="200" height="200" fill="var(--sys-low)" />
+              {imageUrl && safeMediaUrl(imageUrl) ? (
+                <image
+                  href={safeMediaUrl(imageUrl)}
+                  x="0"
+                  y="0"
+                  width="200"
+                  height="200"
+                  preserveAspectRatio="xMidYMid slice"
+                />
+              ) : (
+                children
+              )}
+            </g>
           </g>
+          <path className={interactive ? 'lb-mask-outline' : undefined} d={pebble.path} />
         </svg>
         {badge && (
           <span className="asp-pebble-badge" aria-hidden="true">

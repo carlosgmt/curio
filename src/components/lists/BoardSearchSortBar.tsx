@@ -180,15 +180,15 @@ export function BoardSearchSortBar({
           data-testid="board-search-sort-panel"
           className={
             mode === "collapsible"
-              ? "p-3 rounded-xl bg-card border border-border space-y-2.5 shadow-xs"
+              ? "p-3 rounded-xl bg-card border border-border space-y-2.5"
               : "space-y-3"
           }
         >
           {/* Row 1: Text Filter + Sort Select + Missing Photo + Reset */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[180px] sm:w-56">
+          <div className="asp-view-toolbar">
+            <div className="asp-vt-search-wrap">
               <Search
-                className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+                className="w-3.5 h-3.5 text-muted-foreground shrink-0"
                 aria-hidden="true"
               />
               <input
@@ -197,14 +197,14 @@ export function BoardSearchSortBar({
                 onChange={(e) => onQueryChange(e.target.value)}
                 placeholder={placeholder}
                 aria-label="Filter items"
-                className="w-full pl-8 pr-7 py-1.5 rounded-full border border-border bg-background text-xs text-foreground focus:outline-none focus:border-[var(--brand)] focus:ring-1 focus:ring-[var(--brand)]/25"
+                className="asp-vt-search"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => onQueryChange("")}
                   aria-label="Clear filter"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  className="text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
                 >
                   <X className="w-3 h-3" aria-hidden="true" />
                 </button>
@@ -215,7 +215,7 @@ export function BoardSearchSortBar({
               value={sortBy}
               onChange={(e) => onSortChange(e.target.value as BoardSortKey)}
               aria-label="Sort items"
-              className="px-3 py-1.5 rounded-full border border-border bg-background text-xs font-mono text-foreground focus:outline-none focus:border-[var(--brand)]"
+              className="asp-vt-select font-mono"
             >
               <option value="default">Sort: {defaultSortLabel}</option>
               <option value="newest">Sort: Newest</option>

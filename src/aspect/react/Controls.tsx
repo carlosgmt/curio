@@ -10,6 +10,19 @@ import {
 } from 'react';
 import type { AspectGlyphName } from '../core-math/index';
 import { initMenuKeyboard } from '../ui/index';
+
+function safeUrl(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (/^(\/(?!\/)|\.\/|\.\.\/|\?|#)/.test(trimmed)) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return trimmed;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
 import { AspectGlyph } from './AspectGlyph';
 
 export type ButtonVariant = 'default' | 'primary' | 'secondary' | 'tonal' | 'ghost';
@@ -414,8 +427,8 @@ export function Breadcrumbs({
                 <span className="asp-breadcrumb-current" aria-current="page">
                   {item.label}
                 </span>
-              ) : item.href ? (
-                <a className="asp-breadcrumb-link" href={item.href} onClick={item.onClick}>
+              ) : item.href && safeUrl(item.href) ? (
+                <a className="asp-breadcrumb-link" href={safeUrl(item.href)} onClick={item.onClick}>
                   {item.label}
                 </a>
               ) : (

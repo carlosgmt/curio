@@ -19,6 +19,7 @@ import {
   Zap,
 } from "lucide-react";
 import type { SmartList } from "@/db";
+import { Kbd } from "@/components/ui/kbd";
 import { getBoardGlyph } from "@/components/lists/ListTabsBar";
 import { apiFetch } from "@/lib/apiClient";
 import {
@@ -418,60 +419,56 @@ export function CommandPalette({
         }
         pressedOutsideRef.current = false;
       }}
-      className="mt-12 sm:mt-20 mb-auto mx-auto w-[calc(100%-1.5rem)] max-w-xl rounded-2xl bg-card text-foreground border border-[var(--gallery-hairline)] p-0 backdrop:bg-black/60"
+      className="asp-dialog mt-12 sm:mt-20 mb-auto mx-auto w-[calc(100%-1.5rem)] max-w-xl p-0"
     >
-      <div className="flex items-center gap-2.5 px-4 py-3 border-b border-border">
-        <Search className="w-4 h-4 text-[var(--brand)] shrink-0" aria-hidden="true" />
-        <input
-          ref={inputRef}
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Jump to board, saved item, or action..."
-          aria-label="Jump to board, saved item, or action"
-          className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
-        />
-        {searching && <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />}
-        <button
-          type="button"
-          onClick={() => dialogRef.current?.close()}
-          aria-label="Close command palette"
-          className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition cursor-pointer"
-        >
-          <X className="w-4 h-4" aria-hidden="true" />
-        </button>
-      </div>
+      <div className="asp-cmd-panel">
+        <div className="asp-cmd-input-row">
+          <Search className="w-4 h-4 text-[var(--brand)] shrink-0" aria-hidden="true" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Jump to board, saved item, or action..."
+            aria-label="Jump to board, saved item, or action"
+            className="asp-cmd-input"
+          />
+          {searching && <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />}
+          <button
+            type="button"
+            onClick={() => dialogRef.current?.close()}
+            aria-label="Close command palette"
+            className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary/60 transition cursor-pointer"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
 
-      <div className="max-h-[60dvh] overflow-y-auto overscroll-contain py-2">
-        {entries.length === 0 ? (
-          <div className="py-10 text-center text-xs font-mono text-muted-foreground">
-            {searching ? "Searching archive..." : "No matching boards, saves, or actions."}
-          </div>
-        ) : (
-          entries.map((entry, idx) => {
-            const showHeader = entry.section !== lastRenderedSection;
-            lastRenderedSection = entry.section;
-            const isHighlighted = idx === safeActiveIndex;
+        <div className="asp-cmd-list max-h-[60dvh] overflow-y-auto overscroll-contain">
+          {entries.length === 0 ? (
+            <div className="py-10 text-center text-xs font-mono text-muted-foreground">
+              {searching ? "Searching archive..." : "No matching boards, saves, or actions."}
+            </div>
+          ) : (
+            entries.map((entry, idx) => {
+              const showHeader = entry.section !== lastRenderedSection;
+              lastRenderedSection = entry.section;
+              const isHighlighted = idx === safeActiveIndex;
 
-            return (
-              <React.Fragment key={entry.id}>
-                {showHeader && (
-                  <div className="px-4 pt-2.5 pb-1 text-xs font-mono uppercase tracking-[0.12em] text-muted-foreground">
-                    {entry.section}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onClick={entry.onSelect}
-                  className={`w-full px-4 py-2 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                    isHighlighted
-                      ? "bg-[var(--brand-soft)] text-foreground"
-                      : "text-foreground hover:bg-secondary/50"
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
+              return (
+                <React.Fragment key={entry.id}>
+                  {showHeader && (
+                    <div className="asp-cmd-group px-2 pt-2.5 pb-1 uppercase tracking-[0.12em]">
+                      {entry.section}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={entry.onSelect}
+                    className={`asp-cmd-item${isHighlighted ? " asp-cmd-item--active" : ""}`}
+                  >
                     {entry.heroImageUrl ? (
                       <img
                         src={entry.heroImageUrl}
@@ -483,7 +480,7 @@ export function CommandPalette({
                         {entry.icon}
                       </span>
                     )}
-                    <div className="min-w-0">
+                    <div className="asp-cmd-item-main">
                       <div className="text-sm font-medium truncate">{entry.label}</div>
                       {entry.subtitle && (
                         <div className="text-xs font-mono text-muted-foreground truncate">
@@ -491,22 +488,31 @@ export function CommandPalette({
                         </div>
                       )}
                     </div>
-                  </div>
-                  {entry.count !== undefined && (
-                    <span className="text-[11px] font-mono tabular-nums text-muted-foreground shrink-0">
-                      {entry.count}
-                    </span>
-                  )}
-                </button>
-              </React.Fragment>
-            );
-          })
-        )}
-      </div>
+                    {entry.count !== undefined && (
+                      <span className="text-[11px] font-mono tabular-nums text-muted-foreground shrink-0">
+                        {entry.count}
+                      </span>
+                    )}
+                  </button>
+                </React.Fragment>
+              );
+            })
+          )}
+        </div>
 
-      <div className="px-4 py-2 border-t border-border flex items-center justify-between text-[10px] font-mono text-muted-foreground">
-        <span>↑↓ navigate · ↵ open</span>
-        <span>esc close</span>
+        <div className="px-4 py-2 border-t border-border flex items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5">
+            <Kbd>↑</Kbd>
+            <Kbd>↓</Kbd>
+            <span>navigate</span>
+            <Kbd>↵</Kbd>
+            <span>open</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Kbd>esc</Kbd>
+            <span>close</span>
+          </span>
+        </div>
       </div>
     </dialog>
   );

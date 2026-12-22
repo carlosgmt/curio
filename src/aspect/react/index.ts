@@ -8,4 +8,6 @@ export * from './FormsAndOverlays';
 export * from './LayoutAndViz';
 export * from './ApprovalsAndCarousel';
 export * from './Charts';
+export * from './OperationalPrimitives';
+export * from './ExtendedPrimitives';
 export { canUseAspectTransitions, startAspectTransition, type AspectTransitionOptions } from '../ui/index';

@@ -78,23 +78,8 @@ export function generateFourierPebble(options: {
     });
   }
 
-  let d = `M ${pts[0].x.toFixed(2)},${pts[0].y.toFixed(2)} `;
-  for (let j = 0; j < samples; j++) {
-    const pPrev = pts[(j - 1 + samples) % samples];
-    const pCur = pts[j];
-    const pNext = pts[(j + 1) % samples];
-    const pNext2 = pts[(j + 2) % samples];
-
-    const c1x = pCur.x + (pNext.x - pPrev.x) / 6;
-    const c1y = pCur.y + (pNext.y - pPrev.y) / 6;
-    const c2x = pNext.x - (pNext2.x - pCur.x) / 6;
-    const c2y = pNext.y - (pNext2.y - pCur.y) / 6;
-
-    d += `C ${c1x.toFixed(2)},${c1y.toFixed(2)} ${c2x.toFixed(2)},${c2y.toFixed(2)} ${pNext.x.toFixed(2)},${pNext.y.toFixed(2)} `;
-  }
-
   return {
-    path: d + 'Z',
+    path: catmullRomClosedPath(pts),
     vertices: pts,
     a2,
     a3,
@@ -105,6 +90,127 @@ export function generateFourierPebble(options: {
     wasClamped,
     convexityMetric: 5 * Math.abs(a2) + 10 * Math.abs(a3),
   };
+}
+
+/**
+ * Build a closed Catmull-Rom cubic Bezier SVG path string from ordered contour vertices.
+ */
+export function catmullRomClosedPath(pts: readonly Point2D[]): string {
+  const n = pts.length;
+  if (n < 3) return '';
+  let d = `M ${pts[0].x.toFixed(2)},${pts[0].y.toFixed(2)} `;
+  for (let j = 0; j < n; j++) {
+    const pPrev = pts[(j - 1 + n) % n];
+    const pCur = pts[j];
+    const pNext = pts[(j + 1) % n];
+    const pNext2 = pts[(j + 2) % n];
+    const c1x = pCur.x + (pNext.x - pPrev.x) / 6;
+    const c1y = pCur.y + (pNext.y - pPrev.y) / 6;
+    const c2x = pNext.x - (pNext2.x - pCur.x) / 6;
+    const c2y = pNext.y - (pNext2.y - pCur.y) / 6;
+    d += `C ${c1x.toFixed(2)},${c1y.toFixed(2)} ${c2x.toFixed(2)},${c2y.toFixed(2)} ${pNext.x.toFixed(2)},${pNext.y.toFixed(2)} `;
+  }
+  return d + 'Z';
+}
+
+/**
+ * Sample a centered superellipse squircle contour (p=6.5 resting card shape).
+ */
+export function superellipseRing(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  p = 6.5,
+  samples = 32
+): Point2D[] {
+  const safeP = Math.max(1, p);
+  const pts: Point2D[] = [];
+  for (let j = 0; j < samples; j++) {
+    const theta = (j / samples) * Math.PI * 2;
+    const c = Math.cos(theta);
+    const s = Math.sin(theta);
+    const scale = Math.pow(
+      Math.pow(Math.abs(c), safeP) + Math.pow(Math.abs(s), safeP),
+      -1 / safeP
+    );
+    pts.push({ x: cx + rx * scale * c, y: cy + ry * scale * s });
+  }
+  return pts;
+}
+
+export interface SuperellipseFourierResult {
+  vertices: Point2D[];
+  path: string;
+  a2: number;
+  a3: number;
+  phi2: number;
+  phi3: number;
+}
+
+/**
+ * Modulate a rounded superellipse base (p=3.6) with Aspect's odd-harmonic Fourier radius
+ * so rectangular flagship tiles morph organically across all 4 edges without corner clipping.
+ */
+export function superellipseFourierRing(options: {
+  seed: string;
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  p?: number;
+  a2?: number;
+  a3?: number;
+  samples?: number;
+}): SuperellipseFourierResult {
+  const { seed, cx, cy, rx, ry, p = 3.6, a2 = 0.044, a3 = 0.028, samples = 32 } = options;
+  const meta = generateFourierPebble({ seed, cx, cy, rx, ry, a2, a3, samples });
+  const safeP = Math.max(1, p);
+  const vertices: Point2D[] = [];
+  for (let j = 0; j < samples; j++) {
+    const theta = (j / samples) * Math.PI * 2;
+    const c = Math.cos(theta);
+    const s = Math.sin(theta);
+    const sqScale = Math.pow(
+      Math.pow(Math.abs(c), safeP) + Math.pow(Math.abs(s), safeP),
+      -1 / safeP
+    );
+    const fourier =
+      1 +
+      meta.a2 * Math.cos(2 * theta + meta.phi2) +
+      meta.a3 * Math.cos(3 * theta + meta.phi3);
+    const factor = sqScale * fourier;
+    vertices.push({ x: cx + rx * factor * c, y: cy + ry * factor * s });
+  }
+  return {
+    vertices,
+    path: catmullRomClosedPath(vertices),
+    a2: meta.a2,
+    a3: meta.a3,
+    phi2: meta.phi2,
+    phi3: meta.phi3,
+  };
+}
+
+/**
+ * Linearly interpolate between matched resting squircle and Fourier pebble vertex rings
+ * (t clamped to [0, 1]) and return the closed Catmull-Rom SVG path.
+ */
+export function morphSquircleToFourierPebble(
+  sqPts: readonly Point2D[],
+  pbPts: readonly Point2D[],
+  t: number
+): string {
+  const clamped = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0));
+  const count = Math.min(sqPts.length, pbPts.length);
+  const lerped: Point2D[] = [];
+  for (let i = 0; i < count; i++) {
+    lerped.push({
+      x: sqPts[i].x + (pbPts[i].x - sqPts[i].x) * clamped,
+      y: sqPts[i].y + (pbPts[i].y - sqPts[i].y) * clamped,
+    });
+  }
+  return catmullRomClosedPath(lerped);
 }
 
 /**

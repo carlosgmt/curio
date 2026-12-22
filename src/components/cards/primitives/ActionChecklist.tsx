@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Check } from "lucide-react";
+import { generateFourierPebble } from "@/aspect/core-math";
 
 export interface ChecklistItem {
   id: string;
@@ -31,35 +32,55 @@ export function ActionChecklist({ items, onToggle, className = "" }: ActionCheck
   };
 
   return (
-    <div data-testid="action-checklist" className={`flex flex-col gap-1.5 ${className}`}>
+    <div
+      data-testid="action-checklist"
+      role="group"
+      aria-label="Action checklist"
+      className={`asp-checklist ${className}`}
+    >
       {items.map((item) => {
         const isChecked = internalState[item.id] ?? !!item.checked;
+        const pb = generateFourierPebble({
+          seed: `chk-${item.id}`,
+          cx: 14,
+          cy: 14,
+          rx: 12,
+          ry: 11.5,
+          samples: 20,
+        });
         return (
-          <div
+          <button
             key={item.id}
+            type="button"
+            role="checkbox"
+            aria-checked={isChecked}
             data-testid={`checklist-item-${item.id}`}
             onClick={() => handleToggle(item.id)}
-            className="flex items-center gap-2.5 p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800/60 cursor-pointer transition select-none group"
+            className="asp-checklist-item"
           >
-            <div
-              className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${
-                isChecked
-                  ? "bg-emerald-600 border-emerald-600 text-white"
-                  : "border-neutral-300 dark:border-neutral-700 group-hover:border-neutral-400"
-              }`}
-            >
-              {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
-            </div>
-            <span
-              className={`text-xs transition-colors ${
-                isChecked
-                  ? "line-through text-neutral-400 dark:text-neutral-500"
-                  : "text-neutral-800 dark:text-neutral-200"
-              }`}
-            >
-              {item.label}
+            <span className="asp-checklist-pebble" aria-hidden="true">
+              <svg className="chk-bg" viewBox="0 0 28 28">
+                <path
+                  d={pb.path}
+                  fill={isChecked ? "var(--sem-succ)" : "transparent"}
+                  stroke={isChecked ? "var(--sem-succ)" : "var(--sys-ink-sec)"}
+                  strokeWidth="1.6"
+                />
+              </svg>
+              {isChecked && (
+                <span
+                  style={{
+                    position: "relative",
+                    zIndex: 1,
+                    color: "var(--sem-succ-ink, #FAF9F6)",
+                  }}
+                >
+                  <Check className="w-3 h-3 stroke-[3]" />
+                </span>
+              )}
             </span>
-          </div>
+            <span className="asp-checklist-label">{item.label}</span>
+          </button>
         );
       })}
     </div>

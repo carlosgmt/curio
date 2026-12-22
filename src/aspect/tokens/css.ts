@@ -3,6 +3,8 @@ import {
   compileEarthPalette,
   compileSpring,
   compileTheme,
+  sanitizeHarmony,
+  sanitizeSeedHex,
   type CompiledTheme,
   type HarmonyMode,
   type Polarity,
@@ -148,8 +150,8 @@ export function compileCssBundle(params: {
   seedHex?: string;
   harmony?: HarmonyMode;
 } = {}): string {
-  const seedHex = params.seedHex ?? '#1D3E2F';
-  const harmony = params.harmony ?? 'thermal';
+  const seedHex = sanitizeSeedHex(params.seedHex, '#1D3E2F');
+  const harmony = sanitizeHarmony(params.harmony, 'thermal');
   const polarities: Polarity[] = ['light', 'dark', 'neon'];
 
   let darkBody = '';

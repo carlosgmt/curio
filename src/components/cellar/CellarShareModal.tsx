@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, Lock, Share2, X } from "lucide-react";
 import { apiFetch } from "@/lib/apiClient";
 import type { CellarWineView } from "@/lib/v2/api/cellar";
@@ -20,6 +20,7 @@ const TTL_OPTIONS: Array<{ label: string; value: number | null }> = [
 ];
 
 export function CellarShareModal({ wine, onClose }: CellarShareModalProps) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [tier, setTier] = useState<ShareTier>("home");
   const [ttl, setTtl] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -38,13 +39,14 @@ export function CellarShareModal({ wine, onClose }: CellarShareModalProps) {
   }, [wine?.id]);
 
   useEffect(() => {
-    if (!wine) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [wine, busy, onClose]);
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (wine && !dialog.open) {
+      dialog.showModal();
+    } else if (!wine && dialog.open) {
+      dialog.close();
+    }
+  }, [wine]);
 
   if (!wine) return null;
 
@@ -153,191 +155,206 @@ export function CellarShareModal({ wine, onClose }: CellarShareModalProps) {
     onClose();
   };
 
+  const tierSegStyle = (active: boolean): React.CSSProperties => ({
+    flexDirection: "column",
+    alignItems: "flex-start",
+    whiteSpace: "normal",
+    textAlign: "left",
+    padding: "10px 12px",
+    flexShrink: 0,
+    ...(active
+      ? {
+          background: "var(--p-900-wash, var(--p-900))",
+          color: "var(--p-900-ink)",
+          borderRadius: "14px",
+        }
+      : {}),
+  });
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="cellar-share-title"
+      className="asp-dialog w-full max-w-md overflow-hidden p-0"
+      style={{ margin: "auto" }}
+      onCancel={(e) => {
+        if (busy) {
+          e.preventDefault();
+        }
+      }}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !busy) onClose();
+        if (e.target === dialogRef.current && !busy) dialogRef.current.close();
       }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="cellar-share-title"
-        className="w-full max-w-md rounded-2xl border border-border bg-card text-foreground overflow-hidden"
-      >
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-border">
-          <div>
-            <h3 id="cellar-share-title" className="text-base font-semibold tracking-tight">
-              Share bottle
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-              {wine.title}
-              {wine.vintage ? ` · ${wine.vintage}` : ""}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close share modal"
-            className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-border">
+        <div>
+          <h3 id="cellar-share-title" className="text-base font-semibold tracking-tight">
+            Share bottle
+          </h3>
+          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
+            {wine.title}
+            {wine.vintage ? ` · ${wine.vintage}` : ""}
+          </p>
         </div>
-
-        <div className="p-5 space-y-4">
-          <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Audience
-            </div>
-            <div className="space-y-2" role="radiogroup" aria-label="Share audience">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={tier === "home"}
-                onClick={() => selectTier("home")}
-                className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors cursor-pointer ${
-                  tier === "home"
-                    ? "border-[var(--brand)] bg-[var(--brand)]/10"
-                    : "border-border bg-background hover:bg-muted/50"
-                }`}
-              >
-                <div className="text-xs font-semibold">Home (Tailscale)</div>
-                <div className="text-[11px] text-muted-foreground">data.carlosgmt.com · 1-tap private link</div>
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={tier === "public"}
-                onClick={() => selectTier("public")}
-                className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors cursor-pointer ${
-                  tier === "public"
-                    ? "border-[var(--brand)] bg-[var(--brand)]/10"
-                    : "border-border bg-background hover:bg-muted/50"
-                }`}
-              >
-                <div className="text-xs font-semibold">Anyone with the link</div>
-                <div className="text-[11px] text-muted-foreground">s.carlosgmt.com · reviewed in CoS</div>
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={tier === "gated"}
-                onClick={() => selectTier("gated")}
-                className={`w-full text-left px-3 py-2.5 rounded-xl border transition-colors cursor-pointer ${
-                  tier === "gated"
-                    ? "border-[var(--brand)] bg-[var(--brand)]/10"
-                    : "border-border bg-background hover:bg-muted/50"
-                }`}
-              >
-                <div className="text-xs font-semibold">Named people (email code)</div>
-                <div className="text-[11px] text-muted-foreground">s.carlosgmt.com · email OTP in CoS</div>
-              </button>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Expires
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {TTL_OPTIONS.map((opt) => {
-                const disabled = tier !== "home" && opt.value === null;
-                return (
-                  <button
-                    key={String(opt.value)}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => setTtl(opt.value)}
-                    className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
-                      ttl === opt.value
-                        ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                        : "bg-background border-border text-foreground hover:bg-muted/50"
-                    } ${disabled ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex items-start gap-2 px-3 py-2 rounded-xl border border-border bg-muted/40 text-[11px] text-muted-foreground">
-            <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-            <span>Never shared: purchase prices, cellar location/stock, drinking log notes.</span>
-          </div>
-
-          {error && (
-            <div className="px-3 py-2 rounded-xl border border-red-500/40 bg-red-500/10 text-xs text-red-400">
-              {error}
-            </div>
-          )}
-
-          {result && (
-            <div className="p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
-                <Check className="w-3.5 h-3.5" />
-                <span>{copied ? "Link ready · copied to clipboard" : "Link ready"}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  readOnly
-                  value={result.url}
-                  onFocus={(e) => e.currentTarget.select()}
-                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-background border border-border font-mono text-[11px]"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleCopy(result.url)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-card text-xs hover:bg-muted cursor-pointer"
-                >
-                  <Copy className="w-3 h-3" /> {copied ? "Copied" : "Copy"}
-                </button>
-                <a
-                  href={result.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-card text-xs hover:bg-muted"
-                >
-                  <ExternalLink className="w-3 h-3" /> Open
-                </a>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-border bg-muted/25">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-          >
-            Close
-          </button>
-          {tier === "home" ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleCreateHome}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
-            >
-              <Share2 className="w-3.5 h-3.5" />
-              <span>{busy ? "Creating..." : result ? "Create new link" : "Create link"}</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleOpenCos}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span>Open in CoS</span>
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close share modal"
+          className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
-    </div>
+
+      <div className="asp-share-sheet p-5">
+        <div className="space-y-2">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Audience
+          </div>
+          <div
+            className="asp-share-tiers"
+            style={{ flexDirection: "column", flexShrink: 0 }}
+            role="radiogroup"
+            aria-label="Share audience"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={tier === "home"}
+              onClick={() => selectTier("home")}
+              className="asp-share-seg"
+              style={tierSegStyle(tier === "home")}
+            >
+              <span className="text-xs font-semibold">Home (Tailscale)</span>
+              <span className="text-[11px] opacity-80">data.carlosgmt.com · 1-tap private link</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={tier === "public"}
+              onClick={() => selectTier("public")}
+              className="asp-share-seg"
+              style={tierSegStyle(tier === "public")}
+            >
+              <span className="text-xs font-semibold">Anyone with the link</span>
+              <span className="text-[11px] opacity-80">s.carlosgmt.com · reviewed in CoS</span>
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={tier === "gated"}
+              onClick={() => selectTier("gated")}
+              className="asp-share-seg"
+              style={tierSegStyle(tier === "gated")}
+            >
+              <span className="text-xs font-semibold">Named people (email code)</span>
+              <span className="text-[11px] opacity-80">s.carlosgmt.com · email OTP in CoS</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Expires
+          </div>
+          <div className="asp-share-ttl" style={{ flexShrink: 0 }} role="group" aria-label="Expiration">
+            {TTL_OPTIONS.map((opt) => {
+              const disabled = tier !== "home" && opt.value === null;
+              return (
+                <button
+                  key={String(opt.value)}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={ttl === opt.value}
+                  onClick={() => setTtl(opt.value)}
+                  className={`asp-share-seg${disabled ? " opacity-40 cursor-not-allowed" : ""}`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-start gap-2 px-3 py-2 rounded-xl border border-border bg-muted/40 text-[11px] text-muted-foreground">
+          <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+          <span>Never shared: purchase prices, cellar location/stock, drinking log notes.</span>
+        </div>
+
+        {error && (
+          <div className="px-3 py-2 rounded-xl border border-red-500/40 bg-red-500/10 text-xs text-red-400">
+            {error}
+          </div>
+        )}
+
+        {result && (
+          <div className="p-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+              <Check className="w-3.5 h-3.5" />
+              <span>{copied ? "Link ready · copied to clipboard" : "Link ready"}</span>
+            </div>
+            <div className="asp-share-link-row">
+              <input
+                type="text"
+                readOnly
+                value={result.url}
+                onFocus={(e) => e.currentTarget.select()}
+                className="asp-share-url bg-transparent border-none outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => handleCopy(result.url)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-card text-xs hover:bg-muted cursor-pointer shrink-0${
+                  copied ? " asp-copied-pop" : ""
+                }`}
+              >
+                <Copy className="w-3 h-3" /> {copied ? "Copied" : "Copy"}
+              </button>
+              <a
+                href={result.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-card text-xs hover:bg-muted shrink-0"
+              >
+                <ExternalLink className="w-3 h-3" /> Open
+              </a>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-end gap-2 px-5 py-3.5 border-t border-border bg-muted/25">
+        <button
+          type="button"
+          onClick={onClose}
+          className="px-3 py-1.5 rounded-lg text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+        >
+          Close
+        </button>
+        {tier === "home" ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleCreateHome}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 disabled:opacity-50 transition-opacity cursor-pointer"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>{busy ? "Creating..." : result ? "Create new link" : "Create link"}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleOpenCos}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Open in CoS</span>
+          </button>
+        )}
+      </div>
+    </dialog>
   );
 }

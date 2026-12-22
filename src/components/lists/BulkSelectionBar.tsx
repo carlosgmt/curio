@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import {
   Archive,
   ArrowRightLeft,
@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import type { SmartList } from "@/db";
+import { generateFourierPebble } from "@/aspect/core-math";
 import { apiFetch } from "@/lib/apiClient";
 
 export interface BulkSelectionBarProps {
@@ -56,6 +57,20 @@ export function BulkSelectionBar({
     }
   }, [targetBoardId, assignableBoards]);
 
+  const sealGradId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const sealPebble = useMemo(
+    () =>
+      generateFourierPebble({
+        seed: "bulk-seal-p",
+        cx: 24,
+        cy: 24,
+        rx: 21,
+        ry: 20,
+        samples: 24,
+      }),
+    []
+  );
+
   useEffect(() => {
     setConfirmDelete(false);
   }, [selectedIds.length]);
@@ -89,18 +104,38 @@ export function BulkSelectionBar({
   return (
     <div
       data-testid="bulk-selection-bar"
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-4xl rounded-2xl bg-card border border-border p-3 flex flex-col gap-2"
+      role="region"
+      aria-label="Bulk selection actions"
+      className="asp-bulk-bar bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] max-w-4xl"
+      style={{ position: "fixed", flexDirection: "column", alignItems: "stretch" }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
-          <span className="px-2.5 py-1 rounded-full text-xs font-mono tabular-nums bg-[var(--brand)] text-[var(--brand-foreground)] font-medium">
+        <div className="asp-bulk-left">
+          <span className="asp-bulk-seal" aria-hidden="true">
+            <svg
+              viewBox="0 0 48 48"
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+            >
+              <defs>
+                <linearGradient id={`bulk-seal-${sealGradId}`} x1="10%" y1="10%" x2="90%" y2="90%">
+                  <stop offset="0%" stopColor="var(--p-500, #395C45)" />
+                  <stop offset="100%" stopColor="var(--earth-ochre, #C88E3E)" />
+                </linearGradient>
+              </defs>
+              <path d={sealPebble.path} fill={`url(#bulk-seal-${sealGradId})`} />
+            </svg>
+            <span style={{ position: "relative", zIndex: 1, color: "#FAF9F6" }}>
+              {selectedIds.length}
+            </span>
+          </span>
+          <span className="text-xs font-mono tabular-nums font-semibold">
             {selectedIds.length} selected
           </span>
           {selectedIds.length < totalVisibleCount && (
             <button
               type="button"
               onClick={onSelectAll}
-              className="text-xs font-mono text-muted-foreground hover:text-foreground underline underline-offset-4 cursor-pointer"
+              className="asp-bulk-btn"
             >
               Select all ({totalVisibleCount})
             </button>
@@ -109,24 +144,24 @@ export function BulkSelectionBar({
             type="button"
             onClick={onClearSelection}
             aria-label="Cancel selection"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-mono text-muted-foreground hover:text-foreground hover:bg-secondary/60 cursor-pointer"
+            className="asp-bulk-btn"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Cancel</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="asp-bulk-actions">
           {assignableBoards.length > 0 && (
             <div className="inline-flex items-center gap-1">
               <select
                 value={targetBoardId}
                 onChange={(e) => setTargetBoardId(e.target.value)}
                 aria-label="Choose destination board"
-                className="max-w-[130px] px-2.5 py-1 rounded-full border border-border bg-card text-xs font-mono text-foreground"
+                className="asp-bulk-btn max-w-[140px] pr-2"
               >
                 {assignableBoards.map((b) => (
-                  <option key={b.id} value={b.id}>
+                  <option key={b.id} value={b.id} className="bg-card text-foreground">
                     {b.title}
                   </option>
                 ))}
@@ -135,9 +170,9 @@ export function BulkSelectionBar({
                 type="button"
                 disabled={busy || !targetBoardId}
                 onClick={() => void runBulk({ action: "add_to_board", boardId: targetBoardId })}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border text-foreground hover:border-[var(--brand)]/50 cursor-pointer disabled:opacity-50"
+                className="asp-bulk-btn disabled:opacity-50"
               >
-                <FolderPlus className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
+                <FolderPlus className="w-3 h-3" aria-hidden="true" />
                 <span>Add</span>
               </button>
               {canMoveToSelectedBoard && activeBoardId && (
@@ -153,9 +188,9 @@ export function BulkSelectionBar({
                     })
                   }
                   title={`Move from ${activeBoardTitle || "current board"} to selected board`}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border text-foreground hover:border-[var(--brand)]/50 cursor-pointer disabled:opacity-50"
+                  className="asp-bulk-btn disabled:opacity-50"
                 >
-                  <ArrowRightLeft className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
+                  <ArrowRightLeft className="w-3 h-3" aria-hidden="true" />
                   <span>Move</span>
                 </button>
               )}
@@ -169,9 +204,9 @@ export function BulkSelectionBar({
               disabled={busy}
               onClick={() => void runBulk({ action: "remove_from_board", boardId: activeBoardId })}
               title={`Remove from ${activeBoardTitle || "this board"}`}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border text-foreground hover:border-[var(--brand)]/50 cursor-pointer disabled:opacity-50"
+              className="asp-bulk-btn disabled:opacity-50"
             >
-              <FolderMinus className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
+              <FolderMinus className="w-3 h-3" aria-hidden="true" />
               <span>Remove</span>
             </button>
           )}
@@ -186,25 +221,22 @@ export function BulkSelectionBar({
                 void runBulk({ action: "set_stance", stance: val });
               }
             }}
-            className="px-2.5 py-1 rounded-full border border-border bg-card text-xs font-mono text-foreground cursor-pointer disabled:opacity-50"
+            className="asp-bulk-btn disabled:opacity-50"
           >
-            <option value="">Status…</option>
-            <option value="owned">Mark Owned</option>
-            <option value="wishlist">Mark Wishlist</option>
-            <option value="saved_ref">Mark Saved</option>
+            <option value="" className="bg-card text-foreground">Status…</option>
+            <option value="owned" className="bg-card text-foreground">Mark Owned</option>
+            <option value="wishlist" className="bg-card text-foreground">Mark Wishlist</option>
+            <option value="saved_ref" className="bg-card text-foreground">Mark Saved</option>
           </select>
 
           <button
             type="button"
             disabled={busy}
+            aria-pressed={showTagInput}
             onClick={() => setShowTagInput((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border cursor-pointer disabled:opacity-50 ${
-              showTagInput
-                ? "bg-[var(--brand-soft)] border-[var(--brand)]/40 text-[var(--brand)]"
-                : "bg-card border-border text-foreground hover:border-[var(--brand)]/50"
-            }`}
+            className="asp-bulk-btn disabled:opacity-50"
           >
-            <Tag className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
+            <Tag className="w-3 h-3" aria-hidden="true" />
             <span>Tag</span>
           </button>
 
@@ -213,9 +245,9 @@ export function BulkSelectionBar({
             data-testid="bulk-archive-btn"
             disabled={busy}
             onClick={() => void runBulk({ action: "archive" })}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border text-foreground hover:border-[var(--brand)]/50 cursor-pointer disabled:opacity-50"
+            className="asp-bulk-btn disabled:opacity-50"
           >
-            <Archive className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
+            <Archive className="w-3 h-3" aria-hidden="true" />
             <span>Archive</span>
           </button>
 
@@ -224,7 +256,7 @@ export function BulkSelectionBar({
               type="button"
               disabled={busy}
               onClick={() => void runBulk({ action: "delete" })}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-mono bg-destructive text-white cursor-pointer disabled:opacity-50"
+              className="asp-bulk-btn asp-bulk-btn--danger asp-bulk-btn--armed disabled:opacity-50"
             >
               {busy ? (
                 <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
@@ -238,7 +270,7 @@ export function BulkSelectionBar({
               type="button"
               disabled={busy}
               onClick={() => setConfirmDelete(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-destructive/30 text-destructive hover:bg-destructive/10 cursor-pointer disabled:opacity-50"
+              className="asp-bulk-btn asp-bulk-btn--danger disabled:opacity-50"
             >
               <Trash2 className="w-3 h-3" aria-hidden="true" />
               <span>Delete</span>
@@ -248,8 +280,11 @@ export function BulkSelectionBar({
       </div>
 
       {showTagInput && (
-        <div className="pt-2 border-t border-border/70 flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center p-0.5 rounded-full bg-background border border-border text-[11px] font-mono">
+        <div
+          className="pt-2 flex flex-wrap items-center gap-2"
+          style={{ borderTop: "1px solid color-mix(in srgb, currentColor 22%, transparent)" }}
+        >
+          <div className="inline-flex items-center p-0.5 rounded-full bg-background border border-border text-[11px] font-mono text-foreground">
             <button
               type="button"
               onClick={() => setTagMode("add")}
@@ -299,7 +334,7 @@ export function BulkSelectionBar({
             <button
               type="submit"
               disabled={busy || !tagInput.trim()}
-              className="p-1.5 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer disabled:opacity-50"
+              className="p-1.5 rounded-full bg-background text-foreground cursor-pointer disabled:opacity-50"
               aria-label={tagMode === "add" ? "Apply tag" : "Remove tag"}
             >
               <Check className="w-3 h-3" aria-hidden="true" />
@@ -319,7 +354,8 @@ export function BulkSelectionBar({
                       tag: t,
                     })
                   }
-                  className="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-mono bg-background border border-border text-muted-foreground hover:text-foreground hover:border-[var(--brand)]/50 cursor-pointer"
+                  className="asp-bulk-btn shrink-0"
+                  style={{ minHeight: "26px", padding: "0 10px", fontSize: "11px" }}
                 >
                   {tagMode === "add" ? "+" : "−"} #{t}
                 </button>

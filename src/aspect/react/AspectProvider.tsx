@@ -79,7 +79,19 @@ export function AspectProvider({
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  const resolvedPolarity: Polarity = polarity === 'auto' ? (systemDark ? 'dark' : 'light') : polarity;
+  const safeSeedHex = typeof seedHex === 'string' && /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(seedHex.trim())
+    ? seedHex.trim()
+    : '#1D3E2F';
+  const safeHarmony: HarmonyMode =
+    harmony === 'thermal' || harmony === 'complementary' || harmony === 'split' || harmony === 'triadic' || harmony === 'analogous'
+      ? harmony
+      : 'thermal';
+  const resolvedPolarity: Polarity =
+    polarity === 'light' || polarity === 'dark' || polarity === 'neon'
+      ? polarity
+      : systemDark
+        ? 'dark'
+        : 'light';
   const resolvedWght = displayWght ?? serifWght;
 
   const { theme, rawVars, cssVars } = useMemo((): {
@@ -87,10 +99,10 @@ export function AspectProvider({
     rawVars: Record<string, string>;
     cssVars: CSSProperties;
   } => {
-    const t = compileTheme({ seedHex, polarity: resolvedPolarity, harmony });
+    const t = compileTheme({ seedHex: safeSeedHex, polarity: resolvedPolarity, harmony: safeHarmony });
     const vars = themeToCssVars(t, { serifSoft, serifWght: resolvedWght });
     return { theme: t, rawVars: vars, cssVars: vars as unknown as CSSProperties };
-  }, [seedHex, resolvedPolarity, harmony, serifSoft, resolvedWght]);
+  }, [safeSeedHex, resolvedPolarity, safeHarmony, serifSoft, resolvedWght]);
 
   useEffect(() => {
     if (!mountOnRoot || typeof document === 'undefined') return;

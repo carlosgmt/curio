@@ -423,6 +423,15 @@ export function getAspectGlyphPath(
   return compileCustomGlyph(buildSkeleton(name), { ...options, seed: name });
 }
 
+function escapeXmlAttr(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
 export function renderAspectGlyphSvg(
   name: AspectGlyphName,
   options: GlyphCompileOptions & {
@@ -432,11 +441,13 @@ export function renderAspectGlyphSvg(
     label?: string;
   } = {}
 ): string {
-  const size = options.size ?? 20;
-  const color = options.color ?? 'currentColor';
-  const cls = options.className ? ` class="${options.className}"` : '';
+  const size = typeof options.size === 'number' && Number.isFinite(options.size) && options.size > 0
+    ? options.size
+    : 20;
+  const color = escapeXmlAttr(options.color ?? 'currentColor');
+  const cls = options.className ? ` class="${escapeXmlAttr(options.className)}"` : '';
   const a11y = options.label
-    ? ` role="img" aria-label="${options.label}"`
+    ? ` role="img" aria-label="${escapeXmlAttr(options.label)}"`
     : ' aria-hidden="true"';
   const d = getAspectGlyphPath(name, options);
   return `<svg width="${size}" height="${size}" viewBox="0 0 32 32" fill="${color}"${cls}${a11y}><path d="${d}" /></svg>`;

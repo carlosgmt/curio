@@ -668,14 +668,40 @@ export function compileSurfaces(polarity: Polarity, _H0?: number): SurfacePalett
   };
 }
 
+export function sanitizeSeedHex(raw: unknown, fallback = '#1D3E2F'): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  const m6 = /^#?([0-9a-fA-F]{6})$/.exec(trimmed);
+  if (m6) return `#${m6[1].toUpperCase()}`;
+  const m3 = /^#?([0-9a-fA-F]{3})$/.exec(trimmed);
+  if (m3) {
+    const [r, g, b] = m3[1].toUpperCase();
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return fallback;
+}
+
+export function sanitizePolarity(raw: unknown, fallback: Polarity = 'light'): Polarity {
+  if (raw === 'light' || raw === 'dark' || raw === 'neon') return raw;
+  return fallback;
+}
+
+export function sanitizeHarmony(raw: unknown, fallback: HarmonyMode = 'thermal'): HarmonyMode {
+  if (typeof raw === 'string' && Object.prototype.hasOwnProperty.call(HARMONY_CONFIG, raw)) {
+    return raw as HarmonyMode;
+  }
+  return fallback;
+}
+
 export function compileTheme(params: {
   seedHex: string;
   polarity?: Polarity;
   harmony?: HarmonyMode;
 }): CompiledTheme {
-  const polarity: Polarity = params.polarity ?? 'light';
-  const harmony: HarmonyMode = params.harmony ?? 'thermal';
-  const seedOklch = hexToOklch(params.seedHex);
+  const polarity: Polarity = sanitizePolarity(params.polarity, 'light');
+  const harmony: HarmonyMode = sanitizeHarmony(params.harmony, 'thermal');
+  const safeSeedHex = sanitizeSeedHex(params.seedHex, '#1D3E2F');
+  const seedOklch = hexToOklch(safeSeedHex);
   const H0 = seedOklch.H;
   const C0 = Math.max(0.03, seedOklch.C);
 
@@ -766,7 +792,7 @@ export function compileTheme(params: {
   return {
     polarity,
     harmony,
-    seedHex: params.seedHex.toUpperCase(),
+    seedHex: safeSeedHex,
     seedOklch,
     cBase,
     cta,

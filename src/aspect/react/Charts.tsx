@@ -23,8 +23,17 @@ const PIGMENT_CHART_PALETTE = [
   'var(--chart-pigment-5, #D8C2A8)',
 ] as const;
 
+const SAFE_CSS_COLOR_RE =
+  /^(?:#[0-9a-fA-F]{3,8}|var\(--[a-zA-Z0-9-]+\)|rgba?\([0-9.,%\s/]+\)|oklch\([0-9.,%\s/]+\))$/;
+
+function sanitizeCssColor(raw: string | undefined, fallback = 'var(--p-500)'): string {
+  if (!raw) return fallback;
+  const trimmed = raw.trim();
+  return SAFE_CSS_COLOR_RE.test(trimmed) ? trimmed : fallback;
+}
+
 function resolvePaletteColor(tone: ChartTone, idx: number, override?: string): string {
-  if (override) return override;
+  if (override) return sanitizeCssColor(override);
   const list = tone === 'ground' || tone === 'tint' ? CHART_PALETTE : PIGMENT_CHART_PALETTE;
   return list[idx % list.length];
 }
@@ -662,8 +671,8 @@ export function TonalDonutChart({
   const activePebbleFill = activeSlice
     ? activeSlice.tintFill ??
       (isDarkGround
-        ? `color-mix(in srgb, ${activeSlice.fill} 26%, #1B1B18)`
-        : `color-mix(in srgb, ${activeSlice.fill} 22%, var(--sys-ground))`)
+        ? `color-mix(in srgb, ${sanitizeCssColor(activeSlice.fill)} 26%, #1B1B18)`
+        : `color-mix(in srgb, ${sanitizeCssColor(activeSlice.fill)} 22%, var(--sys-ground))`)
     : isDarkGround
       ? 'rgba(250, 249, 246, 0.14)'
       : tone === 'tint'
@@ -776,7 +785,7 @@ export function TonalDonutChart({
           {slices.map((sl) => {
             const pillBg = isDarkGround
               ? 'rgba(250, 249, 246, 0.14)'
-              : `color-mix(in srgb, ${sl.fill} 16%, var(--sys-ground))`;
+              : `color-mix(in srgb, ${sanitizeCssColor(sl.fill)} 16%, var(--sys-ground))`;
             return (
               <button
                 key={sl.id}

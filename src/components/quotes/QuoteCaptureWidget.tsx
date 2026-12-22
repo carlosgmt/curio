@@ -60,6 +60,7 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
   const [phase, setPhase] = useState<"idle" | "recording" | "extracting" | "review" | "saving" | "saved">("idle");
   const [seconds, setSeconds] = useState(0);
   const [language, setLanguage] = useState<"auto" | "es" | "en" | "de">("auto");
+  const [keepAudio, setKeepAudio] = useState(false);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [gpsStatus, setGpsStatus] = useState<"idle" | "locating" | "ready" | "off">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +76,10 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const keepAudioRef = useRef(false);
+  keepAudioRef.current = keepAudio;
+  const didAutostartRef = useRef(false);
+  const abortingRef = useRef(false);
 
   const requestGps = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -127,6 +132,14 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
     };
     window.addEventListener("online", onOnline);
 
+    if (variant === "standalone" && !didAutostartRef.current) {
+      const autostart = new URLSearchParams(window.location.search).get("autostart");
+      if (autostart === "1") {
+        didAutostartRef.current = true;
+        void startRecording({ silentError: true });
+      }
+    }
+
     return () => {
       window.removeEventListener("online", onOnline);
       if (timerRef.current) clearInterval(timerRef.current);
@@ -156,6 +169,7 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
       audioBlob: blob,
       audioMime: mime || "audio/webm",
       audioExt: extForMime(mime),
+      keepAudio: keepAudioRef.current,
       language: language !== "auto" ? language : undefined,
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
@@ -187,6 +201,7 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
       const file = new File([blob], `quote${extForMime(mime)}`, { type: mime || "audio/webm" });
       form.append("audio", file);
       form.append("mode", "extract");
+      form.append("keepAudio", keepAudioRef.current ? "1" : "0");
       form.append("captureChannel", variant === "inline" ? "voice_inline" : "voice_pwa");
       if (language !== "auto") form.append("language", language);
       if (coords) {
@@ -219,10 +234,12 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
     }
   };
 
-  const startRecording = async () => {
+  const startRecording = async (opts?: { silentError?: boolean }) => {
     setError(null);
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setError("Microphone recording is unavailable in this browser.");
+      if (!opts?.silentError) {
+        setError("Microphone recording is unavailable in this browser.");
+      }
       return;
     }
     try {
@@ -234,10 +251,18 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
         : new MediaRecorder(stream);
       recorderRef.current = recorder;
       chunksRef.current = [];
+      abortingRef.current = false;
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
       };
       recorder.onstop = () => {
+        if (abortingRef.current) {
+          abortingRef.current = false;
+          chunksRef.current = [];
+          stopTracks();
+          setPhase("idle");
+          return;
+        }
         const finalMime = recorder.mimeType || mime || "audio/webm";
         const blob = new Blob(chunksRef.current, { type: finalMime });
         stopTracks();
@@ -253,7 +278,9 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
       timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000);
     } catch (err: unknown) {
       stopTracks();
-      setError(err instanceof Error ? err.message : "Microphone permission denied");
+      if (!opts?.silentError) {
+        setError(err instanceof Error ? err.message : "Microphone permission denied");
+      }
       setPhase("idle");
     }
   };
@@ -263,6 +290,20 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
     if (rec && rec.state !== "inactive") {
       rec.stop();
     } else {
+      stopTracks();
+      setPhase("idle");
+    }
+  };
+
+  const discardRecording = () => {
+    abortingRef.current = true;
+    setError(null);
+    const rec = recorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      rec.stop();
+    } else {
+      abortingRef.current = false;
+      chunksRef.current = [];
       stopTracks();
       setPhase("idle");
     }
@@ -450,6 +491,28 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
             />
             <button
               type="button"
+              onClick={() => setKeepAudio((v) => !v)}
+              aria-pressed={keepAudio}
+              title="Save Matilda's actual voice recording"
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-mono border shrink-0 cursor-pointer transition-colors ${
+                keepAudio
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-background text-muted-foreground border-border hover:text-foreground"
+              }`}
+            >
+              <span>{keepAudio ? "Keep audio" : "Text only"}</span>
+            </button>
+            {phase === "recording" && (
+              <button
+                type="button"
+                onClick={discardRecording}
+                className="px-3 py-1.5 rounded-full text-xs font-medium border border-border bg-background text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
+              >
+                Discard
+              </button>
+            )}
+            <button
+              type="button"
               onClick={requestGps}
               className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-mono bg-background border border-border text-muted-foreground shrink-0 cursor-pointer"
               title="Refresh GPS location"
@@ -527,10 +590,19 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
                 className="px-2.5 py-1.5 rounded-xl bg-background border border-border text-xs text-foreground"
               />
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-mono text-muted-foreground tabular-nums">
-                {[draftAge, draft.audioDurationSec ? formatAudioTime(draft.audioDurationSec) : null].filter(Boolean).join(" · ")}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground tabular-nums">
+                <span>{[draftAge, draft.audioDurationSec ? formatAudioTime(draft.audioDurationSec) : null].filter(Boolean).join(" · ")}</span>
+                {draft.audioUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setDraft({ ...draft, audioUrl: null, audioDurationSec: null })}
+                    className="px-2 py-0.5 rounded-full border border-border bg-secondary text-foreground hover:border-[var(--brand)]/50 cursor-pointer"
+                  >
+                    Audio kept · Drop
+                  </button>
+                )}
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -621,23 +693,49 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
             <p className="text-xs text-muted-foreground">
               Auto-captures date, Matilda&apos;s age &amp; GPS
             </p>
+            {phase === "recording" && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={discardRecording}
+                  className="px-3.5 py-1 rounded-full text-xs font-medium border border-border bg-background text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                >
+                  Discard
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="flex items-center gap-1 p-0.5 rounded-full border border-border bg-background">
-            {(["auto", "es", "en", "de"] as const).map((lang) => (
-              <button
-                key={lang}
-                type="button"
-                onClick={() => setLanguage(lang)}
-                className={`px-2.5 py-1 rounded-full text-xs font-mono uppercase cursor-pointer transition-colors ${
-                  language === lang
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {lang}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="flex items-center gap-1 p-0.5 rounded-full border border-border bg-background">
+              {(["auto", "es", "en", "de"] as const).map((lang) => (
+                <button
+                  key={lang}
+                  type="button"
+                  onClick={() => setLanguage(lang)}
+                  className={`px-2.5 py-1 rounded-full text-xs font-mono uppercase cursor-pointer transition-colors ${
+                    language === lang
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {lang}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setKeepAudio((v) => !v)}
+              aria-pressed={keepAudio}
+              title="Save Matilda's actual voice recording"
+              className={`px-3 py-1 rounded-full text-xs font-mono border cursor-pointer transition-colors ${
+                keepAudio
+                  ? "bg-primary text-primary-foreground border-primary"
+                  : "bg-background text-muted-foreground border-border hover:text-foreground"
+              }`}
+            >
+              {keepAudio ? "Keep audio" : "Text only"}
+            </button>
           </div>
 
           <div className="flex flex-wrap justify-center gap-1.5">
@@ -656,9 +754,20 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
       {mode === "voice" && phase === "review" && draft && (
         <form onSubmit={saveDraft} className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-secondary border border-border text-foreground">
-              Extracted · {draft.language ? draft.language.toUpperCase() : "whisper.cpp"}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-secondary border border-border text-foreground">
+                Extracted · {draft.language ? draft.language.toUpperCase() : "whisper.cpp"}
+              </span>
+              {draft.audioUrl && (
+                <button
+                  type="button"
+                  onClick={() => setDraft({ ...draft, audioUrl: null, audioDurationSec: null })}
+                  className="text-xs font-mono px-2.5 py-0.5 rounded-full border border-border bg-background text-foreground hover:border-[var(--brand)]/50 cursor-pointer"
+                >
+                  Audio kept · Drop
+                </button>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => {
@@ -736,13 +845,26 @@ export function QuoteCaptureWidget({ variant, onCaptured }: QuoteCaptureWidgetPr
             </label>
           </div>
 
-          <button
-            type="submit"
-            disabled={!draft.quoteText.trim()}
-            className="w-full py-2.5 rounded-full text-sm font-medium bg-primary text-primary-foreground cursor-pointer disabled:opacity-40"
-          >
-            Save to M said
-          </button>
+          <div className="flex items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(null);
+                setError(null);
+                setPhase("idle");
+              }}
+              className="px-4 py-2.5 rounded-full text-sm font-medium border border-border bg-background text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
+            >
+              Discard
+            </button>
+            <button
+              type="submit"
+              disabled={!draft.quoteText.trim()}
+              className="flex-1 py-2.5 rounded-full text-sm font-medium bg-primary text-primary-foreground cursor-pointer disabled:opacity-40"
+            >
+              Save to M said
+            </button>
+          </div>
         </form>
       )}
 

@@ -208,4 +208,30 @@ describe("Curio v2 Matilda Quotes (M said)", () => {
       db.close();
     }
   });
+
+  test("omits audioUrl and audioDurationSec when capturing text-only quote", () => {
+    const { db, userId } = setupMemoryDb();
+    try {
+      const res = handleV2CaptureQuote(db, userId, {
+        quoteText: "Mamá, el cielo es azul de día",
+        spokenAt: "2026-12-22",
+        locationLabel: "Home · Zürich",
+        city: "Zürich",
+        capturedBy: "Carlos",
+        captureChannel: "voice_pwa",
+      });
+      const details = getItemDetails(db, res.body.entity_id)!;
+      const facets = JSON.parse(details.item.facets_json) as Record<string, unknown>;
+      expect(facets.audioUrl).toBeUndefined();
+      expect(facets.audioDurationSec).toBeUndefined();
+
+      const card = toLegacyCardProjectionFromDetails(details);
+      const custom = card.save.userCustomValues as Record<string, unknown>;
+      expect(custom.audioUrl).toBeUndefined();
+      expect(custom.audioDurationSec).toBeUndefined();
+      expect(custom.text).toBe("Mamá, el cielo es azul de día");
+    } finally {
+      db.close();
+    }
+  });
 });

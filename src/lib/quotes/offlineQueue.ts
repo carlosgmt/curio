@@ -6,6 +6,7 @@ export interface PendingQuoteItem {
   audioBlob?: Blob;
   audioMime?: string;
   audioExt?: string;
+  keepAudio?: boolean;
   quoteText?: string;
   context?: string;
   speaker?: string;
@@ -115,6 +116,7 @@ export async function flushPendingQuotes(
         });
         form.append("audio", file);
         form.append("mode", "save");
+        form.append("keepAudio", item.keepAudio ? "1" : "0");
         form.append("spokenAt", item.spokenAt);
         form.append("captureChannel", item.captureChannel || "voice_pwa");
         if (item.language) form.append("language", item.language);

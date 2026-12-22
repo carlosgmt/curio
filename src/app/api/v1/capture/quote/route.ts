@@ -78,6 +78,8 @@ export async function POST(req: NextRequest) {
       const capturedBy = String(formData.get("capturedBy") || "").trim() || defaultCapturedBy;
       const captureChannel = String(formData.get("captureChannel") || "voice_pwa").trim();
       const languageHint = String(formData.get("language") || "").trim().toLowerCase() || undefined;
+      const keepAudioRaw = String(formData.get("keepAudio") || "").trim().toLowerCase();
+      const shouldKeepAudio = keepAudioRaw === "1" || keepAudioRaw === "true";
 
       if (!audioFile || typeof audioFile !== "object" || audioFile.size === 0) {
         return NextResponse.json({ error: "Missing audio file" }, { status: 400 });
@@ -88,13 +90,18 @@ export async function POST(req: NextRequest) {
       const result = await transcribeAudio(rawBytes, mimeType, {
         filename: audioFile.name || undefined,
         language: languageHint,
-        transcodeM4a: true,
+        transcodeM4a: shouldKeepAudio,
         timeoutMs: 45000,
       });
 
-      const archiveBytes = result.m4aBuffer ?? rawBytes;
-      const archiveExt = result.m4aBuffer ? ".m4a" : safeAudioExtension(audioFile.name, mimeType);
-      const audioUrl = await archiveQuoteAudio(archiveBytes, archiveExt);
+      let audioUrl: string | null = null;
+      let audioDurationSec: number | null = null;
+      if (shouldKeepAudio) {
+        const archiveBytes = result.m4aBuffer ?? rawBytes;
+        const archiveExt = result.m4aBuffer ? ".m4a" : safeAudioExtension(audioFile.name, mimeType);
+        audioUrl = await archiveQuoteAudio(archiveBytes, archiveExt);
+        audioDurationSec = result.durationSeconds ?? null;
+      }
 
       const extracted = await extractStructuredQuote(result.text, {
         nowIso: todayIsoDate(),
@@ -128,7 +135,7 @@ export async function POST(req: NextRequest) {
             locationLabel: resolvedLoc.locationLabel,
             city: resolvedLoc.city ?? null,
             audioUrl,
-            audioDurationSec: result.durationSeconds ?? null,
+            audioDurationSec,
             transcriptRaw: result.text,
             language: language ?? null,
           },
@@ -143,7 +150,7 @@ export async function POST(req: NextRequest) {
         locationLabel: resolvedLoc.locationLabel,
         city: resolvedLoc.city,
         audioUrl,
-        audioDurationSec: result.durationSeconds ?? null,
+        audioDurationSec,
         transcriptRaw: result.text,
         capturedBy,
         captureChannel,
@@ -190,6 +197,13 @@ export async function POST(req: NextRequest) {
         ? body.spokenAt
         : "";
 
+    const keepAudioAllowed = body.keepAudio !== false;
+    const savedAudioUrl =
+      keepAudioAllowed && typeof body.audioUrl === "string" && body.audioUrl.trim()
+        ? body.audioUrl.trim()
+        : null;
+    const savedAudioDurationSec = savedAudioUrl ? parseOptionalNumber(body.audioDurationSec) : null;
+
     const saved = handleV2CaptureQuote(sqlite, user.id, {
       quoteText: skipExtract ? rawQuoteText : extracted.quoteText,
       context: explicitContext || extracted.context,
@@ -197,8 +211,8 @@ export async function POST(req: NextRequest) {
       speaker: explicitSpeaker || extracted.speaker || "Matilda",
       locationLabel: resolvedLoc.locationLabel,
       city: (typeof body.city === "string" && body.city.trim()) || resolvedLoc.city,
-      audioUrl: typeof body.audioUrl === "string" && body.audioUrl.trim() ? body.audioUrl.trim() : null,
-      audioDurationSec: parseOptionalNumber(body.audioDurationSec),
+      audioUrl: savedAudioUrl,
+      audioDurationSec: savedAudioDurationSec,
       transcriptRaw: typeof body.transcriptRaw === "string" ? body.transcriptRaw : null,
       capturedBy:
         typeof body.capturedBy === "string" && body.capturedBy.trim()

@@ -68,12 +68,14 @@ export async function POST(req: NextRequest) {
     let url = "";
     let uploadedImageUrl: string | null = null;
     let sharedAudioFile: File | null = null;
+    let shouldKeepSharedAudio = false;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
       title = ((formData.get("title") as string) || "").trim();
       text = ((formData.get("text") as string) || "").trim();
       url = ((formData.get("url") as string) || "").trim();
+      shouldKeepSharedAudio = String(formData.get("keepAudio") || "").trim() === "1";
       const audioCandidate = (formData.get("audio") || formData.get("file")) as File | null;
       const imageCandidate = (formData.get("image") || formData.get("file")) as File | null;
 
@@ -120,21 +122,26 @@ export async function POST(req: NextRequest) {
       const mimeType = sharedAudioFile.type || "audio/ogg";
       const result = await transcribeAudio(rawBytes, mimeType, {
         filename: sharedAudioFile.name || "voice.opus",
-        transcodeM4a: true,
+        transcodeM4a: shouldKeepSharedAudio,
         timeoutMs: 45000,
       });
 
-      const mediaBase = process.env.MEDIA_PATH || join(process.cwd(), "data", "media");
-      const quotesDir = join(mediaBase, "quotes");
-      await mkdir(quotesDir, { recursive: true });
-      const fileExt = result.m4aBuffer
-        ? ".m4a"
-        : AUDIO_SHARE_EXTS.has(extname(sharedAudioFile.name || "").toLowerCase())
-        ? extname(sharedAudioFile.name).toLowerCase()
-        : ".opus";
-      const filename = `quote-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${fileExt}`;
-      await writeFile(join(quotesDir, filename), result.m4aBuffer ?? rawBytes);
-      const audioUrl = `/curio/api/v1/media/quotes/${filename}`;
+      let audioUrl: string | null = null;
+      let audioDurationSec: number | null = null;
+      if (shouldKeepSharedAudio) {
+        const mediaBase = process.env.MEDIA_PATH || join(process.cwd(), "data", "media");
+        const quotesDir = join(mediaBase, "quotes");
+        await mkdir(quotesDir, { recursive: true });
+        const fileExt = result.m4aBuffer
+          ? ".m4a"
+          : AUDIO_SHARE_EXTS.has(extname(sharedAudioFile.name || "").toLowerCase())
+          ? extname(sharedAudioFile.name).toLowerCase()
+          : ".opus";
+        const filename = `quote-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${fileExt}`;
+        await writeFile(join(quotesDir, filename), result.m4aBuffer ?? rawBytes);
+        audioUrl = `/curio/api/v1/media/quotes/${filename}`;
+        audioDurationSec = result.durationSeconds ?? null;
+      }
 
       const extracted = await extractStructuredQuote(result.text, { nowIso: todayIsoDate() });
       const resolvedLoc = await resolveQuoteLocation({ locationHint: extracted.locationHint });
@@ -146,7 +153,7 @@ export async function POST(req: NextRequest) {
         locationLabel: resolvedLoc.locationLabel,
         city: resolvedLoc.city,
         audioUrl,
-        audioDurationSec: result.durationSeconds ?? null,
+        audioDurationSec,
         transcriptRaw: result.text,
         capturedBy: user.displayName || user.username,
         captureChannel: "whatsapp_share",

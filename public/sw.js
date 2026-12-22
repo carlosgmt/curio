@@ -1,7 +1,7 @@
 // Curio service worker — minimal app-shell caching. Served from /curio/sw.js (scope /curio/).
-const CACHE_NAME = "curio-shell-v5";
+const CACHE_NAME = "curio-shell-v6";
 const BASE = "/curio";
-const PRECACHE = [`${BASE}/manifest.webmanifest`, `${BASE}/icon-192.png`, `${BASE}/icon-512.png`, `${BASE}/apple-touch-icon.png`];
+const PRECACHE = [`${BASE}/`, `${BASE}/m-said/capture`, `${BASE}/manifest.webmanifest`, `${BASE}/icon-192.png`, `${BASE}/icon-512.png`, `${BASE}/apple-touch-icon.png`];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(PRECACHE)).catch(() => {}));
@@ -23,18 +23,27 @@ self.addEventListener("fetch", (event) => {
   // Never cache or intercept API traffic.
   if (url.pathname.startsWith(`${BASE}/api/`) || url.pathname.startsWith("/api/")) return;
 
-  // Navigations: network-first, fall back to cached shell if offline.
+  // Navigations: network-first, fall back to cached route or main shell if offline.
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req)
         .then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(`${BASE}/`, copy));
+            const isRoot = url.pathname === `${BASE}/` || url.pathname === BASE;
+            caches.open(CACHE_NAME).then((c) => {
+              c.put(url.pathname, copy.clone());
+              if (isRoot) c.put(`${BASE}/`, copy);
+            });
           }
           return res;
         })
-        .catch(() => caches.match(`${BASE}/`).then((r) => r || Response.error()))
+        .catch(() =>
+          caches
+            .match(url.pathname)
+            .then((r) => r || caches.match(`${BASE}/`))
+            .then((r) => r || Response.error())
+        )
     );
     return;
   }

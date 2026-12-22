@@ -21,7 +21,9 @@ services:
       - PURCHASE_HUB_API_URL=http://host.docker.internal:8760
       - CHEF_API_URL=http://host.docker.internal:8720
       - OLLAMA_BASE_URL=http://host.docker.internal:11434/v1
-      - REBUILD_VERSION=39
+      - WHISPER_URL=http://host.docker.internal:8786/inference
+      - MATILDA_DOB=2024-06-03
+      - REBUILD_VERSION=40
       - TAVILY_API_KEY=${TAVILY_API_KEY:-}
     env_file:
       - ${SECRETS_PATH:-/secrets}/curio.env

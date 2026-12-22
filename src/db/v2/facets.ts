@@ -361,6 +361,18 @@ export const noteFacetsSchema = z
     quoteText: z.string().optional(),
     sourceWork: z.string().optional(),
     spokenAt: z.string().optional(),
+    speaker: z.string().optional(),
+    context: z.string().optional(),
+    locationLabel: z.string().optional(),
+    city: z.string().optional(),
+    ageLabel: z.string().optional(),
+    ageMonths: z.number().nonnegative().optional(),
+    audioUrl: z.string().optional(),
+    audioDurationSec: z.number().nonnegative().optional(),
+    transcriptRaw: z.string().optional(),
+    capturedBy: z.string().optional(),
+    captureChannel: z.string().optional(),
+    language: z.string().optional(),
     specs: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();

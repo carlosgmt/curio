@@ -9,6 +9,8 @@ export interface QuoteEditorValues {
   author: string;
   date: string;
   work: string;
+  location?: string;
+  context?: string;
 }
 
 export interface QuoteEditorProps {
@@ -26,10 +28,30 @@ export function quoteTitleFrom(text: string): string {
   return t.length > 60 ? `${t.slice(0, 59).trimEnd()}…` : t;
 }
 
-const QUOTE_KEYS = ["text", "quote_text", "quoteText", "author", "speaker", "date", "year", "era", "work", "source", "publication"];
+const QUOTE_KEYS = [
+  "text",
+  "quote_text",
+  "quoteText",
+  "author",
+  "speaker",
+  "date",
+  "spokenAt",
+  "year",
+  "era",
+  "work",
+  "source",
+  "publication",
+  "location",
+  "locationLabel",
+  "context",
+];
 
 export function QuoteEditor({ saveId, initial, existingCustom = {}, onSaved, onCancel }: QuoteEditorProps) {
-  const [values, setValues] = useState<QuoteEditorValues>(initial);
+  const [values, setValues] = useState<QuoteEditorValues>({
+    ...initial,
+    location: initial.location ?? "",
+    context: initial.context ?? "",
+  });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
@@ -37,6 +59,8 @@ export function QuoteEditor({ saveId, initial, existingCustom = {}, onSaved, onC
   useEffect(() => {
     textRef.current?.focus();
   }, []);
+
+  const isIsoDate = !values.date || /^\d{4}-\d{2}-\d{2}$/.test(values.date.trim());
 
   const save = async () => {
     if (saving || !values.text.trim()) return;
@@ -51,6 +75,8 @@ export function QuoteEditor({ saveId, initial, existingCustom = {}, onSaved, onC
       customValues.author = values.author.trim();
       if (values.date.trim()) customValues.date = values.date.trim();
       if (values.work.trim()) customValues.work = values.work.trim();
+      if ((values.location ?? "").trim()) customValues.location = (values.location ?? "").trim();
+      if ((values.context ?? "").trim()) customValues.context = (values.context ?? "").trim();
       const privateTitle = quoteTitleFrom(values.text);
 
       const res = await apiFetch(`/api/v1/saves/${saveId}`, {
@@ -80,7 +106,7 @@ export function QuoteEditor({ saveId, initial, existingCustom = {}, onSaved, onC
   };
 
   const field =
-    "w-full text-sm px-3 py-2 rounded-xl bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:ring-1 focus:ring-neutral-400 text-neutral-900 dark:text-neutral-100";
+    "w-full text-xs sm:text-sm px-3 py-2 rounded-xl bg-background border border-border focus:outline-none focus:ring-1 focus:ring-[var(--brand)] text-foreground";
 
   return (
     <div
@@ -89,56 +115,77 @@ export function QuoteEditor({ saveId, initial, existingCustom = {}, onSaved, onC
       onClick={(e) => e.stopPropagation()}
       onKeyDown={onKeyDown}
     >
-      <label className="block">
-        <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">Quote</span>
+      <label className="block space-y-1">
+        <span className="text-xs font-mono text-muted-foreground">Quote</span>
         <textarea
           ref={textRef}
-          rows={4}
+          rows={3}
           value={values.text}
           onChange={(e) => setValues({ ...values, text: e.target.value })}
-          className={`${field} font-serif italic leading-relaxed`}
+          className={`${field} font-serif-editorial leading-relaxed`}
         />
       </label>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <label className="block">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">Author</span>
+        <label className="block space-y-1">
+          <span className="text-xs font-mono text-muted-foreground">Speaker / Author</span>
           <input
             value={values.author}
             onChange={(e) => setValues({ ...values, author: e.target.value })}
             className={field}
           />
         </label>
-        <label className="block">
-          <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">Date (optional)</span>
+        <label className="block space-y-1">
+          <span className="text-xs font-mono text-muted-foreground">Date</span>
           <input
+            type={isIsoDate ? "date" : "text"}
             value={values.date}
             onChange={(e) => setValues({ ...values, date: e.target.value })}
+            className={`${field} font-mono tabular-nums`}
+          />
+        </label>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <label className="block space-y-1">
+          <span className="text-xs font-mono text-muted-foreground">Location</span>
+          <input
+            value={values.location ?? ""}
+            onChange={(e) => setValues({ ...values, location: e.target.value })}
+            placeholder="Home · Zürich"
+            className={field}
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-xs font-mono text-muted-foreground">Context</span>
+          <input
+            value={values.context ?? ""}
+            onChange={(e) => setValues({ ...values, context: e.target.value })}
+            placeholder="Bedtime chat"
             className={field}
           />
         </label>
       </div>
-      <label className="block">
-        <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">Work (optional)</span>
+      <label className="block space-y-1">
+        <span className="text-xs font-mono text-muted-foreground">Work / Source (optional)</span>
         <input value={values.work} onChange={(e) => setValues({ ...values, work: e.target.value })} className={field} />
       </label>
-      {error && <p className="text-xs text-rose-500">{error}</p>}
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] font-mono text-neutral-400 hidden sm:inline">⌘/Ctrl+Enter save · Esc cancel</span>
+      {error && <p className="text-xs text-destructive">{error}</p>}
+      <div className="flex items-center justify-between pt-1">
+        <span className="text-xs font-mono text-muted-foreground hidden sm:inline">⌘/Ctrl+Enter save · Esc cancel</span>
         <div className="flex items-center gap-2 ml-auto">
           <button
             type="button"
             onClick={onCancel}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs text-muted-foreground hover:text-foreground border border-border cursor-pointer"
           >
-            <X className="w-3 h-3" /> Cancel
+            <X className="w-3 h-3" aria-hidden="true" /> Cancel
           </button>
           <button
             type="button"
             onClick={save}
             disabled={saving || !values.text.trim()}
-            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-xs font-medium bg-primary text-primary-foreground disabled:opacity-40 cursor-pointer"
           >
-            {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />} Save
+            {saving ? <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" /> : <Check className="w-3 h-3" aria-hidden="true" />} Save
           </button>
         </div>
       </div>

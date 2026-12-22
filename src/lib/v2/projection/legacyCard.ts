@@ -197,6 +197,72 @@ export function toLegacyCardProjectionFromDetails(details: V2ItemDetails): CardD
     if (privateState.renewalDate !== undefined) userCustomValues.renewalDate = privateState.renewalDate;
     if (privateState.seatCount !== undefined) userCustomValues.seatCount = privateState.seatCount;
     if (privateState.licenseRef !== undefined) userCustomValues.licenseRef = privateState.licenseRef;
+  } else if (item.kind === "note") {
+    if (typeof facets.quoteText === "string") {
+      coreStructuredData.quoteText = facets.quoteText;
+      userCustomValues.text = facets.quoteText;
+    }
+    const speaker =
+      typeof facets.speaker === "string" && facets.speaker.trim()
+        ? facets.speaker.trim()
+        : item.brand_or_creator || undefined;
+    if (speaker) {
+      coreStructuredData.speaker = speaker;
+      userCustomValues.author = speaker;
+    }
+    if (typeof facets.spokenAt === "string" && facets.spokenAt) {
+      coreStructuredData.spokenAt = facets.spokenAt;
+      userCustomValues.date = facets.spokenAt;
+    }
+    const loc =
+      typeof facets.locationLabel === "string" && facets.locationLabel.trim()
+        ? facets.locationLabel.trim()
+        : item.location_label || undefined;
+    if (loc) {
+      coreStructuredData.locationLabel = loc;
+      userCustomValues.location = loc;
+    }
+    if (typeof facets.city === "string" && facets.city) {
+      coreStructuredData.city = facets.city;
+    }
+    const ctxNote =
+      typeof facets.context === "string" && facets.context.trim()
+        ? facets.context.trim()
+        : item.personal_notes || undefined;
+    if (ctxNote) {
+      coreStructuredData.context = ctxNote;
+      userCustomValues.context = ctxNote;
+    }
+    if (typeof facets.ageLabel === "string" && facets.ageLabel) {
+      coreStructuredData.ageLabel = facets.ageLabel;
+      userCustomValues.ageLabel = facets.ageLabel;
+    }
+    if (typeof facets.ageMonths === "number") {
+      coreStructuredData.ageMonths = facets.ageMonths;
+    }
+    if (typeof facets.audioUrl === "string" && facets.audioUrl) {
+      coreStructuredData.audioUrl = facets.audioUrl;
+      userCustomValues.audioUrl = facets.audioUrl;
+    }
+    if (typeof facets.audioDurationSec === "number") {
+      coreStructuredData.audioDurationSec = facets.audioDurationSec;
+      userCustomValues.audioDurationSec = facets.audioDurationSec;
+    }
+    if (typeof facets.capturedBy === "string" && facets.capturedBy) {
+      coreStructuredData.capturedBy = facets.capturedBy;
+      userCustomValues.capturedBy = facets.capturedBy;
+    }
+    if (typeof facets.captureChannel === "string" && facets.captureChannel) {
+      coreStructuredData.captureChannel = facets.captureChannel;
+      userCustomValues.captureChannel = facets.captureChannel;
+    }
+    if (typeof facets.language === "string" && facets.language) {
+      coreStructuredData.language = facets.language;
+    }
+    if (typeof facets.sourceWork === "string" && facets.sourceWork) {
+      coreStructuredData.sourceWork = facets.sourceWork;
+      userCustomValues.work = facets.sourceWork;
+    }
   }
 
   const preferredOffer = details.offers.find((o) => o.is_preferred === 1) ?? details.offers[0] ?? null;

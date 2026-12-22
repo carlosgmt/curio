@@ -26,6 +26,8 @@ import { McpVaultSheet } from "@/components/mcp/McpVaultSheet";
 import { CommandPalette } from "@/components/navigation/CommandPalette";
 import { CurioLandingVitrine } from "@/components/landing/CurioLandingVitrine";
 import { PullToRefresh } from "@/components/pwa/PullToRefresh";
+import { QuoteCaptureWidget } from "@/components/quotes/QuoteCaptureWidget";
+import { QuoteTimelineView } from "@/components/quotes/QuoteTimelineView";
 import { apiFetch, getApiUrl } from "@/lib/apiClient";
 import type { SmartList } from "@/db";
 import type { ListWithSections } from "@/lib/lists/service";
@@ -172,6 +174,23 @@ export default function Home() {
   const [isTypesModalOpen, setIsTypesModalOpen] = useState(false);
   const [wishOnly, setWishOnly] = useState(false);
   const [layoutEngine, setLayoutEngine] = useState<LayoutEngineType>("masonry");
+  const [mSaidViewMode, setMSaidViewMode] = useState<"timeline" | "grid">("timeline");
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("curio_msaid_view");
+      if (saved === "timeline" || saved === "grid") setMSaidViewMode(saved);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+  const setAndPersistMSaidView = useCallback((mode: "timeline" | "grid") => {
+    setMSaidViewMode(mode);
+    try {
+      window.localStorage.setItem("curio_msaid_view", mode);
+    } catch {
+      // ignore
+    }
+  }, []);
   const [lightboxPresentation, setLightboxPresentation] = useState<"standard" | "press">("standard");
   const [cardDensity, setCardDensity] = useState<SilhouetteDensity>("standard");
   const [newTypePrompt, setNewTypePrompt] = useState<TypePromptInfo | null>(null);
@@ -2437,6 +2456,41 @@ export default function Home() {
                     </Link>
                   )}
 
+                  {activeListSlug === "m-said" && (
+                    <>
+                      <div className="inline-flex items-center p-0.5 rounded-full border border-border bg-secondary">
+                        <button
+                          type="button"
+                          onClick={() => setAndPersistMSaidView("timeline")}
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-mono cursor-pointer transition-colors ${
+                            mSaidViewMode === "timeline"
+                              ? "bg-primary text-primary-foreground"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          Timeline
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAndPersistMSaidView("grid")}
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-mono cursor-pointer transition-colors ${
+                            mSaidViewMode === "grid"
+                              ? "bg-primary text-primary-foreground"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          Grid
+                        </button>
+                      </div>
+                      <Link
+                        href="/m-said/capture"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors"
+                      >
+                        <span>Voice Capture →</span>
+                      </Link>
+                    </>
+                  )}
+
                   {hasMenuActions && (
                     <div className="relative">
                       <button
@@ -3511,9 +3565,30 @@ export default function Home() {
               </div>
             )}
 
+            {activeListSlug === "m-said" && activeListDetails && (
+              <div className="mb-4">
+                <QuoteCaptureWidget
+                  variant="inline"
+                  onCaptured={() => {
+                    void refreshActiveBoard("m-said");
+                    void fetchLists();
+                  }}
+                />
+              </div>
+            )}
+
             {/* Section Group View */}
             {activeListDetails ? (
-              (displayedBoardSections.length > 0 || (activeListDetails.children && activeListDetails.children.length > 0)) ? (
+              activeListSlug === "m-said" && mSaidViewMode === "timeline" ? (
+                <QuoteTimelineView
+                  items={displayedBoardSections.flatMap((s) => s.items)}
+                  onQuoteSaved={() => {
+                    void refreshActiveBoard("m-said");
+                    void fetchLists();
+                  }}
+                  onCardClick={(card) => openCardOrBook(card, "standard")}
+                />
+              ) : (displayedBoardSections.length > 0 || (activeListDetails.children && activeListDetails.children.length > 0)) ? (
                 <SectionGroupView
                   sections={displayedBoardSections}
                   childrenBoards={activeListDetails.children}

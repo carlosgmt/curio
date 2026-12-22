@@ -21,6 +21,13 @@ const MIME_MAP: Record<string, string> = {
   ".webm": "video/webm",
   ".m4v": "video/mp4",
   ".mov": "video/quicktime",
+  ".m4a": "audio/mp4",
+  ".mp3": "audio/mpeg",
+  ".ogg": "audio/ogg",
+  ".opus": "audio/ogg",
+  ".wav": "audio/wav",
+  ".aac": "audio/aac",
+  ".weba": "audio/webm",
   ".json": "application/json",
 };
 

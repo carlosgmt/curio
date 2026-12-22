@@ -14,6 +14,7 @@ import {
   promoteExistingOwnedItemToPurchaseHub,
   type PurchaseHubPushOptions,
 } from "@/lib/v2/sync/purchaseHub";
+import { computeChildAge, isMatildaSpeaker } from "@/lib/v2/api/quotes";
 import { syncCurioSaveEditToChef } from "@/lib/sync/chef";
 import { syncCurioSaveEditToCloset } from "@/lib/sync/closet";
 import { classifyPurchaseHubItem } from "@/lib/sync/purchaseHub";
@@ -30,6 +31,23 @@ const STANDARD_CUSTOM_KEYS = new Set([
   "inLaundry",
   "lastWorn",
   "size",
+  "text",
+  "quoteText",
+  "quote_text",
+  "author",
+  "speaker",
+  "date",
+  "spokenAt",
+  "location",
+  "locationLabel",
+  "context",
+  "work",
+  "sourceWork",
+  "ageLabel",
+  "audioUrl",
+  "audioDurationSec",
+  "capturedBy",
+  "captureChannel",
 ]);
 
 function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
@@ -51,6 +69,10 @@ export function mapLegacyCustomValuesToV2Patch(
   consumedAt?: string | null;
   consumedCount?: number;
   stance?: "owned" | "wishlist" | "saved_ref";
+  brandOrCreator?: string | null;
+  locationLabel?: string | null;
+  personalNotes?: string | null;
+  summary?: string | null;
   facetsPatch?: Record<string, unknown>;
   privateStatePatch?: Record<string, unknown>;
 } {
@@ -113,6 +135,71 @@ export function mapLegacyCustomValuesToV2Patch(
   }
   if (kind === "garment" && typeof customValues.size === "string") {
     facetsPatch.size = customValues.size;
+  }
+  if (kind === "note") {
+    const qText =
+      typeof customValues.text === "string"
+        ? customValues.text.trim()
+        : typeof customValues.quoteText === "string"
+        ? customValues.quoteText.trim()
+        : typeof customValues.quote_text === "string"
+        ? customValues.quote_text.trim()
+        : undefined;
+    if (qText !== undefined) {
+      facetsPatch.quoteText = qText;
+      patch.summary = qText;
+    }
+    const speaker =
+      typeof customValues.author === "string"
+        ? customValues.author.trim()
+        : typeof customValues.speaker === "string"
+        ? customValues.speaker.trim()
+        : undefined;
+    if (speaker !== undefined) {
+      facetsPatch.speaker = speaker;
+      patch.brandOrCreator = speaker || null;
+    }
+    const spokenAt =
+      typeof customValues.date === "string"
+        ? customValues.date.trim()
+        : typeof customValues.spokenAt === "string"
+        ? customValues.spokenAt.trim()
+        : undefined;
+    if (spokenAt !== undefined) {
+      facetsPatch.spokenAt = spokenAt;
+      const effectiveSpeaker = speaker !== undefined ? speaker : existingItem.brand_or_creator;
+      if (isMatildaSpeaker(effectiveSpeaker) && /^\d{4}-\d{2}-\d{2}$/.test(spokenAt)) {
+        const age = computeChildAge(spokenAt);
+        if (age) {
+          facetsPatch.ageLabel = age.ageLabel;
+          facetsPatch.ageMonths = age.ageMonths;
+        }
+      }
+    }
+    const location =
+      typeof customValues.location === "string"
+        ? customValues.location.trim()
+        : typeof customValues.locationLabel === "string"
+        ? customValues.locationLabel.trim()
+        : undefined;
+    if (location !== undefined) {
+      facetsPatch.locationLabel = location;
+      patch.locationLabel = location || null;
+    }
+    if (typeof customValues.context === "string") {
+      const ctx = customValues.context.trim();
+      facetsPatch.context = ctx;
+      patch.personalNotes = ctx || null;
+    }
+    const work =
+      typeof customValues.work === "string"
+        ? customValues.work.trim()
+        : typeof customValues.sourceWork === "string"
+        ? customValues.sourceWork.trim()
+        : undefined;
+    if (work !== undefined) {
+      facetsPatch.sourceWork = work;
+    }
   }
 
   const extraEntries: Record<string, unknown> = {};
@@ -213,13 +300,24 @@ export async function handleLegacyPatchV2Save(
       ...(nextTitle !== undefined ? { title: nextTitle } : {}),
       ...(payload.brandOrCreator !== undefined
         ? { brandOrCreator: payload.brandOrCreator }
+        : customPatch.brandOrCreator !== undefined
+        ? { brandOrCreator: customPatch.brandOrCreator }
         : {}),
-      ...(payload.summary !== undefined ? { summary: payload.summary } : {}),
+      ...(payload.summary !== undefined
+        ? { summary: payload.summary }
+        : customPatch.summary !== undefined
+        ? { summary: customPatch.summary }
+        : {}),
       ...(payload.heroImageUrl !== undefined
         ? { heroImageUrl: payload.heroImageUrl }
         : {}),
       ...(payload.personalNotes !== undefined
         ? { personalNotes: payload.personalNotes }
+        : customPatch.personalNotes !== undefined
+        ? { personalNotes: customPatch.personalNotes }
+        : {}),
+      ...(customPatch.locationLabel !== undefined
+        ? { locationLabel: customPatch.locationLabel }
         : {}),
       ...(payload.autoTags !== undefined ? { tags: payload.autoTags } : {}),
       ...(payload.isPrivateMemo !== undefined

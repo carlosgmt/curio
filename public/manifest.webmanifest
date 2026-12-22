@@ -17,6 +17,15 @@
     { "src": "/curio/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
     { "src": "/curio/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
+  "shortcuts": [
+    {
+      "name": "M said — Voice Quote",
+      "short_name": "M said",
+      "description": "Record a Matilda quote with voice, date, age & GPS",
+      "url": "/curio/m-said/capture",
+      "icons": [{ "src": "/curio/icon-192.png", "sizes": "192x192" }]
+    }
+  ],
   "share_target": {
     "action": "/curio/api/v1/share-target",
     "method": "POST",
@@ -25,7 +34,10 @@
       "title": "title",
       "text": "text",
       "url": "url",
-      "files": [{ "name": "image", "accept": ["image/*"] }]
+      "files": [
+        { "name": "image", "accept": ["image/*"] },
+        { "name": "audio", "accept": ["audio/*", ".opus", ".ogg", ".m4a", ".mp3", ".wav", ".webm"] }
+      ]
     }
   }
 }

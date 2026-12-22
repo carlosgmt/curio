@@ -7,12 +7,29 @@ import { AuthError, requireAuth } from "@/lib/auth/service";
 import { db, userSaves, globalEntities, sqlite } from "@/db";
 import { shouldUseV2 } from "@/db/v2/runtime";
 import { eq } from "drizzle-orm";
+import crypto from "crypto";
 import { writeFile, mkdir } from "fs/promises";
-import { join } from "path";
+import { join, extname } from "path";
 import {
   handleV2OmniboxCapture,
   handleV2ShareImageCapture,
 } from "@/lib/v2/api/capture";
+import {
+  extractStructuredQuote,
+  handleV2CaptureQuote,
+  resolveQuoteLocation,
+  todayIsoDate,
+} from "@/lib/v2/api/quotes";
+import { transcribeAudio } from "@/lib/ingest/audio";
+
+const AUDIO_SHARE_EXTS = new Set([".opus", ".ogg", ".m4a", ".mp3", ".wav", ".webm", ".weba", ".aac"]);
+
+function isAudioUpload(file: File | null): file is File {
+  if (!file || typeof file !== "object" || file.size <= 0) return false;
+  if ((file.type || "").toLowerCase().startsWith("audio/")) return true;
+  const ext = extname(file.name || "").toLowerCase();
+  return AUDIO_SHARE_EXTS.has(ext);
+}
 
 /**
  * Extracts the first http/https URL from a shared text string, returning both the URL
@@ -50,22 +67,26 @@ export async function POST(req: NextRequest) {
     let text = "";
     let url = "";
     let uploadedImageUrl: string | null = null;
+    let sharedAudioFile: File | null = null;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
       title = ((formData.get("title") as string) || "").trim();
       text = ((formData.get("text") as string) || "").trim();
       url = ((formData.get("url") as string) || "").trim();
-      const imageFile = (formData.get("image") || formData.get("file")) as File | null;
+      const audioCandidate = (formData.get("audio") || formData.get("file")) as File | null;
+      const imageCandidate = (formData.get("image") || formData.get("file")) as File | null;
 
+      if (isAudioUpload(audioCandidate)) {
+        sharedAudioFile = audioCandidate;
+      } else if (imageCandidate && typeof imageCandidate === "object" && imageCandidate.size > 0) {
       // Handle persistent image upload into MEDIA_PATH (/data/media in Docker)
-      if (imageFile && typeof imageFile === "object" && imageFile.size > 0) {
         try {
           const mediaDir = process.env.MEDIA_PATH || join(process.cwd(), "data", "media");
           await mkdir(mediaDir, { recursive: true });
-          const safeName = (imageFile.name || "image.jpg").replace(/[^a-zA-Z0-9_.-]/g, "_");
+          const safeName = (imageCandidate.name || "image.jpg").replace(/[^a-zA-Z0-9_.-]/g, "_");
           const filename = `share-${Date.now()}-${safeName}`;
-          const bytes = await imageFile.arrayBuffer();
+          const bytes = await imageCandidate.arrayBuffer();
           await writeFile(join(mediaDir, filename), Buffer.from(bytes));
           uploadedImageUrl = `/curio/api/v1/media/${filename}`;
         } catch {
@@ -92,6 +113,56 @@ export async function POST(req: NextRequest) {
     }
 
     const useV2 = shouldUseV2(sqlite, user.id);
+
+    // Shared audio file (e.g. WhatsApp .opus/.ogg voice note -> Curio "M said")
+    if (sharedAudioFile && useV2) {
+      const rawBytes = Buffer.from(await sharedAudioFile.arrayBuffer());
+      const mimeType = sharedAudioFile.type || "audio/ogg";
+      const result = await transcribeAudio(rawBytes, mimeType, {
+        filename: sharedAudioFile.name || "voice.opus",
+        transcodeM4a: true,
+        timeoutMs: 45000,
+      });
+
+      const mediaBase = process.env.MEDIA_PATH || join(process.cwd(), "data", "media");
+      const quotesDir = join(mediaBase, "quotes");
+      await mkdir(quotesDir, { recursive: true });
+      const fileExt = result.m4aBuffer
+        ? ".m4a"
+        : AUDIO_SHARE_EXTS.has(extname(sharedAudioFile.name || "").toLowerCase())
+        ? extname(sharedAudioFile.name).toLowerCase()
+        : ".opus";
+      const filename = `quote-${Date.now()}-${crypto.randomUUID().slice(0, 8)}${fileExt}`;
+      await writeFile(join(quotesDir, filename), result.m4aBuffer ?? rawBytes);
+      const audioUrl = `/curio/api/v1/media/quotes/${filename}`;
+
+      const extracted = await extractStructuredQuote(result.text, { nowIso: todayIsoDate() });
+      const resolvedLoc = await resolveQuoteLocation({ locationHint: extracted.locationHint });
+      const saved = handleV2CaptureQuote(sqlite, user.id, {
+        quoteText: extracted.quoteText,
+        context: text || extracted.context,
+        spokenAt: extracted.spokenAt,
+        speaker: extracted.speaker || "Matilda",
+        locationLabel: resolvedLoc.locationLabel,
+        city: resolvedLoc.city,
+        audioUrl,
+        audioDurationSec: result.durationSeconds ?? null,
+        transcriptRaw: result.text,
+        capturedBy: user.displayName || user.username,
+        captureChannel: "whatsapp_share",
+        language: extracted.language,
+      });
+
+      if (wantsJson) {
+        return NextResponse.json(saved.body, { status: 201 });
+      }
+      return new Response(null, {
+        status: 303,
+        headers: {
+          Location: `${redirectPrefix}/?list=m-said&shared=quote`,
+        },
+      });
+    }
 
     // Pure image share / clipboard image paste -> create a first-class /media/image PhotoCard
     if (uploadedImageUrl && !url && (!text || text === "Pasted Image" || text === "Shared Image")) {

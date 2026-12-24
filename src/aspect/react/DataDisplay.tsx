@@ -247,6 +247,7 @@ export function PebbleStage({
   hasCutout = false,
   placement = 'auto',
   caption,
+  captionStyle = 'plain',
   cornerBadge,
   children,
 }: {
@@ -258,6 +259,7 @@ export function PebbleStage({
   hasCutout?: boolean;
   placement?: 'auto' | 'below' | 'inside-safe';
   caption?: ReactNode;
+  captionStyle?: 'plain' | 'capsule';
   cornerBadge?: AspectGlyphName;
   children?: ReactNode;
 }) {
@@ -345,7 +347,112 @@ export function PebbleStage({
           )
         )}
       </div>
-      {placeBelow && caption && <div className="asp-pebble-caption">{caption}</div>}
+      {placeBelow && caption && (
+        <div
+          className={`asp-pebble-caption${
+            captionStyle === 'capsule' ? ' asp-pebble-caption--capsule' : ''
+          }`}
+        >
+          {caption}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface EnsembleLayerItem {
+  id: string;
+  xPercent: number;
+  yPercent: number;
+  widthPercent?: number;
+  heightPercent?: number;
+  centered?: boolean;
+  zIndex?: number;
+  content: ReactNode;
+}
+
+export function EnsembleStage({
+  seed,
+  fill = 'var(--p-900)',
+  gradientStops,
+  width = 330,
+  height = 260,
+  badgeLabel,
+  items,
+  insight,
+  className = '',
+}: {
+  seed: string;
+  fill?: string;
+  gradientStops?: readonly [string, string];
+  width?: number;
+  height?: number;
+  badgeLabel?: string;
+  items: readonly EnsembleLayerItem[];
+  insight?: ReactNode;
+  className?: string;
+}) {
+  const gradUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const gradId = `asp-ens-grad-${gradUid}`;
+  const pebble = useMemo(
+    () =>
+      generateFourierPebble({
+        seed,
+        cx: width / 2,
+        cy: height / 2,
+        rx: width * 0.45,
+        ry: height * 0.44,
+        a2: 0.056,
+        a3: 0.022,
+        samples: 32,
+      }),
+    [seed, width, height]
+  );
+
+  return (
+    <div className={`asp-ensemble-stage ${className}`.trim()}>
+      {badgeLabel && (
+        <div className="asp-ensemble-head">
+          <span className="asp-pill asp-pill--neutral">{badgeLabel}</span>
+        </div>
+      )}
+      <div
+        className="asp-ensemble-canvas"
+        style={{ maxWidth: width, aspectRatio: `${width} / ${height}` }}
+      >
+        <svg
+          className="asp-pebble-bg"
+          viewBox={`0 0 ${width} ${height}`}
+          aria-hidden="true"
+        >
+          {gradientStops && (
+            <defs>
+              <linearGradient id={gradId} x1="12%" y1="10%" x2="88%" y2="90%">
+                <stop offset="0%" stopColor={gradientStops[0]} />
+                <stop offset="100%" stopColor={gradientStops[1]} />
+              </linearGradient>
+            </defs>
+          )}
+          <path d={pebble.path} fill={gradientStops ? `url(#${gradId})` : fill} />
+        </svg>
+        {items.map((layer, idx) => (
+          <div
+            key={layer.id}
+            className="asp-ensemble-layer"
+            style={{
+              left: `${layer.xPercent}%`,
+              top: `${layer.yPercent}%`,
+              width: layer.widthPercent !== undefined ? `${layer.widthPercent}%` : undefined,
+              height: layer.heightPercent !== undefined ? `${layer.heightPercent}%` : undefined,
+              transform: layer.centered ? 'translate(-50%, -50%)' : undefined,
+              zIndex: layer.zIndex ?? idx + 1,
+            }}
+          >
+            {layer.content}
+          </div>
+        ))}
+      </div>
+      {insight && <div className="asp-ensemble-insight">{insight}</div>}
     </div>
   );
 }
@@ -530,55 +637,117 @@ export function MonogramSeal({
   );
 }
 
+export type StreamRampTone = 'p900' | 'p700' | 'p500' | 'p300' | 'p100' | 'neutral';
+
+const STREAM_RAMP_ORDER: readonly StreamRampTone[] = [
+  'p900',
+  'p700',
+  'p500',
+  'p300',
+  'p100',
+  'neutral',
+];
+
+export function resolveStreamRampTone(index: number): StreamRampTone {
+  if (!Number.isFinite(index) || index <= 0) return 'p900';
+  const clamped = Math.min(STREAM_RAMP_ORDER.length - 1, Math.floor(index));
+  return STREAM_RAMP_ORDER[clamped];
+}
+
 export interface StreamStackItem {
   id: string;
   kicker: string;
   title: string;
   subtitle?: string;
   icon?: AspectGlyphName;
-  tone?: 'p' | 's' | 't' | 'neutral';
+  leading?: ReactNode;
+  trailing?: ReactNode;
+  tone?: 'p' | 's' | 't' | 'neutral' | 'p900' | 'p700' | 'p500' | 'p300' | 'p100';
   onClick?: () => void;
 }
 
-export function StreamStack({ items }: { items: readonly StreamStackItem[] }) {
+function resolveStreamItemColors(tone: NonNullable<StreamStackItem['tone']>) {
+  switch (tone) {
+    case 'p900':
+      return { background: 'var(--p-900-wash, var(--p-900))', color: 'var(--p-900-ink)' };
+    case 'p700':
+    case 'p':
+      return { background: 'var(--p-700-wash, var(--p-700))', color: 'var(--p-700-ink)' };
+    case 'p500':
+      return { background: 'var(--p-500-wash, var(--p-500))', color: 'var(--p-500-ink)' };
+    case 'p300':
+      return { background: 'var(--p-300-wash, var(--p-300))', color: 'var(--p-300-ink)' };
+    case 'p100':
+      return { background: 'var(--p-100-wash, var(--p-100))', color: 'var(--p-100-ink)' };
+    case 's':
+      return { background: 'var(--s-700-wash, var(--s-700))', color: 'var(--s-700-ink)' };
+    case 't':
+      return { background: 'var(--t-700-wash, var(--t-700))', color: 'var(--t-700-ink)' };
+    default:
+      return { background: 'var(--sys-low-wash, var(--sys-low))', color: 'var(--sys-ink)' };
+  }
+}
+
+export function StreamStack({
+  items,
+  ramp = false,
+  className = '',
+}: {
+  items: readonly StreamStackItem[];
+  ramp?: boolean;
+  className?: string;
+}) {
   return (
-    <div className="asp-stream-stack">
-      {items.map((item) => {
-        const colors =
-          item.tone === 'p'
-            ? { background: 'var(--p-700-wash, var(--p-700))', color: 'var(--p-700-ink)' }
-            : item.tone === 's'
-              ? { background: 'var(--s-700-wash, var(--s-700))', color: 'var(--s-700-ink)' }
-              : item.tone === 't'
-                ? { background: 'var(--t-700-wash, var(--t-700))', color: 'var(--t-700-ink)' }
-                : { background: 'var(--sys-low-wash, var(--sys-low))', color: 'var(--sys-ink)' };
+    <div className={`asp-stream-stack ${className}`.trim()}>
+      {items.map((item, idx) => {
+        const resolvedTone = item.tone ?? (ramp ? resolveStreamRampTone(idx) : 'neutral');
+        const colors = resolveStreamItemColors(resolvedTone);
+        const itemCls = `asp-stream-item${ramp ? ' asp-stream-item--ramp' : ''}`;
+        const hasSlots = Boolean(item.leading || item.trailing);
+        const content = hasSlots ? (
+          <div className="asp-stream-row">
+            {item.leading && <div className="asp-stream-leading">{item.leading}</div>}
+            <div className="asp-stream-body">
+              <div className="asp-stream-kicker">
+                <span>{item.kicker}</span>
+                {item.icon && <AspectGlyph name={item.icon} size={16} />}
+              </div>
+              <div className="asp-serif" style={{ fontSize: '1rem', fontWeight: 600 }}>
+                {item.title}
+              </div>
+              {item.subtitle && (
+                <div style={{ fontSize: '0.75rem', opacity: 0.88 }}>{item.subtitle}</div>
+              )}
+            </div>
+            {item.trailing && <div className="asp-stream-trailing">{item.trailing}</div>}
+          </div>
+        ) : (
+          <>
+            <div className="asp-stream-kicker">
+              <span>{item.kicker}</span>
+              {item.icon && <AspectGlyph name={item.icon} size={16} />}
+            </div>
+            <div className="asp-serif" style={{ fontSize: '1rem', fontWeight: 600 }}>
+              {item.title}
+            </div>
+            {item.subtitle && (
+              <div style={{ fontSize: '0.75rem', opacity: 0.88 }}>{item.subtitle}</div>
+            )}
+          </>
+        );
         return item.onClick ? (
           <button
             key={item.id}
             type="button"
-            className="asp-stream-item"
+            className={itemCls}
             style={{ ...colors, cursor: 'pointer', width: '100%' }}
             onClick={item.onClick}
           >
-            <div className="asp-stream-kicker">
-              <span>{item.kicker}</span>
-              {item.icon && <AspectGlyph name={item.icon} size={16} />}
-            </div>
-            <div className="asp-serif" style={{ fontSize: '1rem', fontWeight: 600 }}>
-              {item.title}
-            </div>
-            {item.subtitle && <div style={{ fontSize: '0.75rem', opacity: 0.88 }}>{item.subtitle}</div>}
+            {content}
           </button>
         ) : (
-          <div key={item.id} className="asp-stream-item" style={colors}>
-            <div className="asp-stream-kicker">
-              <span>{item.kicker}</span>
-              {item.icon && <AspectGlyph name={item.icon} size={16} />}
-            </div>
-            <div className="asp-serif" style={{ fontSize: '1rem', fontWeight: 600 }}>
-              {item.title}
-            </div>
-            {item.subtitle && <div style={{ fontSize: '0.75rem', opacity: 0.88 }}>{item.subtitle}</div>}
+          <div key={item.id} className={itemCls} style={colors}>
+            {content}
           </div>
         );
       })}

@@ -232,7 +232,7 @@ export function ApprovalCard({
   );
 }
 
-export type ArtifactCarouselVariant = 'bottle' | 'vinyl' | 'folio';
+export type ArtifactCarouselVariant = 'bottle' | 'vinyl' | 'folio' | 'quote';
 
 export interface ArtifactCarouselItem {
   id: string;
@@ -366,12 +366,13 @@ export function ArtifactCarousel({
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef<{
     active: boolean;
+    captured: boolean;
     pointerId: number | null;
     startX: number;
     lastX: number;
     lastTime: number;
     vx: number;
-  }>({ active: false, pointerId: null, startX: 0, lastX: 0, lastTime: 0, vx: 0 });
+  }>({ active: false, captured: false, pointerId: null, startX: 0, lastX: 0, lastTime: 0, vx: 0 });
   const didDragRef = useRef(false);
 
   const stepBy = (delta: number) => {
@@ -381,9 +382,14 @@ export function ArtifactCarousel({
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (total <= 1 || e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button.asp-quote-audio-btn, a, input, textarea, audio')) {
+      return;
+    }
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     dragRef.current = {
       active: true,
+      captured: false,
       pointerId: e.pointerId,
       startX: e.clientX,
       lastX: e.clientX,
@@ -393,13 +399,6 @@ export function ArtifactCarousel({
     didDragRef.current = false;
     setIsDragging(true);
     setDragX(0);
-    if (typeof e.currentTarget.setPointerCapture === 'function') {
-      try {
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // Synthetic pointer events without active capture are fine.
-      }
-    }
   };
 
   const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -413,6 +412,14 @@ export function ArtifactCarousel({
     state.lastX = e.clientX;
     state.lastTime = now;
     const totalDx = e.clientX - state.startX;
+    if (!state.captured && Math.abs(totalDx) > 8 && typeof e.currentTarget.setPointerCapture === 'function') {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        state.captured = true;
+      } catch {
+        // Synthetic pointer events without active capture are fine.
+      }
+    }
     if (Math.abs(totalDx) > 12) {
       didDragRef.current = true;
     }
@@ -423,6 +430,7 @@ export function ArtifactCarousel({
     const state = dragRef.current;
     if (!state.active || state.pointerId !== e.pointerId) return;
     state.active = false;
+    state.captured = false;
     const totalDx = e.clientX - state.startX;
     const nextSlot = computeArtifactFlingTarget(slots.active, total, totalDx, state.vx);
     setIsDragging(false);
@@ -538,6 +546,169 @@ export function ArtifactCarousel({
       </div>
 
       {actions && <div className="asp-artifact-actions">{actions}</div>}
+    </div>
+  );
+}
+
+export interface QuoteCarouselCardProps {
+  quote: string;
+  author: string;
+  meta?: string;
+  audioLabel?: string;
+  playing?: boolean;
+  onPlayAudio?: () => void;
+  className?: string;
+}
+
+export function QuoteCarouselCard({
+  quote,
+  author,
+  meta,
+  audioLabel,
+  playing = false,
+  onPlayAudio,
+  className = '',
+}: QuoteCarouselCardProps) {
+  return (
+    <article className={`asp-quote-card ${className}`.trim()}>
+      {meta && <div className="asp-quote-card-meta asp-mono">{meta}</div>}
+      <blockquote className="asp-quote-card-body">{quote}</blockquote>
+      <div className="asp-quote-card-foot">
+        <span style={{ fontSize: '0.75rem', fontWeight: 600 }}>{author}</span>
+        {audioLabel &&
+          (onPlayAudio ? (
+            <button
+              type="button"
+              className="asp-quote-audio-btn asp-mono"
+              aria-pressed={playing}
+              onClick={onPlayAudio}
+            >
+              <span aria-hidden="true">{playing ? '❚❚' : '▶'}</span>
+              <span>{audioLabel}</span>
+            </button>
+          ) : (
+            <span className="asp-quote-audio-btn asp-mono">
+              <span aria-hidden="true">▶</span>
+              <span>{audioLabel}</span>
+            </span>
+          ))}
+      </div>
+    </article>
+  );
+}
+
+export interface BookFolioArtifactProps {
+  title: string;
+  author?: string;
+  year?: string;
+  spineColor: string;
+  accentColor?: string;
+  className?: string;
+}
+
+export function BookFolioArtifact({
+  title,
+  author,
+  year,
+  spineColor,
+  accentColor = 'var(--earth-ochre)',
+  className = '',
+}: BookFolioArtifactProps) {
+  return (
+    <div
+      className={`asp-book-folio ${className}`.trim()}
+      style={{ background: spineColor }}
+    >
+      {year && <div className="asp-mono" style={{ fontSize: '0.75rem', opacity: 0.8 }}>{year}</div>}
+      <div className="asp-display" style={{ fontSize: '1.125rem', lineHeight: 1.15 }}>{title}</div>
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8 }}>
+        <span style={{ fontSize: '0.75rem', opacity: 0.86, lineHeight: 1.2 }}>{author ?? ''}</span>
+        <span
+          aria-hidden="true"
+          style={{ width: 18, height: 18, borderRadius: '50%', background: accentColor, flexShrink: 0 }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export interface BookSpineArtifactProps {
+  title: string;
+  year?: string;
+  spineColor: string;
+  accentColor?: string;
+  className?: string;
+}
+
+export function BookSpineArtifact({
+  title,
+  year,
+  spineColor,
+  accentColor = 'var(--earth-ochre)',
+  className = '',
+}: BookSpineArtifactProps) {
+  return (
+    <div
+      className={`asp-book-spine ${className}`.trim()}
+      style={{ background: spineColor }}
+    >
+      {year && <span className="asp-mono" style={{ fontSize: '0.75rem', opacity: 0.8 }}>{year}</span>}
+      <span className="asp-book-spine-title">{title}</span>
+      <span
+        aria-hidden="true"
+        style={{ width: 14, height: 14, borderRadius: '50%', background: accentColor, flexShrink: 0 }}
+      />
+    </div>
+  );
+}
+
+export interface VinylSleeveArtifactProps {
+  title: string;
+  subtitle?: string;
+  cover?: ReactNode;
+  sleeveBg?: string;
+  sleeveInk?: string;
+  labelColor?: string;
+  showDisc?: boolean;
+  className?: string;
+}
+
+export function VinylSleeveArtifact({
+  title,
+  subtitle,
+  cover,
+  sleeveBg = 'var(--p-300)',
+  sleeveInk = 'var(--p-300-ink)',
+  labelColor = 'var(--s-700)',
+  showDisc = true,
+  className = '',
+}: VinylSleeveArtifactProps) {
+  return (
+    <div className={`asp-vinyl-artifact ${className}`.trim()}>
+      <div
+        className="asp-vinyl-sleeve"
+        style={{ background: sleeveBg, color: sleeveInk }}
+      >
+        {cover ? (
+          cover
+        ) : (
+          <>
+            <span className="asp-mono" style={{ fontSize: '0.75rem', opacity: 0.78 }}>LP · 33 RPM</span>
+            <div className="asp-display" style={{ fontSize: '1rem', lineHeight: 1.15 }}>{title}</div>
+            {subtitle && <span style={{ fontSize: '0.75rem', opacity: 0.82 }}>{subtitle}</span>}
+          </>
+        )}
+      </div>
+      {showDisc && (
+        <svg className="asp-vinyl-disc" viewBox="0 0 180 180" aria-hidden="true">
+          <circle cx="90" cy="90" r="86" fill="#151513" />
+          <circle cx="90" cy="90" r="76" fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="1" />
+          <circle cx="90" cy="90" r="64" fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="1" />
+          <circle cx="90" cy="90" r="52" fill="none" stroke="rgba(255,255,255,0.09)" strokeWidth="1" />
+          <circle cx="90" cy="90" r="30" fill={labelColor} />
+          <circle cx="90" cy="90" r="6" fill="var(--sys-ground)" />
+        </svg>
+      )}
     </div>
   );
 }

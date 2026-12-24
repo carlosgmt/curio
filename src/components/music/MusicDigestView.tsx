@@ -14,13 +14,28 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { compilePastelPebble, generateFourierPebble } from "@/aspect/core-math";
-import { TonalBarChart } from "@/aspect/react";
+import { compilePastelPebble } from "@/aspect/core-math";
+import {
+  ArtifactCarousel,
+  StreamStack,
+  TonalBarChart,
+  VinylSleeveArtifact,
+  type ArtifactCarouselItem,
+  type StreamStackItem,
+} from "@/aspect/react";
 import { apiFetch } from "@/lib/apiClient";
 import { CurioLogo } from "@/components/layout/CurioLogo";
 import { useResolvedPolarity } from "@/lib/theme/useResolvedPolarity";
 
 const ALBUM_STAGE_SEEDS = ["#C88E3E", "#235161", "#38503B"] as const;
+const SLEEVE_PALETTE = [
+  { bg: "#C55836", ink: "#FAF9F6", disc: "#C88E3E" },
+  { bg: "#263038", ink: "#FAF9F6", disc: "#72B595" },
+  { bg: "#2D4256", ink: "#FAF9F6", disc: "#C55836" },
+  { bg: "#1D3E2F", ink: "#FAF9F6", disc: "#C88E3E" },
+  { bg: "#6E5A41", ink: "#FAF9F6", disc: "#A8C2AF" },
+  { bg: "#4A3B32", ink: "#FAF9F6", disc: "#E8B878" },
+] as const;
 
 type PeriodKey = "4w" | "6m" | "all";
 type ActiveTab = "digest" | "discovery" | "concerts";
@@ -148,8 +163,13 @@ export function MusicDigestView() {
 
   const [tab, setTab] = useState<ActiveTab>("digest");
   const [period, setPeriod] = useState<PeriodKey>("4w");
+  const [albumIdx, setAlbumIdx] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showDismissed, setShowDismissed] = useState(false);
+
+  useEffect(() => {
+    setAlbumIdx(0);
+  }, [period]);
 
   const loadDigest = useCallback(async () => {
     setLoading(true);
@@ -252,6 +272,70 @@ export function MusicDigestView() {
 
   const polarity = useResolvedPolarity();
   const isAuthExpired = data?.connectorStatus?.status === "expired";
+
+  const topAlbums = activePeriodBucket.top_albums ?? [];
+  const albumCarouselItems = useMemo<ArtifactCarouselItem[]>(() => {
+    return topAlbums.slice(0, 6).map((album, idx) => {
+      const sw = SLEEVE_PALETTE[idx % SLEEVE_PALETTE.length];
+      const subtitle = [album.artist, album.year ? String(album.year) : ""].filter(Boolean).join(" · ");
+      return {
+        id: `album-${album.title}-${album.artist}-${idx}`,
+        title: album.title,
+        subtitle: subtitle || undefined,
+        pebbleSeed: `album-pebble-${album.title}-${idx}`,
+        pebbleFill: compilePastelPebble(ALBUM_STAGE_SEEDS[idx % ALBUM_STAGE_SEEDS.length], polarity),
+        artifact: (
+          <VinylSleeveArtifact
+            title={album.title}
+            subtitle={subtitle || undefined}
+            sleeveBg={sw.bg}
+            sleeveInk={sw.ink}
+            labelColor={sw.disc}
+            showDisc={true}
+          />
+        ),
+        sideArtifact: (
+          <VinylSleeveArtifact
+            title={album.title}
+            subtitle={subtitle || undefined}
+            sleeveBg={sw.bg}
+            sleeveInk={sw.ink}
+            labelColor={sw.disc}
+            showDisc={false}
+          />
+        ),
+      };
+    });
+  }, [topAlbums, polarity]);
+
+  const topArtists = activePeriodBucket.top_artists ?? [];
+  const topArtistRampItems = useMemo<StreamStackItem[]>(() => {
+    return topArtists.slice(0, 6).map((artist, idx) => ({
+      id: `artist-${artist.name}-${idx}`,
+      leading: (
+        <span
+          className="asp-mono"
+          style={{
+            fontSize: "0.75rem",
+            fontWeight: 700,
+            padding: "2px 8px",
+            borderRadius: 8,
+            background: "rgba(255,255,255,0.14)",
+          }}
+        >
+          {String(idx + 1).padStart(2, "0")}
+        </span>
+      ),
+      kicker: (artist.genres ?? []).slice(0, 3).join(" · ") || "Top Artist",
+      title: artist.name,
+      subtitle: (artist.sources ?? []).length > 0 ? (artist.sources ?? []).join(" + ") : undefined,
+      trailing: artist.tier ? (
+        <span className="asp-mono" style={{ fontSize: "0.75rem", opacity: 0.9 }}>
+          {artist.tier}
+        </span>
+      ) : undefined,
+    }));
+  }, [topArtists]);
 
   return (
     <div className="min-h-screen bg-background text-foreground selection:bg-[var(--brand-soft)] selection:text-foreground">
@@ -468,6 +552,64 @@ export function MusicDigestView() {
                   </section>
                 )}
 
+                <section className="space-y-3">
+                  <div className="flex items-baseline justify-between border-b border-border pb-2">
+                    <h2 className="font-serif-editorial text-xl font-bold text-foreground">
+                      Top Albums
+                    </h2>
+                    <span className="text-xs font-mono tabular-nums text-muted-foreground">
+                      {topAlbums.length}
+                    </span>
+                  </div>
+                  {topAlbums.length === 0 ? (
+                    <p className="text-sm text-muted-foreground py-4">
+                      No clean album listening aggregated for this window yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="rounded-2xl bg-card border border-border px-3 py-4">
+                        <ArtifactCarousel
+                          variant="vinyl"
+                          pebbleSize={208}
+                          items={albumCarouselItems}
+                          index={Math.min(albumIdx, Math.max(0, albumCarouselItems.length - 1))}
+                          onChange={setAlbumIdx}
+                          ariaLabel="Top albums"
+                        />
+                      </div>
+                      {topAlbums.length > 6 && (
+                        <ol className="divide-y divide-border border-b border-border">
+                          {topAlbums.slice(6, 30).map((album, idx) => (
+                            <li
+                              key={`${album.title}-${album.artist}-${idx + 6}`}
+                              className="py-2.5 flex items-baseline justify-between gap-3"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-baseline gap-2.5">
+                                  <span className="text-xs font-mono tabular-nums text-muted-foreground w-5 shrink-0">
+                                    {idx + 7}.
+                                  </span>
+                                  <span className="text-sm font-medium text-foreground truncate">
+                                    {album.title}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-muted-foreground pl-7 truncate">
+                                  {album.artist}
+                                </p>
+                              </div>
+                              {album.year && (
+                                <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">
+                                  {album.year}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  )}
+                </section>
+
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
                   <section className="space-y-3">
                     <div className="flex items-baseline justify-between border-b border-border pb-2">
@@ -475,153 +617,46 @@ export function MusicDigestView() {
                         Top Artists
                       </h2>
                       <span className="text-xs font-mono tabular-nums text-muted-foreground">
-                        {(activePeriodBucket.top_artists ?? []).length}
+                        {topArtists.length}
                       </span>
                     </div>
-                    {(activePeriodBucket.top_artists?.length ?? 0) === 0 ? (
+                    {topArtists.length === 0 ? (
                       <p className="text-sm text-muted-foreground py-4">
                         No clean artist plays recorded for this window yet.
                       </p>
                     ) : (
-                      <ol className="divide-y divide-border border-b border-border">
-                        {(activePeriodBucket.top_artists ?? [])
-                          .slice(0, 50)
-                          .map((artist, idx) => (
-                            <li
-                              key={`${artist.name}-${idx}`}
-                              className="py-2.5 flex items-baseline justify-between gap-3"
-                            >
-                              <div className="min-w-0">
-                                <div className="flex items-baseline gap-2.5">
-                                  <span className="text-xs font-mono tabular-nums text-muted-foreground w-5 shrink-0">
-                                    {idx + 1}.
-                                  </span>
-                                  <span className="text-sm font-medium text-foreground truncate">
-                                    {artist.name}
-                                  </span>
-                                </div>
-                                {(artist.genres?.length ?? 0) > 0 && (
-                                  <p className="text-xs text-muted-foreground pl-7 truncate">
-                                    {(artist.genres ?? []).slice(0, 3).join(" · ")}
-                                  </p>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-2 shrink-0 text-xs font-mono text-muted-foreground">
-                                {(artist.sources ?? []).length > 0 && (
-                                  <span>{(artist.sources ?? []).join("+")}</span>
-                                )}
-                                {artist.tier && <span>· {artist.tier}</span>}
-                              </div>
-                            </li>
-                          ))}
-                      </ol>
-                    )}
-                  </section>
-
-                  <section className="space-y-3">
-                    <div className="flex items-baseline justify-between border-b border-border pb-2">
-                      <h2 className="font-serif-editorial text-xl font-bold text-foreground">
-                        Top Albums
-                      </h2>
-                      <span className="text-xs font-mono tabular-nums text-muted-foreground">
-                        {(activePeriodBucket.top_albums ?? []).length}
-                      </span>
-                    </div>
-                    {(activePeriodBucket.top_albums?.length ?? 0) === 0 ? (
-                      <p className="text-sm text-muted-foreground py-4">
-                        No clean album listening aggregated for this window yet.
-                      </p>
-                    ) : (
                       <div className="space-y-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                          {(activePeriodBucket.top_albums ?? []).slice(0, 3).map((album, idx) => {
-                            const pebble = generateFourierPebble({
-                              seed: `${album.title}|${album.artist}|${idx}`,
-                              cx: 70,
-                              cy: 48,
-                              rx: 44,
-                              ry: 38,
-                            }).path;
-                            const fill = compilePastelPebble(
-                              ALBUM_STAGE_SEEDS[idx % ALBUM_STAGE_SEEDS.length],
-                              polarity
-                            );
-                            return (
-                              <div
-                                key={`featured-${album.title}-${album.artist}-${idx}`}
-                                className="rounded-xl bg-card p-3 flex flex-col justify-between gap-2"
-                              >
-                                <div className="relative h-24 flex items-center justify-center">
-                                  <svg viewBox="0 0 140 96" className="w-full h-full" aria-hidden="true">
-                                    <path d={pebble} fill={fill} stroke="none" />
-                                    <circle cx="80" cy="48" r="24" fill="var(--sys-ink)" />
-                                    <circle cx="80" cy="48" r="8" fill="var(--p-300, #C6B28B)" />
-                                    <circle cx="80" cy="48" r="2.2" fill="var(--sys-ground)" />
-                                    <rect
-                                      x="30"
-                                      y="22"
-                                      width="46"
-                                      height="52"
-                                      rx="3"
-                                      fill="var(--sys-ground)"
-                                      stroke="var(--sys-hairline)"
-                                      strokeWidth="1"
-                                    />
-                                    <text
-                                      x="53"
-                                      y="52"
-                                      textAnchor="middle"
-                                      fill="var(--sys-ink)"
-                                      fontSize="12"
-                                      fontWeight="700"
-                                      fontFamily="JetBrains Mono, monospace"
-                                    >
-                                      0{idx + 1}
-                                    </text>
-                                  </svg>
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="text-sm font-bold text-foreground truncate">
-                                    {album.title}
-                                  </div>
-                                  <div className="text-xs text-muted-foreground truncate">
-                                    {album.artist}
-                                    {album.year ? ` · ${album.year}` : ""}
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                        {(activePeriodBucket.top_albums ?? []).length > 3 && (
+                        <StreamStack ramp items={topArtistRampItems} />
+                        {topArtists.length > 6 && (
                           <ol className="divide-y divide-border border-b border-border">
-                            {(activePeriodBucket.top_albums ?? [])
-                              .slice(3, 30)
-                              .map((album, idx) => (
-                                <li
-                                  key={`${album.title}-${album.artist}-${idx + 3}`}
-                                  className="py-2.5 flex items-baseline justify-between gap-3"
-                                >
-                                  <div className="min-w-0">
-                                    <div className="flex items-baseline gap-2.5">
-                                      <span className="text-xs font-mono tabular-nums text-muted-foreground w-5 shrink-0">
-                                        {idx + 4}.
-                                      </span>
-                                      <span className="text-sm font-medium text-foreground truncate">
-                                        {album.title}
-                                      </span>
-                                    </div>
-                                    <p className="text-xs text-muted-foreground pl-7 truncate">
-                                      {album.artist}
-                                    </p>
-                                  </div>
-                                  {album.year && (
-                                    <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">
-                                      {album.year}
+                            {topArtists.slice(6, 50).map((artist, idx) => (
+                              <li
+                                key={`${artist.name}-${idx + 6}`}
+                                className="py-2.5 flex items-baseline justify-between gap-3"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-baseline gap-2.5">
+                                    <span className="text-xs font-mono tabular-nums text-muted-foreground w-5 shrink-0">
+                                      {idx + 7}.
                                     </span>
+                                    <span className="text-sm font-medium text-foreground truncate">
+                                      {artist.name}
+                                    </span>
+                                  </div>
+                                  {(artist.genres?.length ?? 0) > 0 && (
+                                    <p className="text-xs text-muted-foreground pl-7 truncate">
+                                      {(artist.genres ?? []).slice(0, 3).join(" · ")}
+                                    </p>
                                   )}
-                                </li>
-                              ))}
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0 text-xs font-mono text-muted-foreground">
+                                  {(artist.sources ?? []).length > 0 && (
+                                    <span>{(artist.sources ?? []).join("+")}</span>
+                                  )}
+                                  {artist.tier && <span>· {artist.tier}</span>}
+                                </div>
+                              </li>
+                            ))}
                           </ol>
                         )}
                       </div>

@@ -1290,6 +1290,52 @@ dialog.asp-dialog::backdrop {
   opacity: 0.85;
 }
 
+.asp-stream-item--ramp {
+  transition: transform var(--spring-duration, 240ms) var(--spring-easing, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .asp-stream-item--ramp:hover {
+    transform: translateX(4px);
+  }
+}
+
+.asp-stream-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.asp-stream-leading {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.asp-stream-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.asp-stream-trailing {
+  flex-shrink: 0;
+  text-align: right;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
 /* KeyValueGrid: 2-column archival metadata table with 1px hairline dividers */
 .asp-kv-grid {
   display: grid;
@@ -1496,6 +1542,71 @@ dialog.asp-dialog::backdrop {
   max-width: 190px;
   overflow-wrap: anywhere;
   color: var(--sys-ink);
+}
+
+.asp-pebble-caption--capsule {
+  position: relative;
+  z-index: 3;
+  margin-top: -22px;
+  max-width: 220px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--sys-ground);
+  color: var(--sys-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+[data-polarity="neon"] .asp-pebble-caption--capsule {
+  border: 1px solid var(--sys-hairline-strong);
+  background: #0A0D0B;
+}
+
+/* EnsembleStage: Multi-garment/cutout layered composition on shared Fourier pebble */
+.asp-ensemble-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--sys-low-wash, var(--sys-low));
+  color: var(--sys-ink);
+}
+
+[data-polarity="neon"] .asp-ensemble-stage {
+  border: 1px solid var(--sys-hairline);
+  background: #000000;
+}
+
+.asp-ensemble-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.asp-ensemble-canvas {
+  position: relative;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.asp-ensemble-layer {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.asp-ensemble-insight {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--sys-ground);
+  color: var(--sys-ink);
+}
+
+[data-polarity="neon"] .asp-ensemble-insight {
+  border: 1px solid var(--sys-hairline);
+  background: #0A0B0A;
 }
 
 .asp-pebble-badge {
@@ -2091,6 +2202,146 @@ dialog.asp-dialog::backdrop {
 .asp-artifact-stage--vinyl .asp-artifact-slot--next {
   transform: rotateY(-22deg) scale(0.8);
   opacity: 0.88;
+}
+
+.asp-artifact-stage--quote .asp-artifact-slot--prev {
+  transform: rotateY(28deg) scale(0.84);
+  opacity: 0.72;
+}
+
+.asp-artifact-stage--quote .asp-artifact-slot--next {
+  transform: rotateY(-28deg) scale(0.84);
+  opacity: 0.72;
+}
+
+.asp-quote-card {
+  width: min(300px, 76vw);
+  min-height: 196px;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--sys-ground);
+  color: var(--sys-ink);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: left;
+}
+
+[data-polarity="neon"] .asp-quote-card {
+  border: 1px solid var(--sys-hairline-strong);
+  background: #0B0D0C;
+}
+
+.asp-quote-card-meta {
+  font-size: 0.75rem;
+  color: var(--sys-ink-sec);
+}
+
+.asp-quote-card-body {
+  margin: 0;
+  font-family: 'Bricolage Grotesque', 'Roboto Flex', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.asp-quote-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sys-hairline);
+}
+
+.asp-quote-audio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 12px;
+  background: var(--p-100-wash, var(--sys-base));
+  color: var(--p-100-ink, var(--sys-ink));
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-radius var(--spring-duration, 260ms) var(--spring-easing, ease), background-color 150ms ease;
+}
+
+.asp-quote-audio-btn:hover,
+.asp-quote-audio-btn[aria-pressed="true"] {
+  border-radius: 18px;
+  background: var(--p-900-wash, var(--p-900));
+  color: var(--p-900-ink);
+}
+
+.asp-book-folio {
+  width: 174px;
+  height: 236px;
+  padding: 18px;
+  border-radius: 4px 12px 12px 4px;
+  border-left: 8px solid rgba(0, 0, 0, 0.22);
+  border-right: 4px solid #E9E4DA;
+  color: #FAF9F6;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+}
+
+.asp-book-spine {
+  width: 68px;
+  height: 224px;
+  padding: 16px 10px;
+  border-radius: 6px;
+  color: #FAF9F6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.asp-book-spine-title {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  max-height: 132px;
+  overflow: hidden;
+  text-align: center;
+}
+
+.asp-vinyl-artifact {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.asp-vinyl-sleeve {
+  position: relative;
+  z-index: 2;
+  width: 184px;
+  height: 184px;
+  padding: 14px;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  overflow: hidden;
+}
+
+.asp-vinyl-disc {
+  position: relative;
+  z-index: 1;
+  width: 168px;
+  height: 168px;
+  margin-left: -90px;
+  flex-shrink: 0;
 }
 
 .asp-artifact-slot--single {
@@ -3874,7 +4125,9 @@ dialog.asp-dialog::backdrop {
   .asp-ruler-tick,
   .asp-cmd-item,
   .asp-pebble-avatar,
-  .asp-transfer {
+  .asp-transfer,
+  .asp-stream-item--ramp,
+  .asp-quote-audio-btn {
     transition: none;
     transform: none;
   }

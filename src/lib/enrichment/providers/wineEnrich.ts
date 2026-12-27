@@ -47,8 +47,10 @@ function isSafePublicHttpsUrl(raw: string): boolean {
 
 function rankCandidateImageUrl(url: string): number {
   let score = 0;
+  if (/images\.vivino\.com\/thumbs\/.*_pl_/i.test(url)) score += 20;
+  else if (/wine-searcher\.com\/images\/labels\//i.test(url)) score += 18;
+  else if (/images\.vivino\.com\/thumbs\/.*_pb_/i.test(url)) score += 10;
   if (PREFERRED_IMAGE_HOSTS_RE.test(url)) score += 10;
-  if (/images\.vivino\.com\/thumbs\//i.test(url)) score += 8;
   if (/\.(?:webp|png|jpe?g)(?:[?#]|$)/i.test(url)) score += 2;
   if (/bottle|wine|label|vino|wein|vin|etiqueta/i.test(url)) score += 3;
   if (/thumb|small|tiny|60x60|100x100|150x150/i.test(url)) score -= 4;
@@ -114,8 +116,10 @@ export async function resolveWineLabelAndQuality(
       }
     }
 
-    if (vivinoRating === undefined && /vivino\.com/i.test(url)) {
-      const m = text.match(/\b([2-4]\.\d|5\.0)\s*(?:\/\s*5|out of 5|★|stars?)\b/i);
+    if (vivinoRating === undefined && /(?:vivino\.com|wine-searcher\.com)/i.test(url)) {
+      const m = text.match(
+        /\b([2-4]\.\d|5\.0)\s*(?:\/\s*5|out of 5|★|stars?|from\s+\d[\d,.]*\s+(?:user\s+)?ratings?)\b/i
+      );
       if (m) {
         const val = parseFloat(m[1]);
         if (Number.isFinite(val) && val >= 2.5 && val <= 5.0) {
@@ -125,7 +129,9 @@ export async function resolveWineLabelAndQuality(
     }
 
     if (globalScore === undefined) {
-      const m100 = text.match(/\b(7[5-9]|[89]\d|100)\s*(?:\/\s*100|pts|points)\b/i);
+      const m100 =
+        text.match(/\b(7[5-9]|[89]\d|100)\s*(?:\/\s*100|pts|points)\b/i) ??
+        text.match(/(?:critic\s+score|critics?\s+avg|aggregated\s+critic\s+score)\s*[:\-]?\s*(7[5-9]|[89]\d|100)\b/i);
       if (m100) {
         const val = parseInt(m100[1], 10);
         if (Number.isFinite(val) && val >= 75 && val <= 100) {

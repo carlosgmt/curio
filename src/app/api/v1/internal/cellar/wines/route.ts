@@ -7,6 +7,7 @@ import {
   projectSafeInternalWine,
   type CellarWineView,
 } from "@/lib/v2/api/cellar";
+import { handleV2EnrichCellarPost } from "@/lib/v2/api/cellarEnrich";
 import {
   resolvePrimaryCurioOwnerId,
   verifyInternalCellarAuth,
@@ -30,6 +31,8 @@ export async function GET(req: NextRequest) {
     style: sp.get("style"),
     aging: sp.get("aging"),
     country: sp.get("country"),
+    region: sp.get("region"),
+    varietal: sp.get("varietal"),
     tier: sp.get("tier"),
     stock: sp.get("stock"),
     sort: sp.get("sort"),
@@ -66,6 +69,13 @@ export async function POST(req: NextRequest) {
     createdBy: auth.context.caller === "instinct" ? "instinct" : auth.context.caller,
   });
   const wine = res.body.wine ? projectSafeInternalWine(res.body.wine as CellarWineView) : undefined;
+  if (res.status === 201 && wine?.id && !wine.imageUrl) {
+    void handleV2EnrichCellarPost(sqlite, ownerId, {
+      wineId: wine.id,
+      limit: 1,
+      includeScores: true,
+    }).catch(() => {});
+  }
   return NextResponse.json(
     { ...res.body, ...(wine ? { wine } : {}) },
     { status: res.status }

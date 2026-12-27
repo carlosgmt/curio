@@ -448,4 +448,253 @@ describe("Curio v2 Cellar API Handlers", () => {
       db.close();
     }
   });
+
+  test("sorts drunk wines by date, filters by region/varietal/normalized country, and ranks global quality", () => {
+    const { db, userId } = setupMemoryDb();
+    try {
+      const mk = (opts: {
+        title: string;
+        country?: string;
+        region?: string;
+        style?: "red" | "white" | "sparkling";
+        varietals?: string[];
+        qualityTier?: string;
+        globalScore?: number;
+        vivinoRating?: number;
+        bottleQty?: number;
+        drankDate?: string;
+      }) =>
+        createItem(db, {
+          ownerId: userId,
+          kind: "wine",
+          subtype: "wine",
+          silhouette: "wine_label",
+          title: opts.title,
+          stance: "owned",
+          consumptionState: (opts.bottleQty ?? 0) > 0 ? "queued" : "consumed",
+          facets: {
+            ...(opts.country ? { country: opts.country } : {}),
+            ...(opts.region ? { region: opts.region } : {}),
+            ...(opts.style ? { colorStyle: opts.style } : {}),
+            ...(opts.varietals ? { varietals: opts.varietals } : {}),
+            ...(opts.qualityTier ? { qualityTier: opts.qualityTier } : {}),
+            ...(opts.globalScore !== undefined ? { globalScore: opts.globalScore } : {}),
+            ...(opts.vivinoRating !== undefined ? { vivinoRating: opts.vivinoRating } : {}),
+          },
+          privateState: {
+            bottleQty: opts.bottleQty ?? 0,
+            ...(opts.drankDate
+              ? {
+                  cellarEvents: [
+                    { id: `ev-${opts.title}`, type: "drank", date: opts.drankDate },
+                  ],
+                }
+              : {}),
+          },
+        });
+
+      mk({
+        title: "Oldest Rioja",
+        country: "España",
+        region: "Rioja DOCa",
+        style: "red",
+        varietals: ["Tempranillo"],
+        qualityTier: "Good",
+        drankDate: "2020-05-01",
+      });
+      mk({
+        title: "Newest Bierzo",
+        country: "Spain",
+        region: "Bierzo DO",
+        style: "red",
+        varietals: ["Mencía"],
+        qualityTier: "Outstanding",
+        drankDate: "2025-11-20",
+      });
+      mk({
+        title: "Mid Burgundy",
+        country: "France",
+        region: "Chablis 1er Cru",
+        style: "white",
+        varietals: ["Chardonnay"],
+        qualityTier: "Very Good",
+        drankDate: "2023-02-10",
+      });
+      mk({
+        title: "No Date Champagne",
+        country: "France",
+        region: "Champagne AOC",
+        style: "sparkling",
+        qualityTier: "Collector",
+      });
+      mk({
+        title: "Critic Top Barolo",
+        country: "Italy",
+        region: "Barolo DOCG",
+        style: "red",
+        qualityTier: "Prestige",
+        globalScore: 99,
+      });
+      mk({
+        title: "Everyday Vino",
+        country: "Italy",
+        region: "Puglia",
+        style: "red",
+        qualityTier: "Everyday",
+      });
+      mk({
+        title: "Good to VG White",
+        country: "Spain",
+        region: "Rías Baixas DO",
+        style: "white",
+        varietals: ["Albariño"],
+        qualityTier: "Good to Very Good",
+      });
+      mk({
+        title: "Premium Vivino",
+        country: "Italy",
+        region: "Tuscany",
+        style: "red",
+        qualityTier: "Premium",
+        vivinoRating: 4.5, // 60 + 4.5*8 = 96.0 -> ties Collector (96), beats Prestige tier fallback
+      });
+      mk({
+        title: "Unrated Bottle",
+        country: "Switzerland",
+        region: "Valais",
+        style: "white",
+      });
+
+      const desc = handleListCellarWines(db, userId, { stock: "empty", sort: "drank_desc" });
+      const descTitles = (desc.body.wines as CellarWineView[]).map((w) => w.title);
+      expect(descTitles.slice(0, 3)).toEqual(["Newest Bierzo", "Mid Burgundy", "Oldest Rioja"]);
+      expect(descTitles.indexOf("No Date Champagne")).toBeGreaterThan(2);
+
+      const asc = handleListCellarWines(db, userId, { stock: "empty", sort: "drank_asc" });
+      const ascTitles = (asc.body.wines as CellarWineView[]).map((w) => w.title);
+      expect(ascTitles.slice(0, 3)).toEqual(["Oldest Rioja", "Mid Burgundy", "Newest Bierzo"]);
+      expect(ascTitles.indexOf("No Date Champagne")).toBeGreaterThan(2);
+
+      // Country normalization ("España" merged into "Spain") + facetsOptions
+      const facetOpts = desc.body.facetsOptions as {
+        countries: string[];
+        regions: string[];
+        varietals: string[];
+      };
+      expect(facetOpts.countries).toContain("Spain");
+      expect(facetOpts.countries).not.toContain("España");
+      expect(facetOpts.regions).toContain("Bierzo DO");
+      expect(facetOpts.varietals).toContain("Mencía");
+
+      const spainOnly = handleListCellarWines(db, userId, { country: "Spain" });
+      expect((spainOnly.body.wines as CellarWineView[]).map((w) => w.title).sort()).toEqual([
+        "Good to VG White",
+        "Newest Bierzo",
+        "Oldest Rioja",
+      ]);
+
+      const bierzoOnly = handleListCellarWines(db, userId, { region: "Bierzo" });
+      expect((bierzoOnly.body.wines as CellarWineView[]).map((w) => w.title)).toEqual([
+        "Newest Bierzo",
+      ]);
+
+      const menciaOnly = handleListCellarWines(db, userId, { varietal: "Mencía" });
+      expect((menciaOnly.body.wines as CellarWineView[]).map((w) => w.title)).toEqual([
+        "Newest Bierzo",
+      ]);
+
+      // Global quality ranking order
+      const ranked = handleListCellarWines(db, userId, { sort: "quality" });
+      const rankedTitles = (ranked.body.wines as CellarWineView[]).map((w) => w.title);
+      expect(rankedTitles).toEqual([
+        "Critic Top Barolo",   // globalScore 99
+        "No Date Champagne",   // Collector (96, rank 1)
+        "Premium Vivino",      // vivino 4.5 -> 96 (rank 4)
+        "Newest Bierzo",       // Outstanding (92)
+        "Mid Burgundy",        // Very Good (88)
+        "Good to VG White",    // Good to Very Good (86)
+        "Oldest Rioja",        // Good (84)
+        "Everyday Vino",       // Everyday (81)
+        "Unrated Bottle",      // null last
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test("handleV2EnrichCellarPost downloads label image locally and extracts honest ratings", async () => {
+    const fs = await import("fs");
+    const os = await import("os");
+    const path = await import("path");
+    const { handleV2EnrichCellarPost } = await import("../cellarEnrich");
+
+    const { db, userId } = setupMemoryDb();
+    const tmpMedia = fs.mkdtempSync(path.join(os.tmpdir(), "curio-cellar-enrich-"));
+    try {
+      const created = createItem(db, {
+        ownerId: userId,
+        kind: "wine",
+        subtype: "wine",
+        silhouette: "wine_label",
+        title: "Viña Tondonia Reserva",
+        brandOrCreator: "López de Heredia",
+        year: 2012,
+        stance: "owned",
+        facets: { winery: "López de Heredia", country: "Spain", region: "Rioja" },
+        privateState: { bottleQty: 2 },
+      });
+
+      const fakeWebp = Buffer.alloc(6000, 0x42);
+      const mockFetch = async (input: string | URL | Request) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === "https://api.tavily.com/search") {
+          return new Response(
+            JSON.stringify({
+              results: [
+                {
+                  url: "https://www.vivino.com/US/en/vina-tondonia-reserva/w/1162",
+                  title: "Viña Tondonia Reserva 2012 - Vivino",
+                  content: "Rated 4.4 / 5 stars from 12,000 ratings. Critics score 95 pts.",
+                },
+              ],
+              images: [
+                "https://images.vivino.com/thumbs/vina-tondonia-2012_pb_x600.png",
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+        return new Response(fakeWebp, {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        });
+      };
+
+      const res = await handleV2EnrichCellarPost(db, userId, {
+        limit: 5,
+        mediaDir: tmpMedia,
+        tavilyApiKey: "tvly-test-key",
+        fetchFn: mockFetch as typeof fetch,
+        delayMs: 0,
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.labelsFetched).toBe(1);
+      expect(res.scoresFetched).toBe(1);
+      expect(res.enrichedCount).toBe(1);
+
+      const wine = handleGetCellarWine(db, userId, created.item.id).body.wine as CellarWineView;
+      expect(wine.imageUrl).toMatch(/^\/curio\/api\/v1\/media\/wines\/.*-label\.png$/);
+      expect(wine.labelImageUrl).toBe(wine.imageUrl);
+      expect(wine.vivinoRating).toBe(4.4);
+      expect(wine.globalScore).toBe(95);
+      expect(wine.qualitySource).toBe("Vivino · Critics");
+
+      const filename = path.basename(wine.imageUrl!);
+      expect(fs.existsSync(path.join(tmpMedia, "wines", filename))).toBe(true);
+    } finally {
+      fs.rmSync(tmpMedia, { recursive: true, force: true });
+      db.close();
+    }
+  });
 });

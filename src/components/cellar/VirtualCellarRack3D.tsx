@@ -47,22 +47,36 @@ interface BottleEntry {
   imageLoaded: boolean;
 }
 
-function loadCorsImage(url: string | null): Promise<HTMLImageElement | null> {
-  if (!url) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    const timer = window.setTimeout(() => resolve(null), 6500);
-    img.onload = () => {
-      window.clearTimeout(timer);
-      resolve(img);
-    };
-    img.onerror = () => {
-      window.clearTimeout(timer);
-      resolve(null);
-    };
-    img.src = url;
-  });
+async function loadAuthenticatedImage(url: string | null): Promise<HTMLImageElement | null> {
+  if (!url) return null;
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetch(url, {
+      credentials: "include",
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (!blob.size || !blob.type.startsWith("image/")) return null;
+    const objUrl = URL.createObjectURL(blob);
+    return await new Promise<HTMLImageElement | null>((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(objUrl);
+        resolve(img);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        resolve(null);
+      };
+      img.src = objUrl;
+    });
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 function getBottleProfileData(
@@ -426,7 +440,7 @@ export default function VirtualCellarRack3D({
       }
 
       const buildSignature = (w: CellarWineView) =>
-        `${w.title}|${w.winery || ""}|${w.vintage || ""}|${w.colorStyle || ""}|${w.agingClass || ""}|${w.bottleQty}|${w.bottleFormatMl}|${w.imageUrl || ""}`;
+        `${w.title}|${w.winery || ""}|${w.vintage || ""}|${w.colorStyle || ""}|${w.agingClass || ""}|${w.bottleQty}|${w.bottleFormatMl}|${w.imageUrl || ""}|${w.labelImageUrl || ""}`;
 
       const buildEntry = (wine: CellarWineView, index: number): BottleEntry => {
         const entryDisposables: { dispose: () => void }[] = [];
@@ -532,8 +546,12 @@ export default function VirtualCellarRack3D({
           imageLoaded: false,
         };
 
-        if (spec.labelImageUrl) {
-          void loadCorsImage(spec.labelImageUrl).then((img) => {
+        if (spec.labelImageUrl || spec.fallbackImageUrl) {
+          void (async () => {
+            let img = await loadAuthenticatedImage(spec.labelImageUrl);
+            if (!img && spec.fallbackImageUrl) {
+              img = await loadAuthenticatedImage(spec.fallbackImageUrl);
+            }
             if (cancelled || !img) return;
             const live = entries.get(wine.id);
             if (!live || live !== entry) return;
@@ -546,7 +564,7 @@ export default function VirtualCellarRack3D({
             labelMat.roughness = 0.56;
             labelMat.needsUpdate = true;
             entry.imageLoaded = true;
-          });
+          })();
         }
 
         return entry;

@@ -2,12 +2,19 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowLeft, ArrowRight, Eye, Gift, GlassWater, Minus, Plus, Share2, UtensilsCrossed } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, Gift, GlassWater, Minus, Plus, Share2, SlidersHorizontal, Star, UtensilsCrossed } from "lucide-react";
 import type { Polarity } from "@/aspect/core-math";
 import type { CardData } from "@/components/cards/PolymorphicCard";
 import type { CellarWineView, WineAgingClass } from "@/lib/v2/api/cellar";
 import { HairlineTickRuler } from "@/components/ui/HairlineTickRuler";
 import { createEstateLabelCanvas, resolveBottleSpec } from "@/lib/cellar/bottleSpecs";
+import {
+  compareCellarWines,
+  getCanonicalQualityRank,
+  getLatestDrankDate,
+  normalizeCountryLabel,
+  type CellarSortMode,
+} from "@/lib/cellar/cellarUtils";
 import { resolveCellarAgingHex } from "@/lib/aspect/planarPebble";
 
 const VirtualCellarRack3D = dynamic(() => import("./VirtualCellarRack3D"), {
@@ -100,12 +107,23 @@ export function cardDataToCellarWineView(card: CardData): CellarWineView {
         : typeof entityRaw.releaseYear === "number"
           ? entityRaw.releaseYear
           : null,
-    country: typeof csd.country === "string" ? csd.country : null,
+    country: normalizeCountryLabel(typeof csd.country === "string" ? csd.country : null),
     region: typeof csd.region === "string" ? csd.region : null,
     appellation: typeof csd.appellation === "string" ? csd.appellation : null,
     varietals,
     colorStyle: typeof csd.colorStyle === "string" ? csd.colorStyle : null,
     qualityTier: typeof csd.qualityTier === "string" ? csd.qualityTier : null,
+    globalScore:
+      typeof csd.globalScore === "number" && Number.isFinite(csd.globalScore)
+        ? csd.globalScore
+        : null,
+    vivinoRating:
+      typeof csd.vivinoRating === "number" && Number.isFinite(csd.vivinoRating)
+        ? csd.vivinoRating
+        : null,
+    qualitySource: typeof csd.qualitySource === "string" ? csd.qualitySource : null,
+    labelImageUrl: typeof csd.labelImageUrl === "string" ? csd.labelImageUrl : null,
+    lastDrankDate: getLatestDrankDate(Array.isArray(uv.cellarEvents) ? uv.cellarEvents : []),
     agingClass,
     peakWindow: typeof csd.peakWindow === "string" ? csd.peakWindow : null,
     agingNote: typeof csd.agingNote === "string" ? csd.agingNote : null,
@@ -184,6 +202,7 @@ export interface CellarRackLayoutProps {
   onShareWine?: (wine: CellarWineView) => void;
   compact?: boolean;
   showStockTabs?: boolean;
+  showRankBadges?: boolean;
 }
 
 export function CellarRackLayout({
@@ -195,10 +214,17 @@ export function CellarRackLayout({
   onShareWine,
   compact = false,
   showStockTabs = false,
+  showRankBadges = false,
 }: CellarRackLayoutProps) {
   const [boardStock, setBoardStock] = useState<CellarRackStockFilter>("in_stock");
   const [agingTab, setAgingTab] = useState<AgingRackTab>("all");
   const [yearBucket, setYearBucket] = useState<YearBucketId>("all");
+  const [rackSort, setRackSort] = useState<CellarSortMode>("aging");
+  const [rackStyle, setRackStyle] = useState<string>("all");
+  const [rackCountry, setRackCountry] = useState<string>("all");
+  const [rackRegion, setRackRegion] = useState<string>("all");
+  const [rackTier, setRackTier] = useState<string>("all");
+  const [rackFiltersOpen, setRackFiltersOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(wines[0]?.id ?? null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
 
@@ -211,6 +237,37 @@ export function CellarRackLayout({
     if (boardStock === "empty") return wines.filter((w) => w.bottleQty === 0);
     return wines;
   }, [wines, showStockTabs, boardStock]);
+
+  const rackStyles = useMemo(
+    () =>
+      Array.from(
+        new Set(wines.map((w) => (w.colorStyle ?? "").toLowerCase()).filter(Boolean))
+      ).sort(),
+    [wines]
+  );
+  const rackCountries = useMemo(
+    () => Array.from(new Set(wines.map((w) => w.country).filter((c): c is string => Boolean(c)))).sort(),
+    [wines]
+  );
+  const rackRegions = useMemo(() => {
+    const src = rackCountry === "all" ? wines : wines.filter((w) => w.country === rackCountry);
+    return Array.from(
+      new Set(src.map((w) => (w.region ?? "").trim()).filter(Boolean))
+    ).sort();
+  }, [wines, rackCountry]);
+  const rackTiers = useMemo(
+    () =>
+      Array.from(
+        new Set(wines.map((w) => (w.qualityTier ?? "").trim()).filter(Boolean))
+      ).sort((a, b) => getCanonicalQualityRank(a) - getCanonicalQualityRank(b) || a.localeCompare(b)),
+    [wines]
+  );
+
+  const activeRackFilterCount =
+    (rackStyle !== "all" ? 1 : 0) +
+    (rackCountry !== "all" ? 1 : 0) +
+    (rackRegion !== "all" ? 1 : 0) +
+    (rackTier !== "all" ? 1 : 0);
 
   const hasAgingClasses = useMemo(
     () => stockScopedWines.some((w) => w.agingClass !== null),
@@ -252,18 +309,55 @@ export function CellarRackLayout({
   }, [stockScopedWines]);
 
   const displayedWines = useMemo(() => {
-    if (hasAgingClasses) {
-      if (agingTab === "all") return stockScopedWines;
-      return stockScopedWines.filter((w) => w.agingClass === agingTab);
+    let list = stockScopedWines;
+    if (showStockTabs) {
+      if (rackStyle !== "all") {
+        list = list.filter((w) => (w.colorStyle ?? "").toLowerCase() === rackStyle);
+      }
+      if (rackCountry !== "all") {
+        list = list.filter((w) => w.country === rackCountry);
+      }
+      if (rackRegion !== "all") {
+        const regLow = rackRegion.toLowerCase();
+        list = list.filter(
+          (w) =>
+            (w.region ?? "").toLowerCase().includes(regLow) ||
+            (w.appellation ?? "").toLowerCase().includes(regLow)
+        );
+      }
+      if (rackTier !== "all") {
+        list = list.filter((w) => w.qualityTier === rackTier);
+      }
     }
-    if (yearBucket === "all") return stockScopedWines;
-    const spec = YEAR_BUCKETS.find((b) => b.id === yearBucket);
-    if (!spec) return stockScopedWines;
-    return stockScopedWines.filter((w) => {
-      const y = resolveWineEventYear(w);
-      return y !== null && y >= spec.min && y <= spec.max;
-    });
-  }, [stockScopedWines, hasAgingClasses, agingTab, yearBucket]);
+    if (hasAgingClasses) {
+      if (agingTab !== "all") {
+        list = list.filter((w) => w.agingClass === agingTab);
+      }
+    } else if (yearBucket !== "all") {
+      const spec = YEAR_BUCKETS.find((b) => b.id === yearBucket);
+      if (spec) {
+        list = list.filter((w) => {
+          const y = resolveWineEventYear(w);
+          return y !== null && y >= spec.min && y <= spec.max;
+        });
+      }
+    }
+    if (showStockTabs) {
+      return [...list].sort((a, b) => compareCellarWines(a, b, rackSort));
+    }
+    return list;
+  }, [
+    stockScopedWines,
+    showStockTabs,
+    rackStyle,
+    rackCountry,
+    rackRegion,
+    rackTier,
+    rackSort,
+    hasAgingClasses,
+    agingTab,
+    yearBucket,
+  ]);
 
   const safeIdx = useMemo(() => {
     if (displayedWines.length === 0) return -1;
@@ -433,6 +527,13 @@ export function CellarRackLayout({
                       setBoardStock(tab.id);
                       setAgingTab("all");
                       setYearBucket("all");
+                      if (tab.id === "empty") {
+                        setRackSort("drank_desc");
+                      } else if (tab.id === "in_stock") {
+                        setRackSort((prev) =>
+                          prev === "drank_desc" || prev === "drank_asc" ? "aging" : prev
+                        );
+                      }
                     }}
                     className={`px-2.5 py-1 rounded-full font-medium transition-colors duration-150 cursor-pointer ${
                       active ? "bg-[var(--brand)] text-[var(--brand-foreground)]" : "text-muted-foreground hover:text-foreground"
@@ -445,11 +546,126 @@ export function CellarRackLayout({
             </div>
           )}
 
+          {showStockTabs && (
+            <button
+              type="button"
+              aria-expanded={rackFiltersOpen}
+              onClick={() => setRackFiltersOpen((v) => !v)}
+              className="sm:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-border bg-card/85 text-xs font-medium cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3 h-3" />
+              <span>Filter{activeRackFilterCount > 0 ? ` (${activeRackFilterCount})` : ""}</span>
+            </button>
+          )}
+
           <span className="hidden sm:inline-block font-mono tabular-nums text-xs text-muted-foreground">
             {displayedWines.length > 0 ? `${safeIdx + 1} / ${displayedWines.length}` : "0 / 0"}
           </span>
         </div>
       </div>
+
+      {showStockTabs && (
+        <div
+          className={`relative z-20 ${
+            rackFiltersOpen ? "flex" : "hidden"
+          } sm:flex flex-wrap items-center gap-1.5 px-4 sm:px-6 py-2 border-b border-[var(--gallery-hairline)] bg-card/45`}
+        >
+          <select
+            value={rackSort}
+            onChange={(e) => setRackSort(e.target.value as CellarSortMode)}
+            aria-label="Sort rack"
+            className="px-2.5 py-1 rounded-full border border-border bg-card text-xs text-foreground"
+          >
+            <option value="aging">Sort: Aging</option>
+            <option value="drank_desc">Sort: Drank (Newest)</option>
+            <option value="drank_asc">Sort: Drank (Oldest)</option>
+            <option value="quality">Sort: Global Quality</option>
+            <option value="vintage">Sort: Vintage</option>
+          </select>
+
+          {rackStyles.length > 0 && (
+            <select
+              value={rackStyle}
+              onChange={(e) => setRackStyle(e.target.value)}
+              aria-label="Filter rack by wine type"
+              className="px-2.5 py-1 rounded-full border border-border bg-card text-xs text-foreground capitalize"
+            >
+              <option value="all">All Types</option>
+              {rackStyles.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {rackCountries.length > 0 && (
+            <select
+              value={rackCountry}
+              onChange={(e) => {
+                setRackCountry(e.target.value);
+                setRackRegion("all");
+              }}
+              aria-label="Filter rack by country"
+              className="px-2.5 py-1 rounded-full border border-border bg-card text-xs text-foreground"
+            >
+              <option value="all">All Countries</option>
+              {rackCountries.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {rackRegions.length > 0 && (
+            <select
+              value={rackRegion}
+              onChange={(e) => setRackRegion(e.target.value)}
+              aria-label="Filter rack by region"
+              className="max-w-[180px] px-2.5 py-1 rounded-full border border-border bg-card text-xs text-foreground"
+            >
+              <option value="all">All Regions</option>
+              {rackRegions.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {rackTiers.length > 0 && (
+            <select
+              value={rackTier}
+              onChange={(e) => setRackTier(e.target.value)}
+              aria-label="Filter rack by quality tier"
+              className="max-w-[160px] px-2.5 py-1 rounded-full border border-border bg-card text-xs text-foreground"
+            >
+              <option value="all">All Quality</option>
+              {rackTiers.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {activeRackFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setRackStyle("all");
+                setRackCountry("all");
+                setRackRegion("all");
+                setRackTier("all");
+              }}
+              className="px-2 py-1 text-xs font-mono text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Main Planar-3D WebGL Bottle Stage with Per-Bottle World-Space Fourier Pebbles */}
       <div className="relative overflow-hidden">
@@ -511,6 +727,11 @@ export function CellarRackLayout({
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                {(showRankBadges || (showStockTabs && rackSort === "quality")) && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand)] font-mono text-xs font-semibold tabular-nums">
+                    #{safeIdx + 1}
+                  </span>
+                )}
                 {activeWine.winery && (
                   <span className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
                     {activeWine.winery}
@@ -534,6 +755,22 @@ export function CellarRackLayout({
                       {AGING_LABELS[activeWine.agingClass]}
                       {activeWine.peakWindow ? ` · ${activeWine.peakWindow}` : ""}
                     </span>
+                  </span>
+                )}
+                {activeWine.qualityTier && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-[var(--gallery-hairline)] bg-[var(--well-surface)] text-xs text-foreground">
+                    {activeWine.qualityTier}
+                  </span>
+                )}
+                {activeWine.vivinoRating !== null && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--gallery-hairline)] bg-[var(--well-surface)] text-xs font-mono tabular-nums text-foreground">
+                    <Star className="w-3 h-3 text-[var(--brand)] fill-current" aria-hidden="true" />
+                    <span>{activeWine.vivinoRating.toFixed(1)}</span>
+                  </span>
+                )}
+                {activeWine.globalScore !== null && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[var(--gallery-hairline)] bg-[var(--well-surface)] text-xs font-mono tabular-nums text-foreground">
+                    {activeWine.globalScore} pts
                   </span>
                 )}
               </div>

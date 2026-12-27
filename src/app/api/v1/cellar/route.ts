@@ -5,7 +5,9 @@ import { AuthError, requireAuth } from "@/lib/auth/service";
 import {
   handleCreateCellarWine,
   handleListCellarWines,
+  type CellarWineView,
 } from "@/lib/v2/api/cellar";
+import { handleV2EnrichCellarPost } from "@/lib/v2/api/cellarEnrich";
 
 export async function GET(req: NextRequest) {
   try {
@@ -20,6 +22,8 @@ export async function GET(req: NextRequest) {
       style: sp.get("style"),
       aging: sp.get("aging"),
       country: sp.get("country"),
+      region: sp.get("region"),
+      varietal: sp.get("varietal"),
       tier: sp.get("tier"),
       stock: sp.get("stock"),
       sort: sp.get("sort"),
@@ -45,6 +49,14 @@ export async function POST(req: NextRequest) {
     }
     const body = await req.json();
     const res = handleCreateCellarWine(sqlite, user.id, body);
+    const createdWine = res.body.wine as CellarWineView | undefined;
+    if (res.status === 201 && createdWine?.id && !createdWine.imageUrl) {
+      void handleV2EnrichCellarPost(sqlite, user.id, {
+        wineId: createdWine.id,
+        limit: 1,
+        includeScores: true,
+      }).catch(() => {});
+    }
     return NextResponse.json(res.body, { status: res.status });
   } catch (err: unknown) {
     if (err instanceof AuthError) {

@@ -19,6 +19,12 @@ import {
 } from "@/lib/v2/items/service";
 import { toLegacyCardProjectionFromDetails } from "@/lib/v2/projection/legacyCard";
 import type { CardData } from "@/components/cards/PolymorphicCard";
+import {
+  compareCellarWines,
+  getLatestDrankDate,
+  normalizeCountryLabel,
+  type CellarSortMode,
+} from "@/lib/cellar/cellarUtils";
 import type { HandlerResponse } from "./items";
 
 export type WineAgingClass = "improve" | "peak" | "fresh";
@@ -47,6 +53,11 @@ export interface CellarWineView {
   varietals: string[];
   colorStyle: string | null;
   qualityTier: string | null;
+  globalScore: number | null;
+  vivinoRating: number | null;
+  qualitySource: string | null;
+  labelImageUrl: string | null;
+  lastDrankDate: string | null;
   agingClass: WineAgingClass | null;
   peakWindow: string | null;
   agingNote: string | null;
@@ -81,6 +92,10 @@ export interface SafeInternalWine {
   varietals: string[];
   colorStyle: string | null;
   qualityTier: string | null;
+  globalScore: number | null;
+  vivinoRating: number | null;
+  qualitySource: string | null;
+  lastDrankDate: string | null;
   agingClass: WineAgingClass | null;
   peakWindow: string | null;
   agingNote: string | null;
@@ -245,7 +260,7 @@ export function buildCellarWineView(details: V2ItemDetails): CellarWineView {
         ? facets.winery.trim()
         : item.brand_or_creator ?? null,
     vintage: item.year ?? null,
-    country: typeof facets.country === "string" ? facets.country : null,
+    country: normalizeCountryLabel(typeof facets.country === "string" ? facets.country : null),
     region: typeof facets.region === "string" ? facets.region : null,
     appellation: typeof facets.appellation === "string" ? facets.appellation : null,
     varietals: Array.isArray(facets.varietals)
@@ -253,6 +268,17 @@ export function buildCellarWineView(details: V2ItemDetails): CellarWineView {
       : [],
     colorStyle: typeof facets.colorStyle === "string" ? facets.colorStyle : null,
     qualityTier: typeof facets.qualityTier === "string" ? facets.qualityTier : null,
+    globalScore:
+      typeof facets.globalScore === "number" && Number.isFinite(facets.globalScore)
+        ? facets.globalScore
+        : null,
+    vivinoRating:
+      typeof facets.vivinoRating === "number" && Number.isFinite(facets.vivinoRating)
+        ? facets.vivinoRating
+        : null,
+    qualitySource: typeof facets.qualitySource === "string" ? facets.qualitySource : null,
+    labelImageUrl: typeof facets.labelImageUrl === "string" ? facets.labelImageUrl : null,
+    lastDrankDate: getLatestDrankDate(cellarEvents),
     agingClass,
     peakWindow,
     agingNote: typeof facets.agingNote === "string" ? facets.agingNote : null,
@@ -298,6 +324,10 @@ export function projectSafeInternalWine(wine: CellarWineView): SafeInternalWine 
     varietals: [...wine.varietals],
     colorStyle: wine.colorStyle,
     qualityTier: wine.qualityTier,
+    globalScore: wine.globalScore,
+    vivinoRating: wine.vivinoRating,
+    qualitySource: wine.qualitySource,
+    lastDrankDate: wine.lastDrankDate,
     agingClass: wine.agingClass,
     peakWindow: wine.peakWindow,
     agingNote: wine.agingNote,
@@ -424,6 +454,8 @@ export interface ListCellarQuery {
   style?: string | null;
   aging?: string | null;
   country?: string | null;
+  region?: string | null;
+  varietal?: string | null;
   tier?: string | null;
   stock?: string | null;
   sort?: string | null;
@@ -454,6 +486,12 @@ export function handleListCellarWines(
   const facetsOptions = {
     styles: Array.from(new Set(allWines.map((w) => w.colorStyle).filter(Boolean))).sort(),
     countries: Array.from(new Set(allWines.map((w) => w.country).filter(Boolean))).sort(),
+    regions: Array.from(
+      new Set(allWines.map((w) => (w.region ?? "").trim()).filter(Boolean))
+    ).sort(),
+    varietals: Array.from(
+      new Set(allWines.flatMap((w) => w.varietals.map((v) => v.trim())).filter(Boolean))
+    ).sort(),
     tiers: Array.from(new Set(allWines.map((w) => w.qualityTier).filter(Boolean))).sort(),
   };
 
@@ -500,8 +538,25 @@ export function handleListCellarWines(
   }
 
   if (query.country && query.country !== "all") {
-    const country = query.country.trim().toLowerCase();
+    const country = (normalizeCountryLabel(query.country) ?? query.country.trim()).toLowerCase();
     filtered = filtered.filter((w) => (w.country ?? "").toLowerCase() === country);
+  }
+
+  if (query.region && query.region !== "all") {
+    const region = query.region.trim().toLowerCase();
+    filtered = filtered.filter(
+      (w) =>
+        (w.region ?? "").toLowerCase() === region ||
+        (w.region ?? "").toLowerCase().includes(region) ||
+        (w.appellation ?? "").toLowerCase().includes(region)
+    );
+  }
+
+  if (query.varietal && query.varietal !== "all") {
+    const varietal = query.varietal.trim().toLowerCase();
+    filtered = filtered.filter((w) =>
+      w.varietals.some((v) => v.toLowerCase() === varietal || v.toLowerCase().includes(varietal))
+    );
   }
 
   if (query.tier && query.tier !== "all") {
@@ -516,32 +571,8 @@ export function handleListCellarWines(
     filtered = filtered.filter((w) => w.bottleQty === 0);
   }
 
-  const sort = (query.sort ?? "aging").trim().toLowerCase();
-  filtered = [...filtered].sort((a, b) => {
-    if (sort === "stock") {
-      return b.bottleQty - a.bottleQty || a.title.localeCompare(b.title);
-    }
-    if (sort === "vintage") {
-      return (a.vintage ?? 9999) - (b.vintage ?? 9999) || a.title.localeCompare(b.title);
-    }
-    if (sort === "title") {
-      return a.title.localeCompare(b.title);
-    }
-    if (sort === "quality") {
-      const qa = QUALITY_SORT_ORDER[(a.qualityTier ?? "").toLowerCase()] ?? 9;
-      const qb = QUALITY_SORT_ORDER[(b.qualityTier ?? "").toLowerCase()] ?? 9;
-      return qa - qb || a.title.localeCompare(b.title);
-    }
-    if (sort === "recent") {
-      return b.createdAt.localeCompare(a.createdAt);
-    }
-    // Default "aging": in-stock first, then improve -> peak -> fresh or fresh -> peak -> improve
-    const stockDiff = (b.bottleQty > 0 ? 1 : 0) - (a.bottleQty > 0 ? 1 : 0);
-    if (stockDiff !== 0) return stockDiff;
-    const aa = AGING_SORT_ORDER[a.agingClass ?? "fresh"] ?? 9;
-    const ab = AGING_SORT_ORDER[b.agingClass ?? "fresh"] ?? 9;
-    return aa - ab || a.title.localeCompare(b.title);
-  });
+  const sort = (query.sort ?? "aging").trim().toLowerCase() as CellarSortMode;
+  filtered = [...filtered].sort((a, b) => compareCellarWines(a, b, sort));
 
   if (typeof query.limit === "number" && query.limit > 0) {
     filtered = filtered.slice(0, query.limit);

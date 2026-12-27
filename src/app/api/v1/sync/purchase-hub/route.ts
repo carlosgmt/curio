@@ -13,6 +13,7 @@ import {
   getV2SyncConnectorStatus,
   syncPurchaseHubV2,
 } from "@/lib/v2/sync/runners";
+import { handleV2EnrichCellarPost } from "@/lib/v2/api/cellarEnrich";
 
 async function resolveSyncUser(req: NextRequest): Promise<SafeUser> {
   const provided = req.headers.get("x-curio-sync-secret")?.trim() || "";
@@ -67,6 +68,13 @@ export async function POST(req: NextRequest) {
       const result = await syncPurchaseHubV2(sqlite, user.id, {
         force: Boolean(body?.force),
       });
+      if ((result.created ?? 0) > 0) {
+        void handleV2EnrichCellarPost(sqlite, user.id, {
+          limit: 10,
+          onlyMissingLabels: true,
+          includeScores: true,
+        }).catch(() => {});
+      }
       return NextResponse.json({ success: true, ...result });
     }
     const result = await syncPurchaseHubWithCurio(user.id, {

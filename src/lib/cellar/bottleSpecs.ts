@@ -12,6 +12,7 @@ export interface ResolvedBottleSpec {
   scaleY: number;
   scaleR: number;
   labelImageUrl: string | null;
+  fallbackImageUrl: string | null;
 }
 
 function resolveColorStyleKey(wine: Pick<CellarWineView, "colorStyle">): string {
@@ -27,12 +28,43 @@ function resolveColorStyleKey(wine: Pick<CellarWineView, "colorStyle">): string 
   return "red";
 }
 
-export function resolveLabelImageUrl(imageUrl: string | null | undefined): string | null {
+export function resolveLabelImageUrl(
+  imageUrl: string | null | undefined,
+  explicitLabelUrl?: string | null
+): string | null {
+  if (explicitLabelUrl && explicitLabelUrl.trim()) {
+    const clean = explicitLabelUrl.trim();
+    if (clean.startsWith("/api/")) return `/curio${clean}`;
+    if (clean.startsWith("/curio/")) return clean;
+    if (clean.startsWith("https://")) {
+      return `/curio/api/v1/media/proxy?url=${encodeURIComponent(clean)}`;
+    }
+  }
   if (!imageUrl) return null;
   const normalized = imageUrl.startsWith("/api/") ? `/curio${imageUrl}` : imageUrl;
-  if (!/\/media\/wines\/[^/?#]+\.webp/i.test(normalized)) return null;
-  if (/-label\.webp/i.test(normalized)) return normalized;
-  return normalized.replace(/\.webp(\?[^#]*)?$/i, "-label.webp$1");
+  if (/\/media\/wines\/[^/?#]+-label\.(?:webp|png|jpe?g)/i.test(normalized)) {
+    return normalized;
+  }
+  if (/\/media\/wines\/[^/?#]+\.webp/i.test(normalized)) {
+    return normalized.replace(/\.webp(\?[^#]*)?$/i, "-label.webp$1");
+  }
+  if (/\/media\/(?:wines|purchase-hub)\/[^/?#]+\.(?:webp|png|jpe?g)/i.test(normalized)) {
+    return normalized;
+  }
+  if (normalized.startsWith("https://")) {
+    return `/curio/api/v1/media/proxy?url=${encodeURIComponent(normalized)}`;
+  }
+  return null;
+}
+
+function resolveFallbackBottleUrl(imageUrl: string | null | undefined): string | null {
+  if (!imageUrl) return null;
+  const normalized = imageUrl.startsWith("/api/") ? `/curio${imageUrl}` : imageUrl;
+  if (normalized.startsWith("/curio/api/v1/media/")) return normalized;
+  if (normalized.startsWith("https://")) {
+    return `/curio/api/v1/media/proxy?url=${encodeURIComponent(normalized)}`;
+  }
+  return null;
 }
 
 export function resolveBottleSpec(wine: CellarWineView): ResolvedBottleSpec {
@@ -140,6 +172,9 @@ export function resolveBottleSpec(wine: CellarWineView): ResolvedBottleSpec {
   if (slugHint.includes("gatti") || slugHint.includes("brachetto")) capsuleHex = "#4f3a65";
   if (slugHint.includes("carpene") || slugHint.includes("carpenè")) capsuleHex = "#5e222b";
 
+  const primaryLabel = resolveLabelImageUrl(wine.imageUrl, wine.labelImageUrl);
+  const fallbackImg = resolveFallbackBottleUrl(wine.imageUrl);
+
   return {
     silhouette,
     glassHex,
@@ -149,7 +184,8 @@ export function resolveBottleSpec(wine: CellarWineView): ResolvedBottleSpec {
     isClearGlass,
     scaleY,
     scaleR,
-    labelImageUrl: resolveLabelImageUrl(wine.imageUrl),
+    labelImageUrl: primaryLabel,
+    fallbackImageUrl: fallbackImg && fallbackImg !== primaryLabel ? fallbackImg : null,
   };
 }
 
@@ -300,19 +336,66 @@ export function createRealLabelCanvas(
   ctx.fillStyle = isDarkLabel ? "#1B191B" : "#F5F1E7";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
+  // Detect full tall upright bottle cutouts/photos (h/w > 1.55) and extract the center label band
+  const iw = Math.max(1, img.naturalWidth || img.width);
+  const ih = Math.max(1, img.naturalHeight || img.height);
+  let sx = 0;
+  let sy = 0;
+  let sw = iw;
+  let sh = ih;
+
+  if (ih / iw > 1.55) {
+    sy = Math.round(ih * 0.36);
+    sh = Math.max(1, Math.round(ih * 0.4));
+    try {
+      const probe = document.createElement("canvas");
+      const pw = 64;
+      const ph = 64;
+      probe.width = pw;
+      probe.height = ph;
+      const pctx = probe.getContext("2d");
+      if (pctx) {
+        pctx.drawImage(img, 0, sy, iw, sh, 0, 0, pw, ph);
+        const px = pctx.getImageData(0, 0, pw, ph).data;
+        let minCol = pw;
+        let maxCol = -1;
+        for (let x = 0; x < pw; x++) {
+          let opaqueHits = 0;
+          for (let y = 0; y < ph; y++) {
+            const idx = (y * pw + x) * 4;
+            const r = px[idx];
+            const g = px[idx + 1];
+            const b = px[idx + 2];
+            const a = px[idx + 3];
+            const isNearWhite = r > 246 && g > 246 && b > 246;
+            if (a > 40 && !isNearWhite) opaqueHits++;
+          }
+          if (opaqueHits >= 8) {
+            if (x < minCol) minCol = x;
+            if (x > maxCol) maxCol = x;
+          }
+        }
+        if (maxCol - minCol >= 10) {
+          sx = Math.max(0, Math.floor((minCol / pw) * iw));
+          sw = Math.max(1, Math.ceil(((maxCol - minCol + 1) / pw) * iw));
+        }
+      }
+    } catch {
+      // Fall back to un-trimmed horizontal bounds if canvas readback is unavailable
+    }
+  }
+
   // Frame real label cleanly with subtle safe margin so cylindrical UV wrap never clips text
   const pad = 12;
   const availW = canvas.width - pad * 2;
   const availH = canvas.height - pad * 2;
-  const iw = Math.max(1, img.naturalWidth || img.width);
-  const ih = Math.max(1, img.naturalHeight || img.height);
-  const scale = Math.min(availW / iw, availH / ih);
-  const drawW = iw * scale;
-  const drawH = ih * scale;
+  const scale = Math.min(availW / sw, availH / sh);
+  const drawW = sw * scale;
+  const drawH = sh * scale;
   const dx = (canvas.width - drawW) / 2;
   const dy = (canvas.height - drawH) / 2;
 
-  ctx.drawImage(img, dx, dy, drawW, drawH);
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, drawW, drawH);
 
   // Subtle top & bottom paper edge shadow for tactile depth
   ctx.strokeStyle = isDarkLabel ? "rgba(255,255,255,0.10)" : "rgba(28,26,23,0.14)";

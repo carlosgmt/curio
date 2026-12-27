@@ -56,6 +56,25 @@ export function getPurchaseHubApiBaseUrl(): string {
   return (process.env.PURCHASE_HUB_API_URL || "http://127.0.0.1:8760").replace(/\/+$/, "");
 }
 
+function resolvePurchaseHubTransport(opts?: PurchaseHubPushOptions): {
+  fetchFn: SyncFetchFn;
+  baseUrl: string;
+} {
+  if (
+    (process.env.VITEST || process.env.NODE_ENV === "test") &&
+    !opts?.fetchFn &&
+    !opts?.baseUrl
+  ) {
+    throw new Error(
+      "Purchase Hub outbound HTTP disabled during test runs without explicit fetchFn/baseUrl"
+    );
+  }
+  return {
+    fetchFn: opts?.fetchFn ?? fetch,
+    baseUrl: (opts?.baseUrl ?? getPurchaseHubApiBaseUrl()).replace(/\/+$/, ""),
+  };
+}
+
 function mapOwnerScope(raw: string | null | undefined): OwnerScope {
   const s = (raw ?? "personal").toLowerCase().trim();
   if (s === "home") return "home";
@@ -412,8 +431,7 @@ async function callPurchaseHubCreateApi(
   opts?: PurchaseHubPushOptions
 ): Promise<{ productId: string; orderId?: string }> {
   const { item, tags } = details;
-  const fetchFn = opts?.fetchFn ?? fetch;
-  const baseUrl = (opts?.baseUrl ?? getPurchaseHubApiBaseUrl()).replace(/\/+$/, "");
+  const { fetchFn, baseUrl } = resolvePurchaseHubTransport(opts);
   const timeoutMs = opts?.timeoutMs ?? 4000;
 
   let privateState: Record<string, unknown> = {};
@@ -700,8 +718,7 @@ export async function pushItemEditToPurchaseHub(
   }
   if (Object.keys(payload).length === 0) return false;
 
-  const fetchFn = opts?.fetchFn ?? fetch;
-  const baseUrl = (opts?.baseUrl ?? getPurchaseHubApiBaseUrl()).replace(/\/+$/, "");
+  const { fetchFn, baseUrl } = resolvePurchaseHubTransport(opts);
 
   try {
     const res = await fetchFn(`${baseUrl}/api/products/${encodeURIComponent(phObs.external_id)}`, {

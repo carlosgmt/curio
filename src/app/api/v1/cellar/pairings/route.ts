@@ -16,11 +16,14 @@ export async function GET(req: NextRequest) {
     const limitParam = sp.get("limit");
     const res = handleSuggestCellarPairings(sqlite, user.id, {
       dish: sp.get("dish"),
+      description: sp.get("description"),
       recipeTitle: sp.get("recipeTitle") || sp.get("recipe_title"),
       cuisine: sp.get("cuisine"),
       protein: sp.get("protein"),
       ingredients: ingredientsRaw ? ingredientsRaw.split(",").map((s) => s.trim()).filter(Boolean) : [],
       tags: tagsRaw ? tagsRaw.split(",").map((s) => s.trim()).filter(Boolean) : [],
+      style: sp.get("style"),
+      readyOnly: sp.get("readyOnly") === "true" || sp.get("ready_only") === "1" || sp.get("ready_only") === "true",
       limit: limitParam ? Number(limitParam) : 3,
       inStockOnly: sp.get("inStockOnly") !== "false",
     });

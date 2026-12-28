@@ -353,4 +353,110 @@ describe("Curio v2 Instagram Sync Pipeline", () => {
     expect(conn.status).toBe("expired");
     expect(conn.last_error).toBeTruthy();
   });
+
+  test("auto-pushes only genuine Instagram recipes to Chef with permalink + archived cover image and avoids duplicate re-pushes", async () => {
+    setInstagramAuthRecord(ownerId, { cookie: "sessionid=tok_recipe_push" });
+
+    const chefCalls: Array<{ url: string; body: Record<string, any> }> = [];
+    const chefFetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
+      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, any>) : {};
+      chefCalls.push({ url: String(input), body });
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          deduped: false,
+          recipe: { slug: "spicy-chickpea-stew" },
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    const feedPayload = makeRawSavedFeedResponse([
+      {
+        media: {
+          pk: "3001",
+          code: "IGREC1",
+          media_type: 1,
+          user: { username: "cook_daily", full_name: "Cook Daily" },
+          caption: { text: "Easy chickpea recipe with ingredients: 400g chickpeas, 2 tbsp olive oil, garlic." },
+          image_versions2: { candidates: [{ url: "https://cdn.test/igrec1.jpg", width: 800, height: 800 }] },
+          saved_collection_ids: [],
+        },
+      },
+      {
+        media: {
+          pk: "3002",
+          code: "IGREST2",
+          media_type: 1,
+          user: { username: "madrid_food", full_name: "Madrid Food" },
+          caption: { text: "Top 2 restaurants in Madrid for pasta and wine!" },
+          image_versions2: { candidates: [{ url: "https://cdn.test/igrest2.jpg", width: 800, height: 800 }] },
+          saved_collection_ids: [],
+        },
+      },
+    ]);
+
+    const fetchFn = (async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("/collections/list/")) return new Response("", { status: 404 });
+      if (url.includes("/feed/saved/posts/")) {
+        return new Response(JSON.stringify(feedPayload), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), {
+        status: 200,
+        headers: { "content-type": "image/jpeg" },
+      });
+    }) as typeof fetch;
+
+    const first = await handleV2InstagramPost(
+      db,
+      ownerId,
+      { incremental: false },
+      {
+        fetchFn,
+        mediaFetchFn: fetchFn,
+        delayFn: async () => {},
+        mediaBaseDir: tmpMediaDir,
+        pushRecipesToChef: true,
+        chefApiUrl: "http://chef.test",
+        chefFetchFn,
+      }
+    );
+
+    expect(first.status).toBe(200);
+    expect((first.body.meta as any).recipesPushedToChef).toBe(1);
+    expect(chefCalls).toHaveLength(1);
+    expect(chefCalls[0].url).toBe("http://chef.test/api/recipes/import-instagram");
+    expect(chefCalls[0].body.permalink).toBe("https://www.instagram.com/p/IGREC1/");
+    expect(chefCalls[0].body.image_mime_type).toBe("image/jpeg");
+    expect(typeof chefCalls[0].body.image_base64).toBe("string");
+
+    // Verify chef_slug identifier & chefSyncedSlug persisted in observation state
+    const identRow = db
+      .prepare(`SELECT value FROM item_identifiers WHERE owner_id = ? AND namespace = 'chef_slug' LIMIT 1`)
+      .get(ownerId) as { value: string } | undefined;
+    expect(identRow?.value).toBe("spicy-chickpea-stew");
+
+    // Re-run sync: must NOT push the same recipe again
+    const second = await handleV2InstagramPost(
+      db,
+      ownerId,
+      { incremental: false },
+      {
+        fetchFn,
+        mediaFetchFn: fetchFn,
+        delayFn: async () => {},
+        mediaBaseDir: tmpMediaDir,
+        pushRecipesToChef: true,
+        chefApiUrl: "http://chef.test",
+        chefFetchFn,
+      }
+    );
+    expect(second.status).toBe(200);
+    expect((second.body.meta as any).recipesPushedToChef).toBe(0);
+    expect(chefCalls).toHaveLength(1);
+  });
 });

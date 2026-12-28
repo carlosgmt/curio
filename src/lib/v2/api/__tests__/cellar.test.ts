@@ -697,4 +697,66 @@ describe("Curio v2 Cellar API Handlers", () => {
       db.close();
     }
   });
+
+  test("handleSuggestCellarPairings filters by style/readyOnly, pairs pastries properly, and trims unrelated pairing reasons", () => {
+    const { db, userId } = setupMemoryDb();
+    try {
+      handleCreateCellarWine(db, userId, {
+        title: "Rioja Reserva",
+        winery: "Marqués de Riscal",
+        colorStyle: "red",
+        agingClass: "improve",
+        peakWindow: "2028–2034",
+        bottleQty: 2,
+        cellarPairings: ["roast lamb", "grilled steak"],
+      });
+      handleCreateCellarWine(db, userId, {
+        title: "Capoalago Gewürztraminer",
+        winery: "Madonna delle Vittorie",
+        colorStyle: "white",
+        agingClass: "fresh",
+        bottleQty: 1,
+        tastingNotes: ["lychee", "citrus"],
+        cellarPairings: ["Spicy Thai curries", "smoked salmon", "foie gras"],
+      });
+      const brachetto = handleCreateCellarWine(db, userId, {
+        title: "Piemonte Brachetto",
+        winery: "Piero Gatti",
+        colorStyle: "dessert",
+        agingClass: "fresh",
+        bottleQty: 1,
+        cellarPairings: ["strawberry tart", "sweet pastries", "chocolate"],
+      }).body.wine as CellarWineView;
+
+      // Style + readyOnly + availableStyles
+      const readyReds = handleSuggestCellarPairings(db, userId, {
+        dish: "Roast lamb",
+        style: "red",
+        readyOnly: true,
+        limit: 5,
+      });
+      expect(readyReds.body.availableStyles).toEqual(["dessert", "red", "white"]);
+      expect(readyReds.body.inStockCount).toBe(3);
+      expect(readyReds.body.pairings).toHaveLength(0);
+
+      // Sweet cinnamon buns must pick dessert wine over dry white
+      const buns = handleSuggestCellarPairings(db, userId, {
+        dish: "Swedish cinnamon buns (kanelboller)",
+        limit: 2,
+      });
+      expect((buns.body.pairings as any[])[0].wine.id).toBe(brachetto.id);
+
+      // Reason text on lemon chicken must NOT include unrelated "Spicy Thai curries"
+      const chicken = handleSuggestCellarPairings(db, userId, {
+        dish: "Pollo al limón y ajo",
+        protein: "chicken",
+        style: "white",
+        limit: 2,
+      });
+      const topReason = (chicken.body.pairings as any[])[0].reason as string;
+      expect(topReason.toLowerCase()).not.toContain("spicy thai");
+    } finally {
+      db.close();
+    }
+  });
 });

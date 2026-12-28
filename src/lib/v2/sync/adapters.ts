@@ -1,5 +1,6 @@
 import type { ItemKind } from "@/db/v2/facets";
 import { isPrivateUrl, normalizePublicUrl } from "@/lib/v2/ingest/resolver";
+import { extractInstagramShortcodeFromUrl } from "@/lib/v2/sync/pushInstagramRecipeToChef";
 import type { V2SyncEdgeInput, V2SyncRecord } from "./engine";
 
 export interface ClosetGarmentRaw {
@@ -231,6 +232,13 @@ export function mapChefToV2Record(raw: ChefRecipeRaw): V2SyncRecord {
   const isStub = raw.status === "stub" || raw.status === "idea" || raw.source_type === "keep";
   const cooked = raw.times_cooked ?? 0;
   const publicRefUrl = normalizePublicUrl(raw.source_ref);
+  const rawImg = typeof raw.image_path === "string" ? raw.image_path.trim() : "";
+  const heroImageUrl = rawImg
+    ? rawImg.startsWith("/") || /^https?:\/\//i.test(rawImg)
+      ? rawImg
+      : `/curio/api/v1/media/chef/${encodeURIComponent(rawImg.replace(/^.*[/\\]/, ""))}`
+    : null;
+  const igShortcode = extractInstagramShortcodeFromUrl(raw.source_ref);
 
   return {
     sourceSystem: "chef",
@@ -244,7 +252,7 @@ export function mapChefToV2Record(raw: ChefRecipeRaw): V2SyncRecord {
     summary: raw.description ?? null,
     primaryDomain: "cooking",
     domains: ["cooking"],
-    heroImageUrl: raw.image_path ?? null,
+    heroImageUrl,
     canonicalUrl: publicRefUrl,
     stance: isStub ? "none" : "saved_ref",
     consumptionState: isStub ? "idea" : cooked > 0 ? "consumed" : "queued",
@@ -282,7 +290,10 @@ export function mapChefToV2Record(raw: ChefRecipeRaw): V2SyncRecord {
       keepPriorCount: raw.keep_prior_count ?? undefined,
     },
     tags: raw.free_tags ?? [],
-    identifiers: [{ namespace: "chef_slug", value: raw.slug, confidence: 1.0 }],
+    identifiers: [
+      { namespace: "chef_slug", value: raw.slug, confidence: 1.0 },
+      ...(igShortcode ? [{ namespace: "ig_shortcode", value: igShortcode, confidence: 1.0 }] : []),
+    ],
     sourceUrl: raw.source_ref ?? null,
     isPrivateUrl: isPrivateUrl(raw.source_ref),
     sourceState: { status: raw.status ?? "complete", sourceType: raw.source_type ?? null },

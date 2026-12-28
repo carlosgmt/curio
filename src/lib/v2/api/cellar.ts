@@ -1105,11 +1105,14 @@ export function handleDeleteCellarEvent(
 
 export interface PairingQuery {
   dish?: string | null;
+  description?: string | null;
   recipeTitle?: string | null;
   cuisine?: string | null;
   protein?: string | null;
   ingredients?: string[];
   tags?: string[];
+  style?: string | null;
+  readyOnly?: boolean;
   limit?: number | null;
   inStockOnly?: boolean;
 }
@@ -1133,28 +1136,28 @@ const CULINARY_RULES: CulinaryCategoryRule[] = [
   {
     id: "red_meat",
     label: "carnes rojas y guisos",
-    re: /\b(beef|steak|entrecot|solomillo|ribeye|lamb|cordero|venison|ciervo|stew|estofado|guiso|rag[uú]|ragout|bolognese|carrillera|oxtail|rabo|burger|hamburguesa|roast|asado|ternera|veal|oso\s*buco|churrasco)\b/i,
+    re: /\b(beef|steak|entrecot|solomillo|ribeye|lamb|cordero|venison|ciervo|stew|estofado|guiso|rag[uú]|ragout|bolognese|carrillera|oxtail|rabo|burger|hamburguesa|roast|asado|ternera|veal|oso\s*buco|churrasco|alb[oó]ndigas|meatball|carne\s*picada|chuleta|costilla|chorizo|morcilla)\b/i,
     preferredStyles: ["red"],
     boostTerms: ["rioja", "reserva", "mencia", "mencía", "salice salentino", "negroamaro", "gran reserva", "beef", "lamb", "stew", "roast", "braise"],
   },
   {
     id: "poultry_pork",
     label: "aves y cerdo",
-    re: /\b(chicken|pollo|turkey|pavo|duck|pato|pork|cerdo|ib[eé]rico|lomo|secreto|presa|pulled pork|schnitzel|escalope|rabbit|conejo)\b/i,
+    re: /\b(chicken|pollo|alitas|contramuslo|pechuga|turkey|pavo|duck|pato|pork|cerdo|ib[eé]rico|lomo|secreto|presa|pulled pork|schnitzel|escalope|rabbit|conejo|solomillo de cerdo|costillas|jam[oó]n)\b/i,
     preferredStyles: ["red", "white"],
     boostTerms: ["mencia", "mencía", "costieres", "costières", "syrah", "grenache", "chablis", "pinot grigio", "poultry", "chicken", "pork", "duck"],
   },
   {
     id: "pasta_risotto",
     label: "pasta y risotto",
-    re: /\b(pasta|spaghetti|tagliatelle|rigatoni|lasagna|lasa[nñ]a|risotto|gnocchi|pizza|carbonara|pesto|truffle|trufa|mushroom|setas|champi[nñ]ones|fungi|pomodoro|tomate)\b/i,
+    re: /\b(pasta|spaghetti|espagueti|tagliatelle|rigatoni|macarrones|lasagna|lasa[nñ]a|risotto|arroz|paella|fideu[aá]|gnocchi|pizza|carbonara|pesto|truffle|trufa|mushroom|setas|champi[nñ]ones|fungi|pomodoro|tomate|ricotta)\b/i,
     preferredStyles: ["red", "white"],
     boostTerms: ["salice", "epicuro", "vecchia torre", "chapoutier", "antinori", "pinot grigio", "pecorino", "pasta", "risotto", "mushroom"],
   },
   {
     id: "spicy_asian",
     label: "cocina especiada o asiática",
-    re: /\b(spicy|picante|curry|thai|indian|india|indio|szechuan|kimchi|ginger|jengibre|chili|chile|chili|wok|teriyaki|ramen|noodles|tandoori|tikka|masala|laksa|pad thai)\b/i,
+    re: /\b(spicy|picante|curry|thai|indian|india|indio|szechuan|kimchi|ginger|jengibre|chili|chile|wok|teriyaki|ramen|noodles|tandoori|tikka|masala|laksa|pad thai)\b/i,
     preferredStyles: ["white"],
     boostTerms: ["gewurztraminer", "gewürztraminer", "amigne", "germanier", "prosecco", "spicy", "thai", "curry", "asian"],
   },
@@ -1168,16 +1171,16 @@ const CULINARY_RULES: CulinaryCategoryRule[] = [
   {
     id: "salad_aperitivo",
     label: "ensaladas y aperitivo",
-    re: /\b(salad|ensalada|aperitivo|tapas|bruschetta|gazpacho|salmorejo|hummus|vegetable|verduras|roasted veg|zucchini|calabac[ií]n|eggplant|berenjena|artichoke|alcachofa|quiche|frittata)\b/i,
+    re: /\b(salad|ensalada|aperitivo|tapas|bruschetta|gazpacho|salmorejo|hummus|vegetable|verduras|roasted veg|zucchini|calabac[ií]n|eggplant|berenjena|br[oó]coli|esp[aá]rrago|artichoke|alcachofa|quiche|frittata|crema de|sopa|tortilla|huevo|lentejas|garbanzos|alubias|legumbre)\b/i,
     preferredStyles: ["white", "sparkling"],
     boostTerms: ["prosecco", "carpene", "col del sol", "champagne", "colligny", "sauvignon", "fendant", "antinori", "pecorino", "salad", "aperitif", "tapas"],
   },
   {
     id: "dessert_fruit",
     label: "postres y fruta",
-    re: /\b(dessert|postre|tart|tarta|cake|pastel|chocolate|berry|berries|frutos rojos|strawberry|fresa|fresas|raspberry|frambuesa|panna cotta|tiramisu|fruit|fruta)\b/i,
+    re: /\b(dessert|postre|tart|tarta|cake|pastel|chocolate|berry|berries|frutos rojos|strawberry|fresa|fresas|raspberry|frambuesa|panna cotta|tiramisu|fruit|fruta|bun|buns|cinnamon|canela|kanelboller|brioche|bollo|bizcocho|brownie|galleta|cookie|muffin|crepe|waffle|pancake|mousse|flan|cheesecake|dulce|merienda|reposter[ií]a)\b/i,
     preferredStyles: ["dessert", "sparkling"],
-    boostTerms: ["brachetto", "piero gatti", "dessert", "strawberry", "berries", "chocolate", "fruit"],
+    boostTerms: ["brachetto", "piero gatti", "dessert", "strawberry", "berries", "chocolate", "fruit", "pastry", "cake", "sweet"],
   },
 ];
 
@@ -1195,11 +1198,30 @@ export function handleSuggestCellarPairings(
 ): HandlerResponse {
   const allWines = loadAllCellarWines(db, userId);
   const inStockOnly = query.inStockOnly !== false;
-  const candidates = inStockOnly ? allWines.filter((w) => w.bottleQty > 0) : allWines;
+  const basePool = inStockOnly ? allWines.filter((w) => w.bottleQty > 0) : allWines;
+  const availableStyles = Array.from(
+    new Set(
+      basePool
+        .map((w) => (w.colorStyle ?? "").trim().toLowerCase())
+        .filter(Boolean)
+    )
+  ).sort();
+  const inStockCount = allWines.filter((w) => w.bottleQty > 0).length;
+
+  let candidates = basePool;
+  const styleFilter = normalizeColorStyle(query.style);
+  if (styleFilter) {
+    candidates = candidates.filter((w) => (w.colorStyle ?? "").toLowerCase() === styleFilter);
+  }
+  if (query.readyOnly) {
+    candidates = candidates.filter((w) => w.agingClass !== "improve");
+  }
+
   const limit = typeof query.limit === "number" && query.limit > 0 ? Math.min(query.limit, 12) : 3;
 
   const probeText = [
     query.dish,
+    query.description,
     query.recipeTitle,
     query.cuisine,
     query.protein,
@@ -1220,6 +1242,10 @@ export function handleSuggestCellarPairings(
   );
 
   const matchedRules = CULINARY_RULES.filter((rule) => rule.re.test(probeText));
+  const isDessertQuery = matchedRules.some((r) => r.id === "dessert_fruit");
+  const matchedBoostTerms = new Set(
+    matchedRules.flatMap((r) => r.boostTerms.map((t) => t.toLowerCase()))
+  );
 
   const scored: PairingResultItem[] = candidates.map((wine) => {
     let score = 0;
@@ -1264,9 +1290,13 @@ export function handleSuggestCellarPairings(
     }
 
     // Penalize dessert wines for savory dishes unless matched explicitly
-    const isDessertQuery = matchedRules.some((r) => r.id === "dessert_fruit");
     if (!isDessertQuery && (wine.colorStyle === "dessert" || wineHaystack.includes("brachetto"))) {
       score -= 25;
+    }
+
+    // Penalize crisp dry whites on sweet desserts/pastries when not explicitly matching
+    if (isDessertQuery && wine.colorStyle === "white" && matchedTags.length === 0) {
+      score -= 10;
     }
 
     // Prefer ready-to-drink wines (fresh / peak) over bottles marked to cellar & improve
@@ -1279,11 +1309,25 @@ export function handleSuggestCellarPairings(
       if (wine.agingClass === "fresh" || wine.agingClass === "peak") score += 5;
     }
 
+    // Filter curated cellarPairings strictly to entries relevant to this dish
+    const relevantPairings = wine.cellarPairings.filter((entry) => {
+      const lower = entry.toLowerCase();
+      if (probeTokens.some((t) => lower.includes(t))) return true;
+      for (const term of matchedBoostTerms) {
+        if (lower.includes(term)) return true;
+      }
+      if (matchedRules.some((r) => r.re.test(lower))) return true;
+      return false;
+    });
+
     let reasonText = "";
-    if (wine.cellarPairings.length > 0 && (matchedTags.length > 0 || reasons.length > 0)) {
-      reasonText = wine.cellarPairings.slice(0, 3).join(" · ");
+    if (relevantPairings.length > 0) {
+      reasonText = relevantPairings.slice(0, 3).join(" · ");
     } else if (reasons.length > 0) {
       reasonText = `Encaja con ${Array.from(new Set(reasons)).join(" y ")}`;
+      if (wine.tastingNotes.length > 0) {
+        reasonText += ` · ${wine.tastingNotes.slice(0, 2).join(", ")}`;
+      }
     } else if (wine.tastingNotes.length > 0) {
       reasonText = wine.tastingNotes.slice(0, 3).join(" · ");
     } else {
@@ -1314,6 +1358,8 @@ export function handleSuggestCellarPairings(
     body: {
       success: true,
       pairings: scored.slice(0, limit),
+      availableStyles,
+      inStockCount,
     },
   };
 }

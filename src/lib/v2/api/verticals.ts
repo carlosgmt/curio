@@ -39,8 +39,9 @@ import {
   refreshCollectionItemCount,
 } from "@/lib/v2/collections/service";
 import { captureV2Item } from "@/lib/v2/ingest/capture";
-import { upsertCommerceOffer } from "@/lib/v2/ingest/resolver";
+import { upsertCommerceOffer, upsertIdentifiers } from "@/lib/v2/ingest/resolver";
 import { archiveItem, getItemDetails, updateItem } from "@/lib/v2/items/service";
+import { pushInstagramRecipeToChef } from "@/lib/v2/sync/pushInstagramRecipeToChef";
 import { mapLegacyTypePathToV2Kind } from "@/lib/v2/projection/archetypeMap";
 import {
   getV2CinemaFilmsPayload,
@@ -378,6 +379,9 @@ export async function handleV2InstagramPost(
     mediaBaseDir?: string;
     skipMediaArchive?: boolean;
     preloadedPosts?: InstagramSavedPost[];
+    pushRecipesToChef?: boolean;
+    chefApiUrl?: string;
+    chefFetchFn?: typeof fetch;
   }
 ): Promise<HandlerResponse> {
   if (body?.exportJson !== undefined) {
@@ -423,6 +427,8 @@ export async function handleV2InstagramPost(
     item_id: string;
     kind: string;
     subtype: string | null;
+    title: string;
+    summary: string | null;
     hero_image_url: string | null;
     tag_count: number;
     obs_source_state: string | null;
@@ -430,7 +436,7 @@ export async function handleV2InstagramPost(
 
   const existingRows = db
     .prepare(
-      `SELECT idf.value AS shortcode, i.id AS item_id, i.kind, i.subtype, i.hero_image_url,
+      `SELECT idf.value AS shortcode, i.id AS item_id, i.kind, i.subtype, i.title, i.summary, i.hero_image_url,
               (SELECT COUNT(*) FROM item_tags t WHERE t.item_id = i.id) AS tag_count,
               (SELECT o.source_state_json FROM item_observations o
                WHERE o.item_id = i.id AND o.owner_id = idf.owner_id AND o.source_system = 'instagram'
@@ -543,9 +549,14 @@ export async function handleV2InstagramPost(
   let updatedSaves = 0;
   let repairedSaves = 0;
   let mediaArchivedCount = 0;
+  let recipesPushedToChef = 0;
   let newItemsProcessed = 0;
   let hasMoreUnprocessed = false;
   let usedLlmInBatch = false;
+  const shouldPushToChef =
+    opts?.pushRecipesToChef ??
+    (Boolean(opts?.chefFetchFn) ||
+      (process.env.NODE_ENV !== "test" && process.env.BUN_ENV !== "test"));
 
   try {
     for (const post of posts) {
@@ -633,6 +644,9 @@ export async function handleV2InstagramPost(
 
       let itemId: string;
       let suggestedBoardSlug: string | null = null;
+      let finalKind = existing?.kind ?? "";
+      let finalTitle = existing?.title ?? "";
+      let finalSummary: string | null = existing?.summary ?? null;
 
       if (!existing) {
         const classified = await classifyInstagramPost(post, manualUserBoards);
@@ -665,6 +679,9 @@ export async function handleV2InstagramPost(
         else updatedSaves++;
         itemId = res.details.item.id;
         suggestedBoardSlug = classified.suggestedBoardSlug;
+        finalKind = kind;
+        finalTitle = classified.title;
+        finalSummary = classified.summary;
       } else if (repairExisting) {
         const classified = await classifyInstagramPost(post, manualUserBoards);
         if (classified.usedLlm) usedLlmInBatch = true;
@@ -705,6 +722,9 @@ export async function handleV2InstagramPost(
         updatedSaves++;
         itemId = existing.item_id;
         suggestedBoardSlug = classified.suggestedBoardSlug;
+        finalKind = kind;
+        finalTitle = classified.title;
+        finalSummary = classified.summary;
       } else {
         if (archived.coverUrl && !existing.hero_image_url?.startsWith("/curio/api/v1/media/instagram/")) {
           updateItem(
@@ -723,6 +743,51 @@ export async function handleV2InstagramPost(
         }
         updatedSaves++;
         itemId = existing.item_id;
+      }
+
+      if (shouldPushToChef && finalKind === "recipe") {
+        const existingState = safeJsonParse<Record<string, unknown>>(existing?.obs_source_state, {});
+        const alreadyChefSlug =
+          typeof existingState.chefSyncedSlug === "string" && existingState.chefSyncedSlug.trim()
+            ? existingState.chefSyncedSlug.trim()
+            : null;
+        if (!alreadyChefSlug) {
+          const pushRes = await pushInstagramRecipeToChef(
+            {
+              permalink: post.permalink,
+              shortcode: post.shortcode,
+              title: finalTitle || `Receta de @${post.authorUsername}`,
+              caption: post.caption || null,
+              summary: finalSummary,
+              authorUsername: post.authorUsername,
+              authorFullName: post.authorFullName ?? null,
+              externalLinks: post.externalLinks,
+              coverUrl: preservedCoverUrl,
+            },
+            {
+              chefApiUrl: opts?.chefApiUrl,
+              mediaBaseDir,
+              fetchFn: opts?.chefFetchFn,
+            }
+          );
+          if (pushRes.ok) {
+            const nextState = {
+              ...igSourceState,
+              chefSyncedSlug: pushRes.slug,
+              chefSyncedAt: new Date().toISOString(),
+            };
+            db.prepare(
+              `UPDATE item_observations SET source_state_json = ?, last_synced_at = datetime('now')
+               WHERE owner_id = ? AND item_id = ? AND source_system = 'instagram'`
+            ).run(JSON.stringify(nextState), ownerId, itemId);
+            upsertIdentifiers(db, {
+              ownerId,
+              itemId,
+              identifiers: [{ namespace: "chef_slug", value: pushRes.slug, confidence: 1.0 }],
+            });
+            recipesPushedToChef++;
+          }
+        }
       }
 
       for (const col of post.collections) {
@@ -790,6 +855,7 @@ export async function handleV2InstagramPost(
         nextMaxId,
         moreAvailable,
         mediaArchivedCount,
+        recipesPushedToChef,
         newItemsProcessed,
         hasMoreUnprocessed,
       },

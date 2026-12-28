@@ -170,7 +170,16 @@ export function classifyInstagramPostHeuristic(
     typePath = "/media/film";
   } else if (/\b(goodreads\.com|openlibrary\.org|bookshop\.org)\b/.test(probe) || /\b(book|novel|reading|isbn|libro|lectura)\b/.test(probe)) {
     typePath = "/product/book";
-  } else if (/\b(recipe|recipes|receta|recetas|ingredients|ingredientes|tbsp|tsp|preheat|hornear|cocinar|pasta|salsa)\b/.test(probe)) {
+  } else if (
+    /\b(maps\.google|goo\.gl\/maps|maps\.app\.goo\.gl)\b/.test(probe) ||
+    /\b(restaurants?|restaurantes?|top\s+\d+\s+.*\b(madrid|zurich|zürich|barcelona|paris|tokyo|london|rome|roma|lisbon|lisboa|milan|milano)\b|where to eat|d[oó]nde comer|best places to eat)\b/.test(probe)
+  ) {
+    typePath = "/place";
+  } else if (
+    /\b(recipe|recipes|receta|recetas|ingredients|ingredientes|tbsp|tsp|preheat|hornear|cocinar|elaboraci[oó]n|preparaci[oó]n)\b/.test(probe) ||
+    (/\b(grams?|gramos|ml|oven|horno|skillet|sart[eé]n|simmer|boil|bake)\b/.test(probe) &&
+      /\b(pasta|salsa|chicken|pollo|salmon|salm[oó]n|lentil|lenteja|soup|sopa|tart|brownie|curry|bread|pan|egg|huevo)\b/.test(probe))
+  ) {
     typePath = "/culinary/recipe";
   } else if (/\b(open\.spotify\.com|bandcamp\.com|discogs\.com|music\.apple\.com)\b/.test(probe) || /\b(vinyl|album|lp|tracklist|concert)\b/.test(probe)) {
     typePath = "/media/music/vinyl";
@@ -182,7 +191,7 @@ export function classifyInstagramPostHeuristic(
     typePath = "/style/outfit";
   } else if (/\b(jacket|coat|sneaker|boots|trousers|shirt|sweater|hoodie|selvedge|garment|chaqueta|abrigo|zapatillas)\b/.test(probe)) {
     typePath = "/product/garment";
-  } else if (/\b(maps\.google|goo\.gl\/maps|maps\.app\.goo\.gl)\b/.test(probe) || Boolean(post.location?.name) || /\b(restaurant|restaurante|cafe|café|hotel|bar|bistro|museum|museo|travel|viaje)\b/.test(probe)) {
+  } else if (Boolean(post.location?.name) || /\b(cafe|café|hotel|bar|bistro|museum|museo|travel|viaje)\b/.test(probe)) {
     typePath = "/place";
   } else if (/\b(quote|quotes|cita|citas|maxim|stoic|philosophy)\b/.test(probe)) {
     typePath = "/quote";
@@ -237,7 +246,7 @@ export async function classifyInstagramPost(
 
 Allowed typePath values:
 - "/place": restaurants, cafes, bars, hotels, cities, parks, travel spots, museums
-- "/culinary/recipe": recipes, cooking tutorials, cocktails, food preparation
+- "/culinary/recipe": actual dish or drink recipes with cooking instructions/ingredients for preparing a specific dish at home (NEVER restaurant lists or recommendations -> use "/place"; NEVER coffee/gear infographics, parenting/toddler hacks, or product/food reviews/myths -> use "/media/image" or "/link")
 - "/product/book": books, novels, essays, publications
 - "/media/film": movies, cinema, directors, documentaries, series
 - "/media/music/vinyl" or "/media/music/song": albums, vinyl records, songs, concerts

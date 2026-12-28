@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { convertBufferToWebp } from "@/lib/media/webp";
 
 export interface WineEnrichInput {
   title: string;
@@ -246,9 +247,18 @@ export async function downloadWineLabelImage(
       }
 
       await fs.promises.mkdir(/*turbopackIgnore: true*/ winesDir, { recursive: true });
-      const filename = `${safeSlug}-label.${ext}`;
+      let finalBuf = buf;
+      let finalExt = ext;
+      if (ext !== "webp") {
+        const webpBuf = await convertBufferToWebp(buf, ext, { quality: 85, alphaQuality: 90 });
+        if (webpBuf) {
+          finalBuf = webpBuf;
+          finalExt = "webp";
+        }
+      }
+      const filename = `${safeSlug}-label.${finalExt}`;
       const filePath = path.join(winesDir, filename);
-      await fs.promises.writeFile(/*turbopackIgnore: true*/ filePath, buf);
+      await fs.promises.writeFile(/*turbopackIgnore: true*/ filePath, finalBuf);
 
       return {
         localUrl: `/curio/api/v1/media/wines/${filename}`,
@@ -263,9 +273,18 @@ export async function downloadWineLabelImage(
 
   if (fallbackBuf && fallbackExt) {
     await fs.promises.mkdir(/*turbopackIgnore: true*/ winesDir, { recursive: true });
-    const filename = `${safeSlug}-label.${fallbackExt}`;
+    let finalBuf = fallbackBuf;
+    let finalExt = fallbackExt;
+    if (fallbackExt !== "webp") {
+      const webpBuf = await convertBufferToWebp(fallbackBuf, fallbackExt, { quality: 85, alphaQuality: 90 });
+      if (webpBuf) {
+        finalBuf = webpBuf;
+        finalExt = "webp";
+      }
+    }
+    const filename = `${safeSlug}-label.${finalExt}`;
     const filePath = path.join(winesDir, filename);
-    await fs.promises.writeFile(/*turbopackIgnore: true*/ filePath, fallbackBuf);
+    await fs.promises.writeFile(/*turbopackIgnore: true*/ filePath, finalBuf);
     return {
       localUrl: `/curio/api/v1/media/wines/${filename}`,
       filePath,

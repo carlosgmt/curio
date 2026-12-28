@@ -25,7 +25,7 @@ ENV PORT=3000
 ENV DATABASE_PATH=/data/curio.db
 ENV MEDIA_PATH=/data/media
 
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat libwebp-tools
 
 # Copy standalone build output, native bindings, and static assets
 COPY --from=builder /app/.next/standalone ./

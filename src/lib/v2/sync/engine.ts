@@ -636,6 +636,7 @@ export function runV2SyncBatch(
               OR trim(hero_image_url) = ''
               OR (hero_image_url NOT LIKE '/%' AND hero_image_url NOT LIKE 'http%')
               OR (? LIKE '/curio/api/v1/media/purchase-hub/%' AND hero_image_url LIKE 'http%')
+              OR (? LIKE '/curio/api/v1/media/closet/%' AND hero_image_url LIKE '/curio/api/v1/media/closet/%')
             ) THEN ?
             ELSE hero_image_url
           END,
@@ -667,6 +668,7 @@ export function runV2SyncBatch(
         nextBrand,
         rec.model ?? null,
         rec.year ?? null,
+        rec.heroImageUrl ?? null,
         rec.heroImageUrl ?? null,
         rec.heroImageUrl ?? null,
         rec.heroImageUrl ?? null,

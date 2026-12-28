@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import crypto from "crypto";
 import { writeFile, mkdir } from "fs/promises";
 import { join, extname } from "path";
+import { convertBufferToWebp } from "@/lib/media/webp";
 import {
   handleV2OmniboxCapture,
   handleV2ShareImageCapture,
@@ -86,10 +87,14 @@ export async function POST(req: NextRequest) {
         try {
           const mediaDir = process.env.MEDIA_PATH || join(process.cwd(), "data", "media");
           await mkdir(mediaDir, { recursive: true });
-          const safeName = (imageCandidate.name || "image.jpg").replace(/[^a-zA-Z0-9_.-]/g, "_");
-          const filename = `share-${Date.now()}-${safeName}`;
-          const bytes = await imageCandidate.arrayBuffer();
-          await writeFile(join(mediaDir, filename), Buffer.from(bytes));
+          const rawName = (imageCandidate.name || "image.jpg").replace(/[^a-zA-Z0-9_.-]/g, "_");
+          const rawExt = (rawName.split(".").pop() || "jpg").toLowerCase();
+          const stem = rawName.replace(/\.[^.]+$/, "") || "image";
+          const bytes = Buffer.from(await imageCandidate.arrayBuffer());
+          const webpBuf = rawExt === "webp" ? bytes : await convertBufferToWebp(bytes, rawExt, { quality: 85, alphaQuality: 90 });
+          const finalBuf = webpBuf ?? bytes;
+          const filename = webpBuf ? `share-${Date.now()}-${stem}.webp` : `share-${Date.now()}-${rawName}`;
+          await writeFile(join(mediaDir, filename), finalBuf);
           uploadedImageUrl = `/curio/api/v1/media/${filename}`;
         } catch {
           // Non-fatal fallback

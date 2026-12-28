@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="M said">
+  <rect width="512" height="512" fill="#1F1E1C"/>
+  <!-- Left spine crease (inside 80% safe zone) -->
+  <rect x="92" y="0" width="4" height="512" fill="#0F0E0D" opacity="0.65"/>
+  <rect x="96" y="0" width="2" height="512" fill="#FFFFFF" opacity="0.08"/>
+  <!-- Right matte elastic closure band -->
+  <rect x="392" y="0" width="26" height="512" fill="#141311"/>
+  <!-- Woven archival ochre bookmark ribbon -->
+  <path d="M138 398 H166 V448 L152 432 L138 448 Z" fill="#C88E3E"/>
+  <!-- Subtle debossed quotation accent -->
+  <g fill="#C88E3E" opacity="0.72">
+    <path d="M224 148 C224 137 231 130 240 130 V139 C236 139 233 142 233 148 H240 V160 H224 Z"/>
+    <path d="M248 148 C248 137 255 130 264 130 V139 C260 139 257 142 257 148 H264 V160 H248 Z"/>
+  </g>
+  <!-- Editorial M monogram -->
+  <path d="M178 312 V190 L244 272 L310 190 V312" fill="none" stroke="#C88E3E" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Minimalist rule -->
+  <line x1="208" y1="348" x2="280" y2="348" stroke="#C88E3E" stroke-width="7" stroke-linecap="round" opacity="0.58"/>
+</svg>

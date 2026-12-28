@@ -1,7 +1,17 @@
 // Curio service worker — minimal app-shell caching. Served from /curio/sw.js (scope /curio/).
-const CACHE_NAME = "curio-shell-v7";
+const CACHE_NAME = "curio-shell-v8";
 const BASE = "/curio";
-const PRECACHE = [`${BASE}/`, `${BASE}/m-said/capture`, `${BASE}/manifest.webmanifest`, `${BASE}/icon-192.png`, `${BASE}/icon-512.png`, `${BASE}/apple-touch-icon.png`];
+const PRECACHE = [
+  `${BASE}/`,
+  `${BASE}/m-said/capture`,
+  `${BASE}/manifest.webmanifest`,
+  `${BASE}/m-said-manifest.webmanifest`,
+  `${BASE}/icon-192.png`,
+  `${BASE}/icon-512.png`,
+  `${BASE}/m-said-icon-192.png`,
+  `${BASE}/m-said-icon-512.png`,
+  `${BASE}/apple-touch-icon.png`,
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(PRECACHE)).catch(() => {}));

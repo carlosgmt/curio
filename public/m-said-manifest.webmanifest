@@ -1,0 +1,33 @@
+{
+  "id": "/curio/m-said/capture",
+  "name": "M said",
+  "short_name": "M said",
+  "description": "One-tap voice quote capture for Matilda",
+  "start_url": "/curio/m-said/capture?autostart=1",
+  "scope": "/curio/m-said/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#1F1E1C",
+  "theme_color": "#1F1E1C",
+  "categories": ["lifestyle", "productivity"],
+  "icons": [
+    { "src": "/curio/m-said-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/curio/m-said-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/curio/m-said-icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/curio/m-said-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/curio/m-said-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "share_target": {
+    "action": "/curio/api/v1/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        { "name": "audio", "accept": ["audio/*", ".opus", ".ogg", ".m4a", ".mp3", ".wav", ".webm"] }
+      ]
+    }
+  }
+}

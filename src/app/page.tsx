@@ -2508,12 +2508,12 @@ export default function Home() {
                           Grid
                         </button>
                       </div>
-                      <Link
-                        href="/m-said/capture"
+                      <a
+                        href="/curio/m-said/capture"
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors"
                       >
                         <span>Voice Capture →</span>
-                      </Link>
+                      </a>
                     </>
                   )}
 

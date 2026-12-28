@@ -23,7 +23,7 @@
       "short_name": "M said",
       "description": "Record a Matilda quote with voice, date, age & GPS",
       "url": "/curio/m-said/capture?autostart=1",
-      "icons": [{ "src": "/curio/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ "src": "/curio/m-said-icon-192.png", "sizes": "192x192" }]
     }
   ],
   "share_target": {

@@ -4,8 +4,9 @@ import React, { useEffect, useRef } from "react";
 import type * as THREE_NS from "three";
 import type { CellarWineView } from "@/lib/v2/api/cellar";
 import {
+  composeRealLabelTexture,
   createEstateLabelCanvas,
-  createRealLabelCanvas,
+  createPaperBumpCanvas,
   resolveBottleSpec,
   type BottleSilhouette,
   type ResolvedBottleSpec,
@@ -40,7 +41,9 @@ interface BottleEntry {
   pebbleMat: THREE_NS.MeshBasicMaterial;
   pebbleTex: THREE_NS.CanvasTexture;
   hitMesh: THREE_NS.Mesh;
+  labelMesh: THREE_NS.Mesh;
   labelMat: THREE_NS.MeshStandardMaterial;
+  customLabelGeom: THREE_NS.CylinderGeometry | null;
   spec: ResolvedBottleSpec;
   wine: CellarWineView;
   disposables: { dispose: () => void }[];
@@ -79,146 +82,424 @@ async function loadAuthenticatedImage(url: string | null): Promise<HTMLImageElem
   }
 }
 
+function createContactShadowCanvas(): HTMLCanvasElement {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  const grad = ctx.createRadialGradient(
+    size / 2,
+    size / 2,
+    size * 0.08,
+    size / 2,
+    size / 2,
+    size * 0.49
+  );
+  grad.addColorStop(0, "rgba(18,15,12,0.46)");
+  grad.addColorStop(0.55, "rgba(18,15,12,0.18)");
+  grad.addColorStop(1, "rgba(18,15,12,0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  return canvas;
+}
+
+function createStudioEnvironment(
+  THREE: typeof THREE_NS,
+  renderer: THREE_NS.WebGLRenderer
+): THREE_NS.Texture {
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color("#2a2622");
+
+  const disposables: { dispose: () => void }[] = [];
+  const addPanel = (
+    w: number,
+    h: number,
+    colorHex: string,
+    pos: [number, number, number],
+    rot: [number, number, number]
+  ) => {
+    const geom = new THREE.PlaneGeometry(w, h);
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(colorHex),
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.rotation.set(rot[0], rot[1], rot[2]);
+    envScene.add(mesh);
+    disposables.push(geom, mat);
+  };
+
+  // Tall vertical warm-white softbox on front-left for crisp wine-bottle glass streak
+  addPanel(2.4, 16, "#fff7e8", [-7.5, 1.5, 6.0], [0, Math.PI * 0.3, 0]);
+  // Narrow crisp cool-white highlight strip on front-right
+  addPanel(1.3, 15, "#eef4ff", [7.8, 1.2, 5.2], [0, -Math.PI * 0.34, 0]);
+  // Overhead diffused fill panel
+  addPanel(14, 7, "#fffaf2", [0, 8.5, 1.5], [Math.PI / 2, 0, 0]);
+  // Soft warm bounce floor & subtle back rim
+  addPanel(18, 12, "#463d34", [0, -5.5, 0], [-Math.PI / 2, 0, 0]);
+  addPanel(10, 10, "#66625d", [0, 2.0, -9.0], [0, 0, 0]);
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const rt = pmrem.fromScene(envScene, 0.035);
+  const envTex = rt.texture;
+
+  pmrem.dispose();
+  for (const d of disposables) {
+    try {
+      d.dispose();
+    } catch {
+      // ignore
+    }
+  }
+  return envTex;
+}
+
+function interpolateSmoothProfile(
+  THREE: typeof THREE_NS,
+  controlCoords: Array<[number, number]>,
+  divisions: number
+): THREE_NS.Vector2[] {
+  const curve = new THREE.SplineCurve(
+    controlCoords.map(([r, y]) => new THREE.Vector2(Math.max(0, r), y))
+  );
+  const pts = curve.getPoints(divisions);
+  // Clamp negative radii caused by spline overshoot near axis
+  return pts.map((p) => new THREE.Vector2(Math.max(0, p.x), p.y));
+}
+
+function buildCurvedLabelGeometry(
+  THREE: typeof THREE_NS,
+  radius: number,
+  aspect: number,
+  defaultH: number,
+  maxH: number
+): THREE_NS.CylinderGeometry {
+  const safeAspect = Math.max(0.45, Math.min(2.8, aspect));
+  let h = defaultH;
+  let thetaLen = (h * safeAspect) / radius;
+
+  const minTheta = Math.PI * 0.5;
+  const maxTheta = Math.PI * 0.94;
+  if (thetaLen > maxTheta) {
+    thetaLen = maxTheta;
+    h = (thetaLen * radius) / safeAspect;
+  } else if (thetaLen < minTheta) {
+    thetaLen = minTheta;
+    h = (thetaLen * radius) / safeAspect;
+  }
+
+  if (h > maxH) {
+    h = maxH;
+    thetaLen = Math.max(minTheta * 0.85, Math.min(maxTheta, (h * safeAspect) / radius));
+  }
+
+  return new THREE.CylinderGeometry(
+    radius,
+    radius,
+    h,
+    48,
+    1,
+    true,
+    -thetaLen / 2,
+    thetaLen
+  );
+}
+
 function getBottleProfileData(
   THREE: typeof THREE_NS,
   silhouette: BottleSilhouette
 ): {
   bodyPoints: THREE_NS.Vector2[];
+  liquidPoints: THREE_NS.Vector2[];
   capsulePoints: THREE_NS.Vector2[];
+  collarY: number;
+  collarRadius: number;
   labelRadius: number;
-  labelHeight: number;
-  labelY: number;
+  defaultLabelH: number;
+  maxLabelHeight: number;
+  labelCenterY: number;
   totalHeight: number;
   maxRadius: number;
 } {
   const pts = (coords: Array<[number, number]>) =>
-    coords.map(([r, y]) => new THREE.Vector2(r, y));
+    coords.map(([r, y]) => new THREE.Vector2(Math.max(0, r), y));
 
   if (silhouette === "champagne") {
+    const bodyBase = interpolateSmoothProfile(
+      THREE,
+      [
+        [0.0, 0.08],
+        [0.14, 0.03],
+        [0.245, 0.0],
+        [0.278, 0.035],
+        [0.282, 0.14],
+        [0.283, 0.56],
+        [0.275, 0.78],
+        [0.238, 1.02],
+        [0.175, 1.24],
+        [0.122, 1.44],
+        [0.095, 1.62],
+        [0.088, 1.78],
+      ],
+      56
+    );
+    const lip = pts([
+      [0.092, 1.80],
+      [0.105, 1.825],
+      [0.105, 1.855],
+      [0.096, 1.875],
+      [0.068, 1.875],
+    ]);
+    const liquidPoints = interpolateSmoothProfile(
+      THREE,
+      [
+        [0.0, 0.10],
+        [0.21, 0.05],
+        [0.262, 0.08],
+        [0.265, 0.56],
+        [0.256, 0.78],
+        [0.22, 1.01],
+        [0.158, 1.22],
+        [0.105, 1.42],
+        [0.078, 1.56],
+        [0.0, 1.56],
+      ],
+      40
+    );
     return {
-      bodyPoints: pts([
-        [0.0, 0.03],
-        [0.24, 0.0],
-        [0.278, 0.04],
-        [0.28, 0.74],
-        [0.255, 0.94],
-        [0.19, 1.15],
-        [0.12, 1.38],
-        [0.088, 1.62],
-        [0.084, 1.79],
-        [0.098, 1.83],
-        [0.095, 1.86],
-        [0.068, 1.86],
-      ]),
-      capsulePoints: pts([
-        [0.14, 1.32],
-        [0.118, 1.44],
-        [0.093, 1.62],
-        [0.09, 1.79],
-        [0.102, 1.835],
-        [0.098, 1.868],
-        [0.0, 1.868],
-      ]),
-      labelRadius: 0.283,
-      labelHeight: 0.46,
-      labelY: 0.41,
-      totalHeight: 1.87,
-      maxRadius: 0.28,
+      bodyPoints: [...bodyBase, ...lip],
+      liquidPoints,
+      capsulePoints: interpolateSmoothProfile(
+        THREE,
+        [
+          [0.145, 1.32],
+          [0.126, 1.46],
+          [0.099, 1.63],
+          [0.093, 1.79],
+          [0.109, 1.828],
+          [0.109, 1.862],
+          [0.098, 1.884],
+          [0.0, 1.884],
+        ],
+        32
+      ),
+      collarY: 1.32,
+      collarRadius: 0.147,
+      labelRadius: 0.285,
+      defaultLabelH: 0.48,
+      maxLabelHeight: 0.62,
+      labelCenterY: 0.42,
+      totalHeight: 1.88,
+      maxRadius: 0.283,
     };
   }
 
   if (silhouette === "burgundy") {
+    const bodyBase = interpolateSmoothProfile(
+      THREE,
+      [
+        [0.0, 0.07],
+        [0.14, 0.025],
+        [0.232, 0.0],
+        [0.264, 0.032],
+        [0.267, 0.14],
+        [0.267, 0.60],
+        [0.258, 0.84],
+        [0.222, 1.06],
+        [0.156, 1.26],
+        [0.105, 1.46],
+        [0.087, 1.64],
+        [0.084, 1.73],
+      ],
+      56
+    );
+    const lip = pts([
+      [0.088, 1.75],
+      [0.101, 1.772],
+      [0.101, 1.798],
+      [0.092, 1.812],
+      [0.064, 1.812],
+    ]);
+    const liquidPoints = interpolateSmoothProfile(
+      THREE,
+      [
+        [0.0, 0.085],
+        [0.20, 0.045],
+        [0.248, 0.07],
+        [0.25, 0.60],
+        [0.241, 0.83],
+        [0.205, 1.04],
+        [0.139, 1.24],
+        [0.089, 1.44],
+        [0.073, 1.54],
+        [0.0, 1.54],
+      ],
+      40
+    );
     return {
-      bodyPoints: pts([
-        [0.0, 0.03],
-        [0.23, 0.0],
-        [0.264, 0.04],
-        [0.265, 0.78],
-        [0.24, 0.98],
-        [0.175, 1.18],
-        [0.105, 1.38],
-        [0.084, 1.62],
-        [0.082, 1.74],
-        [0.095, 1.77],
-        [0.092, 1.79],
-        [0.064, 1.79],
-      ]),
-      capsulePoints: pts([
-        [0.094, 1.44],
-        [0.088, 1.62],
-        [0.086, 1.74],
-        [0.099, 1.772],
-        [0.096, 1.796],
-        [0.0, 1.796],
-      ]),
-      labelRadius: 0.268,
-      labelHeight: 0.52,
-      labelY: 0.42,
-      totalHeight: 1.8,
-      maxRadius: 0.265,
+      bodyPoints: [...bodyBase, ...lip],
+      liquidPoints,
+      capsulePoints: interpolateSmoothProfile(
+        THREE,
+        [
+          [0.104, 1.45],
+          [0.093, 1.62],
+          [0.089, 1.73],
+          [0.105, 1.77],
+          [0.105, 1.802],
+          [0.095, 1.82],
+          [0.0, 1.82],
+        ],
+        30
+      ),
+      collarY: 1.45,
+      collarRadius: 0.106,
+      labelRadius: 0.269,
+      defaultLabelH: 0.52,
+      maxLabelHeight: 0.68,
+      labelCenterY: 0.44,
+      totalHeight: 1.82,
+      maxRadius: 0.267,
     };
   }
 
   if (silhouette === "flute") {
+    const bodyBase = interpolateSmoothProfile(
+      THREE,
+      [
+        [0.0, 0.055],
+        [0.11, 0.02],
+        [0.188, 0.0],
+        [0.214, 0.03],
+        [0.216, 0.15],
+        [0.216, 0.90],
+        [0.208, 1.12],
+        [0.172, 1.35],
+        [0.125, 1.58],
+        [0.09, 1.76],
+        [0.081, 1.88],
+      ],
+      56
+    );
+    const lip = pts([
+      [0.086, 1.90],
+      [0.097, 1.922],
+      [0.097, 1.946],
+      [0.088, 1.96],
+      [0.06, 1.96],
+    ]);
+    const liquidPoints = interpolateSmoothProfile(
+      THREE,
+      [
+        [0.0, 0.07],
+        [0.165, 0.04],
+        [0.198, 0.065],
+        [0.199, 0.90],
+        [0.191, 1.11],
+        [0.155, 1.33],
+        [0.109, 1.55],
+        [0.072, 1.66],
+        [0.0, 1.66],
+      ],
+      40
+    );
     return {
-      bodyPoints: pts([
-        [0.0, 0.025],
-        [0.185, 0.0],
-        [0.214, 0.035],
-        [0.215, 0.98],
-        [0.195, 1.2],
-        [0.145, 1.44],
-        [0.095, 1.68],
-        [0.078, 1.88],
-        [0.09, 1.92],
-        [0.086, 1.94],
-        [0.06, 1.94],
-      ]),
-      capsulePoints: pts([
-        [0.1, 1.63],
-        [0.086, 1.78],
-        [0.082, 1.88],
-        [0.094, 1.922],
-        [0.09, 1.946],
-        [0.0, 1.946],
-      ]),
+      bodyPoints: [...bodyBase, ...lip],
+      liquidPoints,
+      capsulePoints: interpolateSmoothProfile(
+        THREE,
+        [
+          [0.108, 1.64],
+          [0.093, 1.77],
+          [0.086, 1.88],
+          [0.101, 1.92],
+          [0.101, 1.95],
+          [0.091, 1.966],
+          [0.0, 1.966],
+        ],
+        30
+      ),
+      collarY: 1.64,
+      collarRadius: 0.11,
       labelRadius: 0.218,
-      labelHeight: 0.62,
-      labelY: 0.56,
-      totalHeight: 1.95,
-      maxRadius: 0.215,
+      defaultLabelH: 0.62,
+      maxLabelHeight: 0.82,
+      labelCenterY: 0.56,
+      totalHeight: 1.97,
+      maxRadius: 0.216,
     };
   }
 
-  // Bordeaux (default upright shoulder)
-  return {
-    bodyPoints: pts([
-      [0.0, 0.03],
+  // Bordeaux (classic high-shoulder upright)
+  const bodyBase = interpolateSmoothProfile(
+    THREE,
+    [
+      [0.0, 0.068],
+      [0.125, 0.024],
       [0.205, 0.0],
-      [0.238, 0.035],
-      [0.24, 1.04],
-      [0.228, 1.15],
-      [0.165, 1.27],
-      [0.095, 1.36],
-      [0.082, 1.62],
-      [0.08, 1.76],
-      [0.094, 1.795],
-      [0.09, 1.82],
-      [0.062, 1.82],
-    ]),
-    capsulePoints: pts([
-      [0.092, 1.43],
-      [0.086, 1.62],
-      [0.084, 1.76],
-      [0.098, 1.797],
-      [0.094, 1.826],
-      [0.0, 1.826],
-    ]),
-    labelRadius: 0.243,
-    labelHeight: 0.62,
-    labelY: 0.58,
-    totalHeight: 1.83,
-    maxRadius: 0.24,
+      [0.236, 0.028],
+      [0.241, 0.12],
+      [0.242, 0.98],
+      [0.236, 1.12],
+      [0.204, 1.24],
+      [0.132, 1.33],
+      [0.092, 1.44],
+      [0.085, 1.62],
+      [0.083, 1.74],
+    ],
+    58
+  );
+  const lip = pts([
+    [0.088, 1.76],
+    [0.101, 1.785],
+    [0.101, 1.816],
+    [0.092, 1.832],
+    [0.062, 1.832],
+  ]);
+  const liquidPoints = interpolateSmoothProfile(
+    THREE,
+    [
+      [0.0, 0.082],
+      [0.185, 0.042],
+      [0.223, 0.065],
+      [0.225, 0.98],
+      [0.218, 1.11],
+      [0.185, 1.22],
+      [0.115, 1.31],
+      [0.075, 1.42],
+      [0.07, 1.56],
+      [0.0, 1.56],
+    ],
+    42
+  );
+  return {
+    bodyPoints: [...bodyBase, ...lip],
+    liquidPoints,
+    capsulePoints: interpolateSmoothProfile(
+      THREE,
+      [
+        [0.096, 1.43],
+        [0.09, 1.62],
+        [0.088, 1.74],
+        [0.105, 1.784],
+        [0.105, 1.82],
+        [0.095, 1.838],
+        [0.0, 1.838],
+      ],
+      30
+    ),
+    collarY: 1.43,
+    collarRadius: 0.098,
+    labelRadius: 0.244,
+    defaultLabelH: 0.62,
+    maxLabelHeight: 0.86,
+    labelCenterY: 0.56,
+    totalHeight: 1.84,
+    maxRadius: 0.242,
   };
 }
 
@@ -276,10 +557,19 @@ export default function VirtualCellarRack3D({
     let renderer: THREE_NS.WebGLRenderer | null = null;
     let resizeObserver: ResizeObserver | null = null;
     let themeObserver: MutationObserver | null = null;
+    let envTex: THREE_NS.Texture | null = null;
     const entries = new Map<string, BottleEntry>();
     const sharedDisposables: { dispose: () => void }[] = [];
 
     const disposeEntry = (entry: BottleEntry) => {
+      if (entry.customLabelGeom) {
+        try {
+          entry.customLabelGeom.dispose();
+        } catch {
+          // ignore
+        }
+        entry.customLabelGeom = null;
+      }
       for (const d of entry.disposables) {
         try {
           d.dispose();
@@ -333,7 +623,7 @@ export default function VirtualCellarRack3D({
       renderer.setSize(width, height, false);
       renderer.shadowMap.enabled = false;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.12;
+      renderer.toneMappingExposure = 1.08;
       canvas.style.width = "100%";
       canvas.style.height = "100%";
       canvas.style.display = "block";
@@ -344,28 +634,50 @@ export default function VirtualCellarRack3D({
       host.replaceChildren(canvas);
 
       const scene = new THREE.Scene();
+      envTex = createStudioEnvironment(THREE, renderer);
+      scene.environment = envTex;
+
       const camera = new THREE.PerspectiveCamera(18, width / height, 0.1, 80);
       const initX = activeIndexRef.current * SLOT_SPACING;
       cameraXRef.current = initX;
       camera.position.set(initX, 0.14, compact ? 9.6 : 9.0);
 
-      // Clean matte-lit studio lighting without cast shadows or 3D rack clutter
+      // Matte-lit studio lighting paired with PMREM reflections for liquid-smooth blown glass
       let activePolarity = readDomPolaritySafe();
-      const hemi = new THREE.HemisphereLight(0xfffaf0, 0x262420, readIsDarkMode() ? 1.18 : 1.28);
+      const hemi = new THREE.HemisphereLight(0xfffaf0, 0x262420, readIsDarkMode() ? 0.95 : 1.08);
       scene.add(hemi);
 
-      const keyLight = new THREE.DirectionalLight(0xfff4e2, 2.05);
+      const keyLight = new THREE.DirectionalLight(0xfff4e2, 1.85);
       keyLight.position.set(initX + 3.6, 4.8, 6.2);
       scene.add(keyLight);
       scene.add(keyLight.target);
 
-      const rimLight = new THREE.DirectionalLight(0xe0ecff, 1.25);
+      const rimLight = new THREE.DirectionalLight(0xe4eeff, 1.15);
       rimLight.position.set(-4.5, 3.0, 2.2);
       scene.add(rimLight);
 
-      const glassStreakLight = new THREE.PointLight(0xfff1d8, 1.35, 11, 1.2);
+      const glassStreakLight = new THREE.PointLight(0xfff1d8, 1.15, 11, 1.2);
       glassStreakLight.position.set(initX - 0.85, 0.8, 3.4);
       scene.add(glassStreakLight);
+
+      // Shared cotton-paper bump texture for realistic curved label tactility
+      const bumpCanvas = createPaperBumpCanvas();
+      const paperBumpTex = new THREE.CanvasTexture(bumpCanvas);
+      paperBumpTex.wrapS = THREE.RepeatWrapping;
+      paperBumpTex.wrapT = THREE.RepeatWrapping;
+      paperBumpTex.repeat.set(2, 2);
+      sharedDisposables.push(paperBumpTex);
+
+      // Shared radial grounding contact shadow texture
+      const shadowCanvas = createContactShadowCanvas();
+      const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+      const shadowMat = new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        depthWrite: false,
+        opacity: readIsDarkMode() ? 0.65 : 0.48,
+      });
+      sharedDisposables.push(shadowTex, shadowMat);
 
       const pebbleGeom = new THREE.PlaneGeometry(1.24, 1.54);
       sharedDisposables.push(pebbleGeom);
@@ -385,7 +697,8 @@ export default function VirtualCellarRack3D({
 
       const updateStageTheme = () => {
         const dark = readIsDarkMode();
-        hemi.intensity = dark ? 1.18 : 1.28;
+        hemi.intensity = dark ? 0.95 : 1.08;
+        shadowMat.opacity = dark ? 0.65 : 0.48;
         const nextPol = readDomPolaritySafe();
         if (nextPol !== activePolarity) {
           activePolarity = nextPol;
@@ -410,33 +723,53 @@ export default function VirtualCellarRack3D({
       });
       window.addEventListener("curio-aspect-change", updateStageTheme);
 
-      // Shared profile geometries per silhouette so bottles share GPU buffers cleanly
+      // Shared 64-segment smooth LatheGeometry silhouettes + inner liquid + neck collar + shadow disc
       const profileGeoms = new Map<
         BottleSilhouette,
         {
           bodyGeom: THREE_NS.LatheGeometry;
+          liquidGeom: THREE_NS.LatheGeometry;
           capsuleGeom: THREE_NS.LatheGeometry;
-          labelGeom: THREE_NS.CylinderGeometry;
+          collarGeom: THREE_NS.TorusGeometry;
+          defaultLabelGeom: THREE_NS.CylinderGeometry;
+          shadowGeom: THREE_NS.CircleGeometry;
           meta: ReturnType<typeof getBottleProfileData>;
         }
       >();
       for (const sil of ["bordeaux", "burgundy", "champagne", "flute"] as const) {
         const meta = getBottleProfileData(THREE, sil);
-        const bodyGeom = new THREE.LatheGeometry(meta.bodyPoints, 40);
-        const capsuleGeom = new THREE.LatheGeometry(meta.capsulePoints, 32);
-        const thetaLen = Math.PI * 0.86;
-        const labelGeom = new THREE.CylinderGeometry(
+        const bodyGeom = new THREE.LatheGeometry(meta.bodyPoints, 64);
+        const liquidGeom = new THREE.LatheGeometry(meta.liquidPoints, 48);
+        const capsuleGeom = new THREE.LatheGeometry(meta.capsulePoints, 48);
+        const collarGeom = new THREE.TorusGeometry(meta.collarRadius, 0.0085, 10, 36);
+        collarGeom.rotateX(Math.PI / 2);
+        const defaultLabelGeom = buildCurvedLabelGeometry(
+          THREE,
           meta.labelRadius,
-          meta.labelRadius,
-          meta.labelHeight,
-          32,
-          1,
-          true,
-          -thetaLen / 2,
-          thetaLen
+          0.8,
+          meta.defaultLabelH,
+          meta.maxLabelHeight
         );
-        profileGeoms.set(sil, { bodyGeom, capsuleGeom, labelGeom, meta });
-        sharedDisposables.push(bodyGeom, capsuleGeom, labelGeom);
+        const shadowGeom = new THREE.CircleGeometry(meta.maxRadius * 1.18, 32);
+        shadowGeom.rotateX(-Math.PI / 2);
+
+        profileGeoms.set(sil, {
+          bodyGeom,
+          liquidGeom,
+          capsuleGeom,
+          collarGeom,
+          defaultLabelGeom,
+          shadowGeom,
+          meta,
+        });
+        sharedDisposables.push(
+          bodyGeom,
+          liquidGeom,
+          capsuleGeom,
+          collarGeom,
+          defaultLabelGeom,
+          shadowGeom
+        );
       }
 
       const buildSignature = (w: CellarWineView) =>
@@ -453,50 +786,105 @@ export default function VirtualCellarRack3D({
         labelTex.colorSpace = THREE.SRGBColorSpace;
         labelTex.anisotropy = Math.min(8, renderer?.capabilities.getMaxAnisotropy() ?? 4);
 
-        const glassMat = new THREE.MeshPhysicalMaterial({
-          color: new THREE.Color(spec.glassHex),
-          roughness: spec.isClearGlass ? 0.1 : 0.14,
-          metalness: spec.isClearGlass ? 0.02 : 0.06,
-          clearcoat: 1.0,
-          clearcoatRoughness: 0.08,
-          reflectivity: 0.92,
-          transparent: wine.bottleQty === 0,
-          opacity: wine.bottleQty === 0 ? 0.88 : 1.0,
-        });
+        const glassMat = spec.isClearGlass
+          ? new THREE.MeshPhysicalMaterial({
+              color: new THREE.Color("#f2f6ef"),
+              roughness: 0.05,
+              metalness: 0.02,
+              clearcoat: 1.0,
+              clearcoatRoughness: 0.03,
+              ior: 1.52,
+              reflectivity: 1.0,
+              envMapIntensity: 1.7,
+              transparent: true,
+              opacity: wine.bottleQty === 0 ? 0.28 : 0.34,
+              depthWrite: false,
+            })
+          : new THREE.MeshPhysicalMaterial({
+              color: new THREE.Color(spec.glassHex),
+              roughness: 0.055,
+              metalness: 0.02,
+              clearcoat: 1.0,
+              clearcoatRoughness: 0.04,
+              ior: 1.52,
+              reflectivity: 1.0,
+              envMapIntensity: 1.55,
+              transparent: wine.bottleQty === 0,
+              opacity: wine.bottleQty === 0 ? 0.88 : 1.0,
+            });
 
-        const capsuleMat = new THREE.MeshStandardMaterial({
+        const capsuleMat = new THREE.MeshPhysicalMaterial({
           color: new THREE.Color(spec.capsuleHex),
-          roughness: 0.34,
-          metalness: 0.56,
+          metalness: 0.78,
+          roughness: 0.25,
+          clearcoat: 0.35,
+          clearcoatRoughness: 0.25,
+          envMapIntensity: 1.35,
         });
 
         const labelMat = new THREE.MeshStandardMaterial({
           map: labelTex,
-          roughness: 0.68,
-          metalness: 0.03,
+          bumpMap: paperBumpTex,
+          bumpScale: 0.0022,
+          roughness: 0.78,
+          metalness: 0.02,
+          envMapIntensity: 0.4,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
         });
 
         const bottleScaleGroup = new THREE.Group();
         bottleScaleGroup.scale.set(spec.scaleR, spec.scaleY, spec.scaleR);
 
+        // Grounding contact shadow disc
+        const shadowMesh = new THREE.Mesh(geomBundle.shadowGeom, shadowMat);
+        shadowMesh.position.y = 0.003;
+        bottleScaleGroup.add(shadowMesh);
+
+        // Inner liquid core for clear flint glass bottles (white / rosé / orange)
+        if (spec.isClearGlass) {
+          const liquidMat = new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color(spec.liquidHex),
+            roughness: 0.14,
+            metalness: 0.02,
+            clearcoat: 0.5,
+            envMapIntensity: 0.9,
+            transparent: wine.bottleQty === 0,
+            opacity: wine.bottleQty === 0 ? 0.55 : 1.0,
+          });
+          const liquidMesh = new THREE.Mesh(geomBundle.liquidGeom, liquidMat);
+          liquidMesh.userData.wineId = wine.id;
+          bottleScaleGroup.add(liquidMesh);
+          entryDisposables.push(liquidMat);
+        }
+
         const bodyMesh = new THREE.Mesh(geomBundle.bodyGeom, glassMat);
         bodyMesh.userData.wineId = wine.id;
+        bodyMesh.renderOrder = spec.isClearGlass ? 2 : 0;
         bottleScaleGroup.add(bodyMesh);
 
         const capsuleMesh = new THREE.Mesh(geomBundle.capsuleGeom, capsuleMat);
         capsuleMesh.userData.wineId = wine.id;
+        capsuleMesh.renderOrder = 3;
         bottleScaleGroup.add(capsuleMesh);
 
-        const labelMesh = new THREE.Mesh(geomBundle.labelGeom, labelMat);
-        labelMesh.position.y = geomBundle.meta.labelY;
+        const collarMesh = new THREE.Mesh(geomBundle.collarGeom, capsuleMat);
+        collarMesh.position.y = geomBundle.meta.collarY;
+        collarMesh.userData.wineId = wine.id;
+        collarMesh.renderOrder = 3;
+        bottleScaleGroup.add(collarMesh);
+
+        const labelMesh = new THREE.Mesh(geomBundle.defaultLabelGeom, labelMat);
+        labelMesh.position.y = geomBundle.meta.labelCenterY;
         labelMesh.userData.wineId = wine.id;
+        labelMesh.renderOrder = 4;
         bottleScaleGroup.add(labelMesh);
 
-        // Generous invisible raycast hit box covering the reclined bottle
+        // Generous invisible raycast hit box covering the bottle
         const hitGeom = new THREE.BoxGeometry(
-          Math.max(0.56, geomBundle.meta.maxRadius * 2.2 * spec.scaleR),
+          Math.max(0.58, geomBundle.meta.maxRadius * 2.2 * spec.scaleR),
           geomBundle.meta.totalHeight * spec.scaleY + 0.12,
-          Math.max(0.56, geomBundle.meta.maxRadius * 2.2 * spec.scaleR)
+          Math.max(0.58, geomBundle.meta.maxRadius * 2.2 * spec.scaleR)
         );
         const hitMat = new THREE.MeshBasicMaterial({ visible: false });
         const hitMesh = new THREE.Mesh(hitGeom, hitMat);
@@ -539,7 +927,9 @@ export default function VirtualCellarRack3D({
           pebbleMat,
           pebbleTex,
           hitMesh,
+          labelMesh,
           labelMat,
+          customLabelGeom: null,
           spec,
           wine,
           disposables: entryDisposables,
@@ -555,13 +945,35 @@ export default function VirtualCellarRack3D({
             if (cancelled || !img) return;
             const live = entries.get(wine.id);
             if (!live || live !== entry) return;
-            const composed = createRealLabelCanvas(img, wine);
-            const nextTex = new THREE.CanvasTexture(composed);
+
+            const composed = composeRealLabelTexture(img, wine);
+            const nextTex = new THREE.CanvasTexture(composed.canvas);
             nextTex.colorSpace = THREE.SRGBColorSpace;
             nextTex.anisotropy = Math.min(8, renderer?.capabilities.getMaxAnisotropy() ?? 4);
             entryDisposables.push(nextTex);
+
+            const curvedGeom = buildCurvedLabelGeometry(
+              THREE,
+              geomBundle.meta.labelRadius,
+              composed.aspect,
+              geomBundle.meta.defaultLabelH,
+              geomBundle.meta.maxLabelHeight
+            );
+            if (entry.customLabelGeom) {
+              try {
+                entry.customLabelGeom.dispose();
+              } catch {
+                // ignore
+              }
+            }
+            entry.customLabelGeom = curvedGeom;
+            entry.labelMesh.geometry = curvedGeom;
+            entry.labelMesh.position.y = geomBundle.meta.labelCenterY;
+
             labelMat.map = nextTex;
-            labelMat.roughness = 0.56;
+            labelMat.transparent = composed.transparent;
+            labelMat.bumpScale = composed.transparent ? 0.0005 : 0.0022;
+            labelMat.roughness = composed.transparent ? 0.32 : 0.74;
             labelMat.needsUpdate = true;
             entry.imageLoaded = true;
           })();
@@ -865,6 +1277,14 @@ export default function VirtualCellarRack3D({
         disposeEntry(entry);
       }
       entries.clear();
+      if (envTex) {
+        try {
+          envTex.dispose();
+        } catch {
+          // ignore
+        }
+        envTex = null;
+      }
       for (const d of sharedDisposables) {
         try {
           d.dispose();

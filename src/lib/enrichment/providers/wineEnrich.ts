@@ -47,8 +47,8 @@ function isSafePublicHttpsUrl(raw: string): boolean {
 
 function rankCandidateImageUrl(url: string): number {
   let score = 0;
-  if (/images\.vivino\.com\/thumbs\/.*_pl_/i.test(url)) score += 20;
-  else if (/wine-searcher\.com\/images\/labels\//i.test(url)) score += 18;
+  if (/images\.vivino\.com\/thumbs\/.*_pl_/i.test(url)) score += 24;
+  else if (/wine-searcher\.com\/images\/labels\//i.test(url)) score += 14;
   else if (/images\.vivino\.com\/thumbs\/.*_pb_/i.test(url)) score += 10;
   if (PREFERRED_IMAGE_HOSTS_RE.test(url)) score += 10;
   if (/\.(?:webp|png|jpe?g)(?:[?#]|$)/i.test(url)) score += 2;
@@ -193,6 +193,13 @@ function extFromContentType(ct: string, url: string): string | null {
   return null;
 }
 
+function looksLikePhoneCameraJpeg(buf: Buffer, ext: string): boolean {
+  if (ext !== "jpg") return false;
+  // Inspect EXIF header window (first 4 KB) for handheld phone camera markers
+  const head = buf.subarray(0, Math.min(buf.byteLength, 4096)).toString("latin1");
+  return /\b(?:iPhone|SM-G\d|SM-S\d|Pixel\s+\d|SAMSUNG|OnePlus)\b/i.test(head);
+}
+
 export async function downloadWineLabelImage(
   candidateUrls: string[],
   destBaseDir: string,
@@ -203,6 +210,9 @@ export async function downloadWineLabelImage(
   const timeoutMs = opts?.timeoutMs ?? 8000;
   const safeSlug = slug.replace(/[^a-z0-9-]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 88) || "wine";
   const winesDir = path.join(destBaseDir, "wines");
+
+  let fallbackBuf: Buffer | null = null;
+  let fallbackExt: string | null = null;
 
   for (const url of candidateUrls.slice(0, 6)) {
     if (!isSafePublicHttpsUrl(url) || REJECT_IMAGE_RE.test(url)) continue;
@@ -227,6 +237,14 @@ export async function downloadWineLabelImage(
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.byteLength < 4096 || buf.byteLength > 8_388_608) continue;
 
+      if (looksLikePhoneCameraJpeg(buf, ext)) {
+        if (!fallbackBuf) {
+          fallbackBuf = buf;
+          fallbackExt = ext;
+        }
+        continue;
+      }
+
       await fs.promises.mkdir(/*turbopackIgnore: true*/ winesDir, { recursive: true });
       const filename = `${safeSlug}-label.${ext}`;
       const filePath = path.join(winesDir, filename);
@@ -241,6 +259,17 @@ export async function downloadWineLabelImage(
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  if (fallbackBuf && fallbackExt) {
+    await fs.promises.mkdir(/*turbopackIgnore: true*/ winesDir, { recursive: true });
+    const filename = `${safeSlug}-label.${fallbackExt}`;
+    const filePath = path.join(winesDir, filename);
+    await fs.promises.writeFile(/*turbopackIgnore: true*/ filePath, fallbackBuf);
+    return {
+      localUrl: `/curio/api/v1/media/wines/${filename}`,
+      filePath,
+    };
   }
 
   return null;

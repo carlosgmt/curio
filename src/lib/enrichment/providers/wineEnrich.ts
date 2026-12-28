@@ -212,7 +212,7 @@ export async function downloadWineLabelImage(
   const safeSlug = slug.replace(/[^a-z0-9-]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 88) || "wine";
   const winesDir = path.join(destBaseDir, "wines");
 
-  let fallbackBuf: Buffer | null = null;
+  let fallbackBuf: Uint8Array | null = null;
   let fallbackExt: string | null = null;
 
   for (const url of candidateUrls.slice(0, 6)) {
@@ -247,7 +247,7 @@ export async function downloadWineLabelImage(
       }
 
       await fs.promises.mkdir(/*turbopackIgnore: true*/ winesDir, { recursive: true });
-      let finalBuf = buf;
+      let finalBuf: Uint8Array = buf;
       let finalExt = ext;
       if (ext !== "webp") {
         const webpBuf = await convertBufferToWebp(buf, ext, { quality: 85, alphaQuality: 90 });
@@ -273,10 +273,10 @@ export async function downloadWineLabelImage(
 
   if (fallbackBuf && fallbackExt) {
     await fs.promises.mkdir(/*turbopackIgnore: true*/ winesDir, { recursive: true });
-    let finalBuf = fallbackBuf;
+    let finalBuf: Uint8Array = fallbackBuf;
     let finalExt = fallbackExt;
     if (fallbackExt !== "webp") {
-      const webpBuf = await convertBufferToWebp(fallbackBuf, fallbackExt, { quality: 85, alphaQuality: 90 });
+      const webpBuf = await convertBufferToWebp(Buffer.from(fallbackBuf), fallbackExt, { quality: 85, alphaQuality: 90 });
       if (webpBuf) {
         finalBuf = webpBuf;
         finalExt = "webp";

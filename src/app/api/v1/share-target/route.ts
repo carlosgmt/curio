@@ -94,7 +94,7 @@ export async function POST(req: NextRequest) {
           const webpBuf = rawExt === "webp" ? bytes : await convertBufferToWebp(bytes, rawExt, { quality: 85, alphaQuality: 90 });
           const finalBuf = webpBuf ?? bytes;
           const filename = webpBuf ? `share-${Date.now()}-${stem}.webp` : `share-${Date.now()}-${rawName}`;
-          await writeFile(join(mediaDir, filename), finalBuf);
+          await writeFile(join(/*turbopackIgnore: true*/ mediaDir, filename), finalBuf);
           uploadedImageUrl = `/curio/api/v1/media/${filename}`;
         } catch {
           // Non-fatal fallback

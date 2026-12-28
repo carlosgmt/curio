@@ -12,7 +12,7 @@ export async function convertBufferToWebp(
   opts?: { quality?: number; alphaQuality?: number }
 ): Promise<Buffer | null> {
   const safeExt = sourceExt.toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
-  if (safeExt === "webp") return input;
+  if (safeExt === "webp") return Buffer.from(input);
 
   const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const tmpIn = path.join(os.tmpdir(), `curio-webp-in-${stamp}.${safeExt}`);
@@ -28,7 +28,7 @@ export async function convertBufferToWebp(
       { timeout: 15_000 }
     );
     const out = await fs.promises.readFile(tmpOut);
-    return out.byteLength > 0 ? out : null;
+    return out.byteLength > 0 ? Buffer.from(out) : null;
   } catch {
     return null;
   } finally {

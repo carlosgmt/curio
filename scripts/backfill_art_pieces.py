@@ -222,9 +222,28 @@ OWNED_ART_PIECES: list[dict[str, Any]] = [
         },
         "notes": "Amazon.es Marketplace order #403-7341041-4733148 via 1art1_es (Poster Schiele).",
     },
+    {
+        "slug": "ferdinand-hodler-dents-du-midi-chesieres-1912-print",
+        "title": "Les Dents du Midi von Chesières aus, 1912",
+        "artist": "Ferdinand Hodler",
+        "year_created": "1912",
+        "acquired_at": None,
+        "price_paid_cents": None,
+        "currency": "CHF",
+        "retailer": "Kunstmuseum Basel",
+        "art_format": "print",
+        "subtype": "print",
+        "medium": "Fine art print (Kunstdruck)",
+        "dimensions_cm": "50 × 70 cm",
+        "collection_or_museum": "Kunstmuseum Basel",
+        "provenance": "Kunstmuseum Basel Shop",
+        "canonical_url": "https://shop.kunstmuseumbasel.ch/en/product/59215",
+        "hero_image_url": "https://upload.wikimedia.org/wikipedia/commons/f/fe/Hodler_-_Die_Dents_du_Midi_von_Chesi%C3%A8res_aus_-_1912.jpg",
+        "notes": "Kunstmuseum Basel Shop #59215 (50 × 70 cm Kunstdruck).",
+    },
 ]
 
-# 1 wishlist piece discovered from art@carlosgmt.com (Fifty Dots Gallery inquiry, Feb 2021)
+# Wishlist pieces (Curio only)
 WISHLIST_ART_PIECES: list[dict[str, Any]] = [
     {
         "title": "Esperando lo inevitable",
@@ -237,6 +256,20 @@ WISHLIST_ART_PIECES: list[dict[str, Any]] = [
         "framed": False,
         "provenance": "Fifty Dots Gallery, Barcelona",
         "personalNotes": "Inquired Feb 2021 via art@carlosgmt.com; €537.19 ex-VAT + ~€50 shipping, unframed diptych.",
+        "pushToPurchaseHub": False,
+    },
+    {
+        "title": "SOMNIA Amatista",
+        "artist": "Isabel Mendoza (Morisqueta House)",
+        "stance": "wishlist",
+        "artFormat": "textile",
+        "subtype": "textile",
+        "medium": "Hand-painted acoustic wall art on 100% sustainable wool",
+        "edition": "Unique (handmade)",
+        "certificateOfAuthenticity": True,
+        "provenance": "Morisqueta House",
+        "canonicalUrl": "https://morisquetahouse.com/es/products/somnia-amatista",
+        "personalNotes": "SOMNIA collection textile wall art by Morisqueta House (from €190; available in 30×40, 50×70, 70×100 cm; box-framed with CoA).",
         "pushToPurchaseHub": False,
     },
 ]
@@ -351,11 +384,13 @@ def build_curio_patch_from_owned(spec: dict[str, Any]) -> dict[str, Any]:
         "stance": "owned",
         "artFormat": spec["art_format"],
         "subtype": spec["subtype"],
-        "acquiredAt": spec["acquired_at"],
-        "pricePaidCents": spec["price_paid_cents"],
-        "pricePaidCurrency": spec["currency"],
         "pushToPurchaseHub": False,
     }
+    if spec.get("acquired_at"):
+        patch["acquiredAt"] = spec["acquired_at"]
+    if spec.get("price_paid_cents") is not None:
+        patch["pricePaidCents"] = spec["price_paid_cents"]
+        patch["pricePaidCurrency"] = spec["currency"]
     for src, dst in (
         ("year_created", "yearCreated"),
         ("medium", "medium"),
@@ -365,8 +400,11 @@ def build_curio_patch_from_owned(spec: dict[str, Any]) -> dict[str, Any]:
         ("signed", "signed"),
         ("framed", "framed"),
         ("frame_details", "frameDetails"),
+        ("collection_or_museum", "collectionOrMuseum"),
         ("provenance", "provenance"),
         ("certificate_of_authenticity", "certificateOfAuthenticity"),
+        ("canonical_url", "canonicalUrl"),
+        ("hero_image_url", "heroImageUrl"),
         ("notes", "personalNotes"),
     ):
         if src in spec and spec[src] is not None:
@@ -410,11 +448,20 @@ def run_dry_run() -> int:
     print(f"\n1. Owned art & print pieces to upsert ({len(OWNED_ART_PIECES)}):")
     for spec in OWNED_ART_PIECES:
         key = norm_key(spec["title"], spec.get("artist"))
-        in_ph = spec["title"].strip().lower() in existing_ph_titles
-        in_curio = key in existing_keys
-        price_str = f"{spec['price_paid_cents']/100:.2f} {spec['currency']}"
+        alt_title = f"{spec['artist']} — {spec['title']}" if spec.get("artist") else spec["title"]
+        in_ph = (
+            spec["title"].strip().lower() in existing_ph_titles
+            or alt_title.strip().lower() in existing_ph_titles
+        )
+        in_curio = key in existing_keys or norm_key(alt_title, spec.get("artist")) in existing_keys
+        price_str = (
+            f"{spec['price_paid_cents']/100:.2f} {spec['currency']}"
+            if spec.get("price_paid_cents") is not None
+            else "price unknown"
+        )
+        date_str = spec.get("acquired_at") or "date unknown"
         print(
-            f"  - {spec['acquired_at']} | {spec.get('artist') or 'Unknown'} — {spec['title']} "
+            f"  - {date_str} | {spec.get('artist') or 'Unknown'} — {spec['title']} "
             f"({price_str}, {spec['art_format']}) | ph_exists={in_ph} curio_exists={in_curio}"
         )
 
@@ -443,11 +490,8 @@ def run_apply(args: argparse.Namespace) -> int:
     # Step 1: Insert all 13 owned pieces idempotently into Purchase Hub
     slug_to_ph_id: dict[str, str] = {}
     for spec in OWNED_ART_PIECES:
-        price_val = (
-            spec["price_paid_cents"] / 100.0
-            if spec["currency"] != "JPY"
-            else round(spec["price_paid_cents"] / 100.0, 2)
-        )
+        raw_cents = spec.get("price_paid_cents")
+        price_val = (raw_cents / 100.0) if raw_cents is not None else 0.0
         payload = {
             "idempotency_key": f"art-backfill:{spec['slug']}",
             "canonical_name": f"{spec['artist']} — {spec['title']}" if spec.get("artist") else spec["title"],
@@ -456,12 +500,17 @@ def run_apply(args: argparse.Namespace) -> int:
             "item_kind": "durable",
             "price": price_val,
             "currency": spec["currency"],
-            "order_date": spec["acquired_at"],
             "retailer": spec["retailer"],
             "owner_scope": "home",
             "notes": spec.get("notes"),
             "tags": ["art-backfill", spec["art_format"]],
         }
+        if spec.get("acquired_at"):
+            payload["order_date"] = spec["acquired_at"]
+        if spec.get("canonical_url"):
+            payload["source_url"] = spec["canonical_url"]
+        if spec.get("hero_image_url"):
+            payload["image_url"] = spec["hero_image_url"]
         status, body = http_json(
             f"{ph_url}/api/products",
             method="POST",

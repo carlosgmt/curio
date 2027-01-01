@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Music Digest">
+  <rect width="512" height="512" fill="#1C1A19"/>
+  <rect width="512" height="205" fill="#2A2624" opacity="0.35"/>
+  <!-- Grooved vinyl disc (inside 80% safe zone) -->
+  <circle cx="290" cy="256" r="102" fill="#0F0E0D" stroke="#FAF6EE" stroke-width="4" stroke-opacity="0.18"/>
+  <circle cx="290" cy="256" r="82" fill="none" stroke="#FAF6EE" stroke-width="2" stroke-opacity="0.14"/>
+  <circle cx="290" cy="256" r="64" fill="none" stroke="#FAF6EE" stroke-width="2" stroke-opacity="0.14"/>
+  <circle cx="290" cy="256" r="38" fill="#C88E3E"/>
+  <circle cx="290" cy="256" r="10" fill="#1C1A19"/>
+  <!-- Cream vinyl sleeve -->
+  <rect x="118" y="148" width="158" height="216" rx="12" fill="#FAF6EE"/>
+  <rect x="138" y="170" width="118" height="118" rx="7" fill="#1C1A19"/>
+  <path d="M156 266 A48 48 0 0 1 238 228" fill="none" stroke="#C88E3E" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="197" cy="228" r="12" fill="#C88E3E"/>
+  <line x1="138" y1="312" x2="220" y2="312" stroke="#1C1A19" stroke-width="9" stroke-linecap="round"/>
+  <line x1="138" y1="336" x2="192" y2="336" stroke="#1C1A19" stroke-width="6" stroke-linecap="round" opacity="0.45"/>
+</svg>

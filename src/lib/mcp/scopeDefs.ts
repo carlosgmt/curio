@@ -4,6 +4,8 @@ export type McpDomainId =
   | "music"
   | "recipes"
   | "places"
+  | "cellar"
+  | "instagramSaves"
   | "closet"
   | "myStuff"
   | "privateMemos";
@@ -31,7 +33,7 @@ export const MCP_DOMAIN_DEFS: readonly McpDomainMeta[] = [
   {
     id: "music",
     label: "Music",
-    description: "Vinyl sleeves, albums & tracks",
+    description: "Vinyl sleeves, albums, tracks & listening digest",
     defaultEnabled: true,
   },
   {
@@ -45,6 +47,18 @@ export const MCP_DOMAIN_DEFS: readonly McpDomainMeta[] = [
     label: "Places",
     description: "Saved cafes, restaurants & travel spots",
     defaultEnabled: true,
+  },
+  {
+    id: "cellar",
+    label: "Wine Cellar",
+    description: "Household wine inventory, vintages & cellar notes",
+    defaultEnabled: false,
+  },
+  {
+    id: "instagramSaves",
+    label: "Instagram Saves",
+    description: "Saved Instagram posts, reels & topic sub-boards",
+    defaultEnabled: false,
   },
   {
     id: "closet",
@@ -74,6 +88,8 @@ export const DEFAULT_MCP_SCOPES: McpScopeMap = {
   music: true,
   recipes: true,
   places: true,
+  cellar: false,
+  instagramSaves: false,
   closet: false,
   myStuff: false,
   privateMemos: false,
@@ -98,6 +114,12 @@ export function resolveItemMcpDomain(params: {
 
   if (params.isPrivateMemo || p.startsWith("/private") || p === "/memo" || c === "PRIVATE_MEMO") {
     return "privateMemos";
+  }
+  if (p.startsWith("/product/beverage/wine") || p.startsWith("/wine")) {
+    return "cellar";
+  }
+  if (ext.instagram || ext.source === "instagram" || tagList.includes("instagram")) {
+    return "instagramSaves";
   }
   if (
     ext.source === "closet" ||
@@ -132,6 +154,10 @@ export function resolveItemMcpDomain(params: {
 
 export function resolveBoardMcpDomain(slug: string): McpDomainId | null {
   const s = slug.toLowerCase();
+  if (s === "cellar" || s === "wine-cellar" || s.startsWith("cellar-")) return "cellar";
+  if (s === "instagram-saves" || s.startsWith("instagram-") || s.startsWith("ig-")) {
+    return "instagramSaves";
+  }
   if (s === "books" || s.startsWith("books-")) return "books";
   if (s === "films" || s.startsWith("films-")) return "films";
   if (s === "music" || s.startsWith("music-")) return "music";

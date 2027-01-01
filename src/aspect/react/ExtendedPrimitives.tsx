@@ -38,20 +38,22 @@ export function computeRulerTickHeights(
   return out;
 }
 
-function MicroPebbleBadge({
-  seed,
-  hex,
-  glyph,
-  size = 28,
-  alpha = 1,
-}: {
+export interface MicroPebbleBadgeProps {
   seed: string;
   hex: string;
   glyph: AspectGlyphName;
   size?: number;
   alpha?: number;
-}) {
-  const { polarity } = useAspectTheme();
+}
+
+export function MicroPebbleBadge({
+  seed,
+  hex,
+  glyph,
+  size = 28,
+  alpha = 1,
+}: MicroPebbleBadgeProps) {
+  const { resolvedPolarity: polarity } = useAspectTheme();
   const gid = useSvgId('mpb');
   const pb = useMemo(
     () => generateFourierPebble({ seed, cx: 30, cy: 30, rx: 26, ry: 25, samples: 24 }),
@@ -355,7 +357,7 @@ function MaskedPlateFrame({
   masked: boolean;
   interactive: boolean;
 }) {
-  const { polarity } = useAspectTheme();
+  const { resolvedPolarity: polarity } = useAspectTheme();
   const clipId = useSvgId('lb-clip');
   const pb = useMemo(
     () =>
@@ -619,7 +621,7 @@ export function BulkActionBar({
   onClear,
   className = '',
 }: BulkActionBarProps) {
-  const { polarity } = useAspectTheme();
+  const { resolvedPolarity: polarity } = useAspectTheme();
   const [armed, setArmed] = useState(false);
   const gid = useSvgId('bulk-seal');
   const pb = useMemo(
@@ -737,7 +739,7 @@ export function LiveTile({
   onClick,
   className = '',
 }: LiveTileProps) {
-  const { polarity } = useAspectTheme();
+  const { resolvedPolarity: polarity } = useAspectTheme();
   const gid = useSvgId('lt-grad');
   const sq = useMemo(() => superellipseRing(140, 76, 134, 71, 6.5, 32), []);
   const pb = useMemo(
@@ -1116,7 +1118,7 @@ export function Avatar({
   online = false,
   className = '',
 }: AvatarProps) {
-  const { polarity } = useAspectTheme();
+  const { resolvedPolarity: polarity } = useAspectTheme();
   const gid = useSvgId('av');
   const pb = useMemo(
     () =>

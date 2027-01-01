@@ -720,5 +720,212 @@ export function resolveCardUtility({
   };
 }
 
+export interface ExperienceDeepLinkResult {
+  label: string;
+  href: string;
+  fullHref: string;
+  external: boolean;
+  roomId:
+    | "cellar"
+    | "library"
+    | "cinema"
+    | "music"
+    | "places"
+    | "closet"
+    | "my-stuff"
+    | "chef";
+}
+
+export interface ResolveExperienceDeepLinkOptions {
+  saveId?: string | null;
+  kind?: string | null;
+  sourceSystem?: string | null;
+  userCustomValues?: Record<string, unknown> | null;
+}
+
+/**
+ * Resolves the primary specialized Curio room or sibling mini-app CTA for an item.
+ */
+export function resolveExperienceDeepLink(
+  entity: DeepLinkEntity | null | undefined,
+  options?: ResolveExperienceDeepLinkOptions
+): ExperienceDeepLinkResult | null {
+  if (!entity && !options?.kind) return null;
+  const typePath = (entity?.typePath || "").toLowerCase();
+  const coreType = (entity?.coreType || "").toUpperCase();
+  const data =
+    (entity?.coreStructuredData && typeof entity.coreStructuredData === "object"
+      ? (entity.coreStructuredData as Record<string, unknown>)
+      : {}) || {};
+  const custom = options?.userCustomValues || {};
+  const kind = (
+    options?.kind ||
+    (typeof data.v2Kind === "string" ? data.v2Kind : "") ||
+    (typeof custom.v2Kind === "string" ? custom.v2Kind : "")
+  ).toLowerCase();
+  const itemId = options?.saveId || entity?.id || null;
+
+  if (coreType === "PRIVATE_MEMO" || typePath.startsWith("/private")) {
+    return null;
+  }
+
+  // 1. Wine -> /curio/cellar?wine=<id>
+  if (kind === "wine" || typePath.includes("wine") || coreType === "WINE") {
+    const qs = itemId ? `?wine=${encodeURIComponent(itemId)}` : "";
+    return {
+      label: "Open in Cellar",
+      href: `/cellar${qs}`,
+      fullHref: `/curio/cellar${qs}`,
+      external: false,
+      roomId: "cellar",
+    };
+  }
+
+  // 2. Book -> /curio/library?book=<id>
+  if (
+    kind === "book" ||
+    typePath.startsWith("/product/book") ||
+    typePath.startsWith("/book") ||
+    coreType === "BOOK"
+  ) {
+    const qs = itemId ? `?book=${encodeURIComponent(itemId)}` : "";
+    return {
+      label: "Open in Library",
+      href: `/library${qs}`,
+      fullHref: `/curio/library${qs}`,
+      external: false,
+      roomId: "library",
+    };
+  }
+
+  // 3. Film -> /curio/cinema?film=<id>
+  if (
+    kind === "film" ||
+    typePath.startsWith("/media/film") ||
+    typePath.startsWith("/media/movie") ||
+    coreType === "FILM"
+  ) {
+    const qs = itemId ? `?film=${encodeURIComponent(itemId)}` : "";
+    return {
+      label: "Open in Cinema",
+      href: `/cinema${qs}`,
+      fullHref: `/curio/cinema${qs}`,
+      external: false,
+      roomId: "cinema",
+    };
+  }
+
+  // 4. Music -> /curio/music
+  if (
+    kind === "music" ||
+    typePath.startsWith("/media/music") ||
+    typePath.includes("vinyl") ||
+    coreType === "VINYL" ||
+    coreType === "MUSIC"
+  ) {
+    return {
+      label: "Open Music Digest",
+      href: "/music",
+      fullHref: "/curio/music",
+      external: false,
+      roomId: "music",
+    };
+  }
+
+  // 5. Place -> /curio/?board=places&view=map&item=<id>
+  if (kind === "place" || typePath.startsWith("/place") || coreType === "PLACE") {
+    const itemParam = itemId ? `&item=${encodeURIComponent(itemId)}` : "";
+    return {
+      label: "View on Map",
+      href: `/?board=places&view=map${itemParam}`,
+      fullHref: `/curio/?board=places&view=map${itemParam}`,
+      external: false,
+      roomId: "places",
+    };
+  }
+
+  const rawSource = (
+    options?.sourceSystem ||
+    (typeof data.sourceSystem === "string" ? data.sourceSystem : "") ||
+    (typeof custom.sourceSystem === "string" ? custom.sourceSystem : "") ||
+    (typeof data.source === "string" ? data.source : "") ||
+    (typeof custom.source === "string" ? custom.source : "")
+  ).toLowerCase();
+
+  // 6. Garment / Outfit -> /closet/
+  if (
+    kind === "garment" ||
+    kind === "outfit" ||
+    typePath.startsWith("/product/garment") ||
+    typePath.startsWith("/style/outfit") ||
+    rawSource === "closet" ||
+    rawSource === "closet-ui" ||
+    typeof data.closetGarmentId === "number" ||
+    typeof data.closetGarmentId === "string" ||
+    typeof custom.closetGarmentId === "number" ||
+    typeof custom.closetGarmentId === "string"
+  ) {
+    return {
+      label: "Open in Closet ↗",
+      href: "/closet/",
+      fullHref: "/closet/",
+      external: true,
+      roomId: "closet",
+    };
+  }
+
+  // 7. Recipe -> /chef/
+  if (
+    kind === "recipe" ||
+    typePath.startsWith("/culinary") ||
+    typePath.startsWith("/food/recipe") ||
+    coreType === "CULINARY" ||
+    coreType === "RECIPE" ||
+    rawSource === "chef" ||
+    rawSource === "chef-ui"
+  ) {
+    return {
+      label: "Cook in Chef ↗",
+      href: "/chef/",
+      fullHref: "/chef/",
+      external: true,
+      roomId: "chef",
+    };
+  }
+
+  // 8. Owned Product -> /my-stuff/item/<productId>
+  const phProductId =
+    data.purchaseHubProductId ??
+    custom.purchaseHubProductId ??
+    data.purchaseHubId ??
+    custom.purchaseHubId ??
+    null;
+  if (
+    phProductId !== null &&
+    phProductId !== undefined &&
+    String(phProductId).trim() !== ""
+  ) {
+    const cleanId = encodeURIComponent(String(phProductId).trim());
+    return {
+      label: "Open in My Stuff ↗",
+      href: `/my-stuff/item/${cleanId}`,
+      fullHref: `/my-stuff/item/${cleanId}`,
+      external: true,
+      roomId: "my-stuff",
+    };
+  }
+  if (rawSource === "purchase_hub" || rawSource === "purchase-hub") {
+    return {
+      label: "Open in My Stuff ↗",
+      href: "/my-stuff/",
+      fullHref: "/my-stuff/",
+      external: true,
+      roomId: "my-stuff",
+    };
+  }
+
+  return null;
+}
+
 export const resolveContextualUtilityLink = resolveCardUtility;
 

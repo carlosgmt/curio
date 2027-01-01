@@ -1,9 +1,9 @@
-import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { sqlite } from "@/db";
 import { shouldUseV2 } from "@/db/v2/runtime";
 import { AuthError, requireAuth, toSafeUser, type SafeUser } from "@/lib/auth/service";
 import { getOrCreateDefaultUser } from "@/lib/ingest/cascade";
+import { verifySyncSecret } from "@/lib/sync/goodreadsAuthStore";
 import {
   getPurchaseHubSyncStatus,
   syncPurchaseHubWithCurio,
@@ -17,14 +17,8 @@ import { handleV2EnrichCellarPost } from "@/lib/v2/api/cellarEnrich";
 
 async function resolveSyncUser(req: NextRequest): Promise<SafeUser> {
   const provided = req.headers.get("x-curio-sync-secret")?.trim() || "";
-  const expected = process.env.CURIO_SYNC_SECRET?.trim() || "";
   if (provided) {
-    if (!expected) {
-      throw new AuthError("Invalid sync secret", 401);
-    }
-    const a = crypto.createHash("sha256").update(provided).digest();
-    const b = crypto.createHash("sha256").update(expected).digest();
-    if (!crypto.timingSafeEqual(a, b)) {
+    if (!verifySyncSecret(provided)) {
       throw new AuthError("Invalid sync secret", 401);
     }
     const user = await getOrCreateDefaultUser();

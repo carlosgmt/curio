@@ -29,8 +29,10 @@ import type { SaveDetails } from "@/lib/saves/service";
 import type { CollectionQuerySpec } from "@/db/v2/facets";
 import { projectItemForPublic, type PublicItemProjection, type V2ItemRow } from "@/db/v2/visibility";
 import {
+  computeOwnerCollectionCounts,
   getCollectionTree,
   getUserCollections,
+  type CollectionCountEntry,
   type CollectionRow,
   type CollectionTreeNode,
   type CollectionWithSections,
@@ -441,6 +443,27 @@ export function toLegacyListWithSections(
     };
   });
 
+  const directItemCount = sections.reduce((acc, s) => acc + s.items.length, 0);
+  const uniqueIds = new Set<string>();
+  for (const sec of sections) {
+    for (const entry of sec.items) {
+      uniqueIds.add(entry.save.id);
+    }
+  }
+  for (const child of children) {
+    if (child.sections) {
+      for (const sec of child.sections) {
+        for (const entry of sec.items) {
+          uniqueIds.add(entry.save.id);
+        }
+      }
+    }
+  }
+  const rolledUpItemCount =
+    children.length > 0 && uniqueIds.size > 0
+      ? uniqueIds.size
+      : data.rolledUpItemCount ?? directItemCount;
+
   return {
     list: toLegacySmartList(data.collection),
     owner: data.owner
@@ -452,11 +475,59 @@ export function toLegacyListWithSections(
           affiliateTags: data.owner.affiliateTags as UserAffiliateTags | null,
         }
       : null,
-    itemCount: sections.reduce((acc, s) => acc + s.items.length, 0),
+    itemCount: rolledUpItemCount,
+    directItemCount,
+    rolledUpItemCount,
     sections,
     ancestors: data.ancestors,
     children,
-  };
+  } as ListWithSections & { directItemCount: number; rolledUpItemCount: number };
+}
+
+export function hydrateV2ItemsAsLegacyCards(
+  db: Database.Database,
+  itemIds: string[]
+) {
+  if (itemIds.length === 0) return [];
+  const uniqueIds = Array.from(new Set(itemIds));
+  const rowById = new Map<string, V2ItemRow>();
+  const CHUNK = 400;
+  for (let i = 0; i < uniqueIds.length; i += CHUNK) {
+    const chunk = uniqueIds.slice(i, i + CHUNK);
+    const ph = chunk.map(() => "?").join(",");
+    const rows = db
+      .prepare(`SELECT * FROM items WHERE id IN (${ph}) AND archived_at IS NULL`)
+      .all(...chunk) as V2ItemRow[];
+    for (const r of rows) {
+      rowById.set(r.id, r);
+    }
+  }
+
+  const foundIds = Array.from(rowById.keys());
+  const { obsByItem, identByItem, tagsByItem, offersByItem, edgesByItem } = batchLoadItemMeta(
+    db,
+    foundIds
+  );
+
+  const cards = [];
+  for (const id of itemIds) {
+    const item = rowById.get(id);
+    if (!item) continue;
+    cards.push(
+      toLegacyCardProjectionFromDetails({
+        item,
+        domains: [],
+        tags: tagsByItem.get(item.id) ?? [],
+        observations: obsByItem.get(item.id) ?? [],
+        identifiers: identByItem.get(item.id) ?? [],
+        offers: offersByItem.get(item.id) ?? [],
+        edges: edgesByItem.get(item.id) ?? [],
+        collections: [],
+        owner: null,
+      })
+    );
+  }
+  return cards;
 }
 
 function batchLoadItemMeta(
@@ -1040,23 +1111,52 @@ export function getV2UserListsAsLegacy(
   db: Database.Database,
   ownerId: string,
   opts?: { rootOnly?: boolean; parentId?: string | null }
-): Array<LegacySmartList & { itemCount: number }> {
+): Array<
+  LegacySmartList & {
+    itemCount: number;
+    directItemCount: number;
+    rolledUpItemCount: number;
+    isPinned: boolean;
+  }
+> {
+  const countsMap = computeOwnerCollectionCounts(db, ownerId);
   const cols = getUserCollections(db, ownerId).filter((c) => {
     if (opts?.rootOnly) return c.parent_id === null;
     if (opts?.parentId !== undefined) return c.parent_id === opts.parentId;
     return true;
   });
-  return cols.map((c) => ({
-    ...toLegacySmartList(c),
-    itemCount: c.cached_item_count,
-  }));
+  return cols.map((c) => {
+    const counts = countsMap.get(c.id);
+    const directItemCount = counts?.directItemCount ?? c.cached_item_count;
+    const rolledUpItemCount = counts?.rolledUpItemCount ?? directItemCount;
+    return {
+      ...toLegacySmartList(c),
+      itemCount: rolledUpItemCount,
+      directItemCount,
+      rolledUpItemCount,
+      isPinned: c.is_pinned === 1,
+    };
+  });
 }
 
-function mapTreeNodeToLegacy(node: CollectionTreeNode): BoardTreeNode {
+function mapTreeNodeToLegacy(
+  node: CollectionTreeNode,
+  countsMap: Map<string, CollectionCountEntry>
+): BoardTreeNode & {
+  directItemCount: number;
+  rolledUpItemCount: number;
+  isPinned: boolean;
+} {
+  const counts = countsMap.get(node.id);
+  const directItemCount = counts?.directItemCount ?? node.cached_item_count;
+  const rolledUpItemCount = counts?.rolledUpItemCount ?? directItemCount;
   return {
     ...toLegacySmartList(node),
-    itemCount: node.cached_item_count,
-    children: node.children.map(mapTreeNodeToLegacy),
+    itemCount: rolledUpItemCount,
+    directItemCount,
+    rolledUpItemCount,
+    isPinned: node.is_pinned === 1,
+    children: node.children.map((child) => mapTreeNodeToLegacy(child, countsMap)),
   };
 }
 
@@ -1064,7 +1164,8 @@ export function getV2BoardTreeAsLegacy(
   db: Database.Database,
   ownerId: string
 ): BoardTreeNode[] {
-  return getCollectionTree(db, ownerId).map(mapTreeNodeToLegacy);
+  const countsMap = computeOwnerCollectionCounts(db, ownerId);
+  return getCollectionTree(db, ownerId).map((node) => mapTreeNodeToLegacy(node, countsMap));
 }
 
 export function legacyAutoRulesToQuerySpec(

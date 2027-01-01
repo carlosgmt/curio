@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Curio Library">
+  <rect width="512" height="512" fill="#1F3B2E"/>
+  <rect width="512" height="200" fill="#2A4E3D" opacity="0.35"/>
+  <!-- Open book (inside 80% safe zone) -->
+  <path d="M250 172 C218 158 172 156 132 168 V344 C172 332 218 334 250 350 Z" fill="#FAF6EE"/>
+  <path d="M262 172 C294 158 340 156 380 168 V344 C340 332 294 334 262 350 Z" fill="#EFE8DA"/>
+  <rect x="249" y="170" width="14" height="182" rx="4" fill="#14271E"/>
+  <g stroke="#1F3B2E" stroke-width="6" stroke-linecap="round" opacity="0.22">
+    <line x1="158" y1="214" x2="224" y2="210"/>
+    <line x1="158" y1="244" x2="224" y2="240"/>
+    <line x1="158" y1="274" x2="212" y2="271"/>
+    <line x1="288" y1="210" x2="354" y2="214"/>
+    <line x1="288" y1="240" x2="354" y2="244"/>
+    <line x1="288" y1="270" x2="342" y2="273"/>
+  </g>
+  <!-- Hanging archival ochre bookmark ribbon -->
+  <path d="M312 160 H340 V382 L326 364 L312 382 Z" fill="#C88E3E"/>
+</svg>

@@ -1,0 +1,20 @@
+{
+  "id": "/curio/library",
+  "name": "Curio Library",
+  "short_name": "Books",
+  "description": "Personal library, reading shelves & book notes",
+  "start_url": "/curio/library",
+  "scope": "/curio/library",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FAF9F6",
+  "theme_color": "#1F3B2E",
+  "categories": ["books", "lifestyle"],
+  "icons": [
+    { "src": "/curio/library-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/curio/library-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/curio/library-icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/curio/library-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/curio/library-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

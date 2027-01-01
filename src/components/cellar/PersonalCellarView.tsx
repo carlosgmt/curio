@@ -25,10 +25,13 @@ import { apiFetch } from "@/lib/apiClient";
 import type { CardData } from "@/components/cards/PolymorphicCard";
 import { StudioMediaWell } from "@/components/cards/StudioMediaWell";
 import { CardLightboxModal } from "@/components/lightbox/CardLightboxModal";
-import { CurioMark } from "@/components/layout/CurioLogo";
+import { CurioAppShell } from "@/components/navigation/CurioAppShell";
+import { CurioCommandStage } from "@/components/navigation/CurioCommandStage";
+import type { RoomFacetChip } from "@/components/navigation/SearchFilterRail";
+import { PwaInstallAction } from "@/components/pwa/PwaInstallAction";
 import { AuthModal } from "@/components/auth/AuthModal";
 import { CellarRackLayout, resolveAgingPebbleColor } from "./CellarRackLayout";
-import { CellarShareModal } from "./CellarShareModal";
+import { CurioShareModal, type CurioShareTarget } from "@/components/share/CurioShareModal";
 import { useResolvedPolarity } from "@/lib/theme/useResolvedPolarity";
 import {
   compareCellarWines,
@@ -132,6 +135,7 @@ export function PersonalCellarView() {
 
   const eventDialogRef = useRef<HTMLDialogElement | null>(null);
   const addDialogRef = useRef<HTMLDialogElement | null>(null);
+  const focusedQueryWineRef = useRef<string | null>(null);
 
   const fetchCellar = useCallback(async () => {
     setLoading(true);
@@ -174,6 +178,20 @@ export function PersonalCellarView() {
   useEffect(() => {
     void fetchCellar();
   }, [fetchCellar]);
+
+  // Auto-focus target bottle when arriving via /curio/cellar?wine=<id>
+  useEffect(() => {
+    if (wines.length === 0 || typeof window === "undefined") return;
+    const targetId = new URLSearchParams(window.location.search).get("wine")?.trim();
+    if (!targetId || focusedQueryWineRef.current === targetId) return;
+    const hit = wines.find((w) => w.id === targetId || w.card?.save?.id === targetId);
+    if (!hit) return;
+    focusedQueryWineRef.current = targetId;
+    if (hit.bottleQty <= 0) {
+      setStockFilter("all");
+    }
+    setLightboxCard(hit.card);
+  }, [wines]);
 
   useEffect(() => {
     try {
@@ -497,106 +515,89 @@ export function PersonalCellarView() {
     (tierFilter !== "all" ? 1 : 0) +
     (stockFilter !== "in_stock" ? 1 : 0);
 
+  const cellarRoomFacets: RoomFacetChip[] = [
+    {
+      id: "all",
+      label: "All Bottles",
+      count: stats?.totalLabels ?? wines.length,
+      active: agingFilter === "all" && stockFilter === "in_stock",
+      onToggle: () => {
+        setAgingFilter("all");
+        setStockFilter("in_stock");
+      },
+    },
+    {
+      id: "peak",
+      label: "At Peak",
+      count: stats?.peakCount ?? 0,
+      active: agingFilter === "peak",
+      onToggle: () => setAgingFilter((cur) => (cur === "peak" ? "all" : "peak")),
+    },
+    {
+      id: "improve",
+      label: "Will Improve",
+      count: stats?.improveCount ?? 0,
+      active: agingFilter === "improve",
+      onToggle: () => setAgingFilter((cur) => (cur === "improve" ? "all" : "improve")),
+    },
+    {
+      id: "fresh",
+      label: "Drink Fresh",
+      count: stats?.freshCount ?? 0,
+      active: agingFilter === "fresh",
+      onToggle: () => setAgingFilter((cur) => (cur === "fresh" ? "all" : "fresh")),
+    },
+    {
+      id: "history",
+      label: "Drunk / History",
+      count: stats?.emptyLabels ?? 0,
+      active: stockFilter === "empty",
+      onToggle: () => handleStockChange(stockFilter === "empty" ? "in_stock" : "empty"),
+    },
+  ];
+
   return (
+    <CurioAppShell>
     <div className="min-h-screen bg-background text-foreground pb-20">
-      {/* Compact Mobile Top Bar */}
-      <header className="md:hidden sticky top-0 z-30 border-b border-border bg-background px-4 py-3 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <Link
-            href="/"
-            className="p-1.5 rounded-full border border-border text-muted-foreground hover:text-foreground"
-            aria-label="Back to Curio"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
-          <CurioMark />
-          <h1 className="font-serif-editorial text-xl font-bold tracking-tight truncate">
-            Wine Cellar
-          </h1>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            disabled={enrichingLabels}
-            onClick={() => void handlePullLabels()}
-            aria-label="Pull wine labels and scores"
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-border bg-card text-xs font-medium cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${enrichingLabels ? "animate-spin" : ""}`} />
-            <span>{enrichingLabels ? "…" : "Labels"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setAddOpen(true)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-medium cursor-pointer shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Desktop Top Navigation Bar */}
-      <header className="hidden md:block sticky top-0 z-30 border-b border-border bg-background">
-        <div className="max-w-6xl mx-auto px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Curio</span>
-            </Link>
-            <Link
-              href="/library"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-[var(--brand)]" />
-              <span>Library</span>
-            </Link>
-            <Link
-              href="/cinema"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
-            >
-              <Film className="w-3.5 h-3.5 text-[var(--brand)]" />
-              <span>Cinema</span>
-            </Link>
-            <div className="flex items-center gap-2.5 pl-1">
-              <CurioMark />
-              <h1 className="font-serif-editorial text-2xl font-bold leading-none tracking-tight text-foreground">
-                Wine Cellar
-              </h1>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
+      <CurioCommandStage
+        room="cellar"
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        searchResultCount={filteredWines.length}
+        roomFacets={cellarRoomFacets}
+        onItemCaptured={() => {
+          void fetchCellar();
+        }}
+        trailingActionsSlot={
+          <div className="flex items-center gap-1.5 shrink-0">
             {stats && (
-              <span className="text-xs font-mono tabular-nums text-muted-foreground">
-                {stats.totalBottles} bottles · {stats.improveCount} aging · {stats.peakCount} peak · {stats.freshCount} fresh
+              <span className="hidden xl:inline text-xs font-mono tabular-nums text-muted-foreground">
+                {stats.totalBottles} btls · {stats.peakCount} peak
               </span>
             )}
+            <PwaInstallAction appName="Wine Cellar" shortcutName="Cellar" compact />
             <button
               type="button"
               data-testid="pull-labels-btn"
               disabled={enrichingLabels}
               onClick={() => void handlePullLabels()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-card text-xs font-medium text-foreground hover:border-[var(--brand)] hover:text-[var(--brand)] transition-colors cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[12px] bg-secondary text-xs font-mono text-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${enrichingLabels ? "animate-spin" : ""}`} />
-              <span>{enrichingLabels ? "Pulling…" : "Pull Labels"}</span>
+              <span className="hidden sm:inline">{enrichingLabels ? "Pulling…" : "Labels"}</span>
             </button>
             <button
               type="button"
               data-testid="add-wine-btn"
               onClick={() => setAddOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[12px] bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono hover:opacity-90 transition-opacity"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Add Wine</span>
+              <span className="hidden sm:inline">Bottle Form</span>
             </button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
         {bannerNotice && (
@@ -723,21 +724,7 @@ export function PersonalCellarView() {
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-            <div className="relative flex-1 min-w-0">
-              <Search
-                className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search wine, winery, grape, pairing, aging note..."
-                className="w-full pl-8 pr-3 py-1.5 rounded-full bg-card border border-border text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-[var(--brand)]"
-              />
-            </div>
-
+          <div className="flex flex-col gap-2.5">
             <div className="flex sm:hidden items-center justify-between gap-2">
               <button
                 type="button"
@@ -1003,7 +990,7 @@ export function PersonalCellarView() {
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                           {sortBy === "quality" && (
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand)] font-mono text-[11px] font-semibold tabular-nums">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand)] font-mono text-xs font-semibold tabular-nums">
                               #{idx + 1}
                             </span>
                           )}
@@ -1020,16 +1007,16 @@ export function PersonalCellarView() {
                             </span>
                           )}
                           {wine.vivinoRating !== null ? (
-                            <span className="inline-flex items-center gap-0.5 text-[11px] font-mono tabular-nums text-foreground/85">
+                            <span className="inline-flex items-center gap-0.5 text-xs font-mono tabular-nums text-foreground/85">
                               <Star className="w-3 h-3 text-[var(--brand)] fill-current" aria-hidden="true" />
                               <span>{wine.vivinoRating.toFixed(1)}</span>
                             </span>
                           ) : wine.globalScore !== null ? (
-                            <span className="text-[11px] font-mono tabular-nums text-foreground/85">
+                            <span className="text-xs font-mono tabular-nums text-foreground/85">
                               {wine.globalScore} pts
                             </span>
                           ) : sortBy === "quality" && qualityScore !== null && wine.qualityTier ? (
-                            <span className="text-[11px] font-mono text-muted-foreground truncate">
+                            <span className="text-xs font-mono text-muted-foreground truncate">
                               {wine.qualityTier}
                             </span>
                           ) : null}
@@ -1502,7 +1489,34 @@ export function PersonalCellarView() {
         }}
       />
 
-      <CellarShareModal wine={shareWine} onClose={() => setShareWine(null)} />
+      <CurioShareModal
+        target={
+          shareWine
+            ? ({
+                app: "cellar",
+                ref: shareWine.id,
+                title: shareWine.title,
+                subtitle:
+                  [shareWine.winery, shareWine.vintage ? String(shareWine.vintage) : null]
+                    .filter(Boolean)
+                    .join(" · ") || null,
+                kicker: "CELLAR",
+                summary:
+                  shareWine.tastingNotes?.join(" · ") ||
+                  shareWine.agingNote ||
+                  null,
+                metaPills: [
+                  shareWine.appellation || shareWine.region || "",
+                  shareWine.country || "",
+                  shareWine.colorStyle || "",
+                ].filter(Boolean),
+                imageUrl: shareWine.imageUrl || shareWine.labelImageUrl || null,
+              } satisfies CurioShareTarget)
+            : null
+        }
+        onClose={() => setShareWine(null)}
+      />
     </div>
+    </CurioAppShell>
   );
 }

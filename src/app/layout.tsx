@@ -1,8 +1,30 @@
 import type { Metadata, Viewport } from "next";
+import { Bricolage_Grotesque, JetBrains_Mono, Roboto_Flex } from "next/font/google";
 import { ClientFetchInterceptor } from "@/components/providers/ClientFetchInterceptor";
+import { CurioAspectContextBridge } from "@/components/providers/CurioAspectContextBridge";
 import { PwaRegister } from "@/components/pwa/PwaRegister";
 import { APPEARANCE_BOOTSTRAP_SCRIPT } from "@/lib/theme/appearance";
 import "./globals.css";
+
+const bricolageGrotesque = Bricolage_Grotesque({
+  subsets: ["latin"],
+  axes: ["opsz"],
+  variable: "--font-bricolage",
+  display: "swap",
+});
+
+const robotoFlex = Roboto_Flex({
+  subsets: ["latin"],
+  axes: ["GRAD", "opsz"],
+  variable: "--font-roboto-flex",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Curio — Taste Graph & Autonomous Memory",
@@ -36,15 +58,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`h-full antialiased ${bricolageGrotesque.variable} ${robotoFlex.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOTSTRAP_SCRIPT }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=JetBrains+Mono:wght@400;500;600&family=Roboto+Flex:opsz,wght,GRAD@8..144,300..700,-50..150&display=swap"
-        />
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -70,7 +90,9 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-full bg-background text-foreground selection:bg-[var(--brand-soft)] selection:text-[var(--brand)]">
-        <ClientFetchInterceptor>{children}</ClientFetchInterceptor>
+        <ClientFetchInterceptor>
+          <CurioAspectContextBridge>{children}</CurioAspectContextBridge>
+        </ClientFetchInterceptor>
         <PwaRegister />
       </body>
     </html>

@@ -113,7 +113,8 @@ export function LogFilmModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) {
+    const effectiveTitle = title.trim() || query.trim();
+    if (!effectiveTitle) {
       setError("Film title is required.");
       return;
     }
@@ -127,7 +128,7 @@ export function LogFilmModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: title.trim(),
+          title: effectiveTitle,
           director: director.trim() || undefined,
           releaseYear:
             Number.isFinite(parsedYear) && parsedYear > 1880 ? parsedYear : undefined,
@@ -208,13 +209,13 @@ export function LogFilmModal({
           {!manualMode && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                <label className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
                   Search Film Catalog
                 </label>
                 <button
                   type="button"
                   onClick={() => setManualMode(true)}
-                  className="font-mono text-[11px] text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
+                  className="font-mono text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
                 >
                   Enter manually instead
                 </button>
@@ -277,7 +278,7 @@ export function LogFilmModal({
               <button
                 type="button"
                 onClick={() => setManualMode(false)}
-                className="font-mono text-[11px] text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
+                className="font-mono text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 cursor-pointer"
               >
                 Back to film search
               </button>
@@ -298,7 +299,7 @@ export function LogFilmModal({
               )}
               <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
+                  <label className="block font-mono text-xs uppercase tracking-wider text-muted-foreground mb-1">
                     Title *
                   </label>
                   <input
@@ -311,7 +312,7 @@ export function LogFilmModal({
                   />
                 </div>
                 <div>
-                  <label className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
+                  <label className="block font-mono text-xs uppercase tracking-wider text-muted-foreground mb-1">
                     Director
                   </label>
                   <input
@@ -327,7 +328,7 @@ export function LogFilmModal({
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
+                <label className="block font-mono text-xs uppercase tracking-wider text-muted-foreground mb-1">
                   Year
                 </label>
                 <input
@@ -339,7 +340,7 @@ export function LogFilmModal({
                 />
               </div>
               <div>
-                <label className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
+                <label className="block font-mono text-xs uppercase tracking-wider text-muted-foreground mb-1">
                   Runtime (min)
                 </label>
                 <input
@@ -353,7 +354,7 @@ export function LogFilmModal({
             </div>
 
             <div>
-              <label className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
+              <label className="block font-mono text-xs uppercase tracking-wider text-muted-foreground mb-1">
                 Poster URL
               </label>
               <input
@@ -369,7 +370,7 @@ export function LogFilmModal({
           {/* Watch Status + Ownership / Rewatch */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <span className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">
+              <span className="block font-mono text-xs uppercase tracking-wider text-muted-foreground mb-1.5">
                 Watch Status
               </span>
               <div className="grid grid-cols-2 gap-1.5">
@@ -396,7 +397,7 @@ export function LogFilmModal({
             </div>
 
             <div>
-              <span className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">
+              <span className="block font-mono text-xs uppercase tracking-wider text-muted-foreground mb-1.5">
                 Edition &amp; Flags
               </span>
               <div className="flex flex-wrap gap-2">
@@ -435,10 +436,10 @@ export function LogFilmModal({
             <div className="grid grid-cols-1 sm:grid-cols-[1.5fr_1fr] gap-4 items-end">
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                  <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
                     Half-Star Rating
                   </span>
-                  <span className="font-mono text-[11px] tabular-nums text-foreground">
+                  <span className="font-mono text-xs tabular-nums text-foreground">
                     {rating !== null ? `${rating} ★` : "Unrated"}
                   </span>
                 </div>
@@ -452,7 +453,7 @@ export function LogFilmModal({
                         type="button"
                         onClick={() => setRating(active ? null : step)}
                         aria-label={`Rate ${step} stars`}
-                        className={`px-2 py-1.5 rounded-lg font-mono text-[11px] tabular-nums border transition-colors cursor-pointer ${
+                        className={`px-2 py-1.5 rounded-lg font-mono text-xs tabular-nums border transition-colors cursor-pointer ${
                           active
                             ? "bg-amber-500 text-black border-amber-500 font-semibold"
                             : filled
@@ -468,7 +469,7 @@ export function LogFilmModal({
               </div>
 
               <div>
-                <label className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">
+                <label className="block font-mono text-xs uppercase tracking-wider text-muted-foreground mb-1.5">
                   Date Watched
                 </label>
                 <input
@@ -483,7 +484,7 @@ export function LogFilmModal({
 
           {/* Review & Comments */}
           <div>
-            <label className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">
+            <label className="block font-mono text-xs uppercase tracking-wider text-muted-foreground mb-1.5">
               Comments &amp; Review
             </label>
             <textarea
@@ -497,14 +498,14 @@ export function LogFilmModal({
 
           {/* Tags */}
           <div>
-            <label className="block font-mono text-[10px] uppercase tracking-wider text-muted-foreground mb-1.5">
+            <label className="block font-mono text-xs uppercase tracking-wider text-muted-foreground mb-1.5">
               Tags
             </label>
             <div className="flex flex-wrap items-center gap-1.5 p-2 rounded-xl border border-border bg-background">
               {tags.map((tag) => (
                 <span
                   key={tag}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary font-mono text-[11px] text-foreground"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-secondary font-mono text-xs text-foreground"
                 >
                   #{tag}
                   <button
@@ -535,7 +536,7 @@ export function LogFilmModal({
                 <button
                   type="button"
                   onClick={() => addTag(tagDraft)}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-foreground text-background text-[10px] font-mono cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-foreground text-background text-xs font-mono cursor-pointer"
                 >
                   <Plus className="w-3 h-3" />
                   Add
@@ -549,7 +550,7 @@ export function LogFilmModal({
                     key={t}
                     type="button"
                     onClick={() => addTag(t)}
-                    className="px-2 py-0.5 rounded-full border border-border font-mono text-[10px] text-muted-foreground hover:text-foreground hover:border-foreground/40 cursor-pointer"
+                    className="px-2 py-0.5 rounded-full border border-border font-mono text-xs text-muted-foreground hover:text-foreground hover:border-foreground/40 cursor-pointer"
                   >
                     +{t}
                   </button>

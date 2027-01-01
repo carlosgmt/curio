@@ -8,6 +8,7 @@ import {
   createCollection,
   toggleItemInCollections,
 } from "@/lib/v2/collections/service";
+import { ensureV2DefaultCollections } from "@/lib/v2/collections/defaults";
 import {
   getV2BoardTreeAsLegacy,
   getV2UserListsAsLegacy,
@@ -51,6 +52,9 @@ export async function GET(req: NextRequest) {
     const syncDefaults = searchParams.get("syncDefaults") === "1";
 
     if (shouldUseV2(sqlite, user.id)) {
+      if (syncDefaults) {
+        ensureV2DefaultCollections(sqlite, user.id);
+      }
       if (asTree) {
         const tree = getV2BoardTreeAsLegacy(sqlite, user.id);
         return NextResponse.json({ tree });

@@ -3,6 +3,7 @@ import { parseLetterboxdRssXml } from "@/lib/sync/letterboxdRss";
 import type { ChefExportRecipe } from "@/lib/sync/chef";
 import type { ClosetGarmentPayload, ClosetOutfitPayload } from "@/lib/sync/closet";
 import { enqueueInferEdgesJob } from "@/lib/v2/edges/infer";
+import { scheduleDebouncedV2Drain } from "@/lib/v2/jobs/drainer";
 import {
   mapChefToV2Record,
   mapClosetToV2Batch,
@@ -138,6 +139,7 @@ export async function syncPurchaseHubV2(
   if (res.created > 0 || res.updated > 0) {
     enqueueInferEdgesJob(db, ownerId);
   }
+  scheduleDebouncedV2Drain(db);
 
   return {
     synced: true,
@@ -271,6 +273,7 @@ export async function syncClosetV2(
     cursor: { digest, lastCounts: res },
     lastError: null,
   });
+  scheduleDebouncedV2Drain(db);
 
   return {
     synced: true,
@@ -391,6 +394,7 @@ export async function syncChefV2(
     cursor: { digest, lastCounts: res },
     lastError: null,
   });
+  scheduleDebouncedV2Drain(db);
 
   return {
     synced: true,
@@ -473,6 +477,7 @@ export async function syncLetterboxdV2(
     cursor: { letterboxdUsername: username, fetchedCount: parsed.length },
     lastError: null,
   });
+  scheduleDebouncedV2Drain(db);
 
   return {
     schemaVersion: 2 as const,

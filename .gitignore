@@ -7,6 +7,10 @@ node_modules/
 dist/
 .env.local
 .env
+.instagram-auth.json
+.goodreads-auth.json
+.share-mint-token
+.sync-secret
 *.tsbuildinfo
 .DS_Store
 docs
@@ -19,3 +23,5 @@ public/uploads/*
 .impeccable/mocks/
 .impeccable/build/
 .impeccable/surface-briefs/
+__pycache__/
+*.pyc

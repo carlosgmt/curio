@@ -369,7 +369,10 @@ export function createItem(db: Database.Database, input: CreateV2ItemInput): V2I
     });
 
     syncItemToFts(db, itemId);
-    if (!isEncrypted) {
+    if (
+      !isEncrypted &&
+      !(input.kind === "note" && (input.subtype === "memo" || input.subtype === "child_quote"))
+    ) {
       enqueueItemEmbedJob(db, itemId);
     }
     refreshOwnerCollectionCounts(db, input.ownerId);

@@ -11,11 +11,20 @@ import { renderBrandStrippedConceptText } from "@/lib/search/v2-semantic-doc";
 import { createOllamaClient, normalizeVector, type OllamaEmbedClient } from "./ollama";
 import { getVectorIndex } from "./vectorIndex";
 
+export type V2SearchSortMode = "relevance" | "newest" | "oldest" | "rating" | "title";
+
 export interface V2SearchFilters {
   kinds?: string[];
   domains?: string[];
   stances?: string[];
   collectionId?: string;
+  missingPhoto?: boolean;
+  memosOnly?: boolean;
+  excludeCloset?: boolean;
+  excludeMyStuff?: boolean;
+  excludeWearLogs?: boolean;
+  consumptionStates?: string[];
+  minRating?: number;
 }
 
 export interface V2SearchParams {
@@ -24,6 +33,8 @@ export interface V2SearchParams {
   limit?: number;
   relatedLimit?: number;
   filters?: V2SearchFilters;
+  browseWhenEmpty?: boolean;
+  sort?: V2SearchSortMode;
   semantic?: boolean;
   includeEdges?: boolean;
   includeDomainBoost?: boolean;
@@ -43,6 +54,7 @@ export interface V2SearchMatch {
   stance: string;
   consumptionState: string | null;
   heroImageUrl: string | null;
+  isEncrypted?: boolean;
   score: number;
   ftsRank: number | null;
   semanticCos: number;
@@ -71,6 +83,7 @@ export interface V2SearchResponse {
   query: string;
   mode: "hybrid" | "lexical_only";
   anchorItemId: string | null;
+  totalDirectMatches?: number;
   directMatches: V2SearchMatch[];
   relatedItems: V2RelatedMatch[];
   timingMs: number;
@@ -85,9 +98,13 @@ interface CandidateItemRow {
   brand_or_creator: string | null;
   model: string | null;
   summary: string | null;
+  personal_notes?: string | null;
   primary_domain: string | null;
   stance: string;
   consumption_state: string | null;
+  rating: number | null;
+  is_encrypted: number;
+  created_at: string;
   hero_image_url: string | null;
   facets_json: string;
   private_state_json: string;
@@ -120,20 +137,46 @@ export async function searchV2Items(
   const includeEdges = params.includeEdges ?? true;
   const includeDomainBoost = params.includeDomainBoost ?? true;
 
-  if (!query) {
+  const hasActiveFilters = Boolean(
+    params.filters &&
+      (params.filters.kinds?.length ||
+        params.filters.domains?.length ||
+        params.filters.stances?.length ||
+        params.filters.collectionId ||
+        params.filters.missingPhoto ||
+        params.filters.memosOnly ||
+        params.filters.excludeCloset ||
+        params.filters.excludeMyStuff ||
+        params.filters.excludeWearLogs ||
+        params.filters.consumptionStates?.length ||
+        typeof params.filters.minRating === "number")
+  );
+
+  if (!query && !params.browseWhenEmpty && !hasActiveFilters) {
     return {
       query,
       mode: "lexical_only",
       anchorItemId: null,
+      totalDirectMatches: 0,
       directMatches: [],
       relatedItems: [],
       timingMs: Math.round(performance.now() - t0),
     };
   }
 
-  // Load owner's active, non-encrypted candidate pool (respecting filters)
-  const filterClauses: string[] = ["owner_id = ?", "is_encrypted = 0", "archived_at IS NULL"];
+  const memosOnly = Boolean(params.filters?.memosOnly);
+
+  // Load owner's active candidate pool (strictly non-encrypted unless owner explicitly selects Memos lexical filter)
+  const filterClauses: string[] = ["owner_id = ?", "archived_at IS NULL"];
   const filterArgs: unknown[] = [params.ownerId];
+
+  if (memosOnly) {
+    filterClauses.push(
+      `(is_encrypted = 1 OR (kind = 'note' AND coalesce(subtype, '') IN ('memo', 'private_memo')))`
+    );
+  } else {
+    filterClauses.push("is_encrypted = 0");
+  }
 
   if (params.filters?.kinds && params.filters.kinds.length > 0) {
     filterClauses.push(`kind IN (${params.filters.kinds.map(() => "?").join(",")})`);
@@ -142,6 +185,28 @@ export async function searchV2Items(
   if (params.filters?.stances && params.filters.stances.length > 0) {
     filterClauses.push(`stance IN (${params.filters.stances.map(() => "?").join(",")})`);
     filterArgs.push(...params.filters.stances);
+  }
+  if (params.filters?.consumptionStates && params.filters.consumptionStates.length > 0) {
+    filterClauses.push(
+      `consumption_state IN (${params.filters.consumptionStates.map(() => "?").join(",")})`
+    );
+    filterArgs.push(...params.filters.consumptionStates);
+  }
+  if (typeof params.filters?.minRating === "number") {
+    filterClauses.push(`coalesce(rating, 0) >= ?`);
+    filterArgs.push(params.filters.minRating);
+  }
+  if (params.filters?.missingPhoto) {
+    filterClauses.push(`(hero_image_url IS NULL OR trim(hero_image_url) = '')`);
+  }
+  if (params.filters?.excludeCloset) {
+    filterClauses.push(`kind NOT IN ('garment', 'outfit')`);
+  }
+  if (params.filters?.excludeWearLogs) {
+    filterClauses.push(`kind != 'outfit'`);
+  }
+  if (params.filters?.excludeMyStuff) {
+    filterClauses.push(`NOT (stance = 'owned' AND kind NOT IN ('garment', 'outfit', 'recipe'))`);
   }
   if (params.filters?.domains && params.filters.domains.length > 0) {
     filterClauses.push(
@@ -156,6 +221,7 @@ export async function searchV2Items(
         query,
         mode: "lexical_only",
         anchorItemId: null,
+        totalDirectMatches: 0,
         directMatches: [],
         relatedItems: [],
         timingMs: Math.round(performance.now() - t0),
@@ -167,8 +233,9 @@ export async function searchV2Items(
 
   const candidateRows = db
     .prepare(
-      `SELECT id, title, subtitle, kind, subtype, brand_or_creator, model, summary,
-              primary_domain, stance, consumption_state, hero_image_url, facets_json, private_state_json
+      `SELECT id, title, subtitle, kind, subtype, brand_or_creator, model, summary, personal_notes,
+              primary_domain, stance, consumption_state, rating, is_encrypted, created_at,
+              hero_image_url, facets_json, private_state_json
        FROM items
        WHERE ${filterClauses.join(" AND ")}`
     )
@@ -179,7 +246,115 @@ export async function searchV2Items(
       query,
       mode: "lexical_only",
       anchorItemId: null,
+      totalDirectMatches: 0,
       directMatches: [],
+      relatedItems: [],
+      timingMs: Math.round(performance.now() - t0),
+    };
+  }
+
+  const sortRows = (rows: CandidateItemRow[], sortMode: V2SearchSortMode): CandidateItemRow[] => {
+    const sorted = [...rows];
+    if (sortMode === "oldest") {
+      sorted.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+    } else if (sortMode === "rating") {
+      sorted.sort(
+        (a, b) =>
+          (b.rating ?? -1) - (a.rating ?? -1) || b.created_at.localeCompare(a.created_at)
+      );
+    } else if (sortMode === "title") {
+      sorted.sort((a, b) =>
+        a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+      );
+    } else {
+      sorted.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id));
+    }
+    return sorted;
+  };
+
+  // Owner-only Memos mode: pure lexical matching over SQLite rows (NEVER invokes Ollama or vector index)
+  if (memosOnly) {
+    const tokens = query
+      .toLowerCase()
+      .split(/\s+/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    const matchedMemos = candidateRows.filter((r) => {
+      if (tokens.length === 0) return true;
+      const hay = [r.title, r.subtitle, r.summary, r.personal_notes]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return tokens.every((tok) => hay.includes(tok));
+    });
+    const ordered = sortRows(matchedMemos, params.sort && params.sort !== "relevance" ? params.sort : "newest");
+    const directMatches: V2SearchMatch[] = ordered.slice(0, limit).map((r, idx) => ({
+      itemId: r.id,
+      title: r.title,
+      subtitle: r.subtitle,
+      kind: r.kind,
+      subtype: r.subtype,
+      brandOrCreator: r.brand_or_creator,
+      model: r.model,
+      primaryDomain: r.primary_domain,
+      stance: r.stance,
+      consumptionState: r.consumption_state,
+      heroImageUrl: r.hero_image_url,
+      isEncrypted: r.is_encrypted === 1,
+      score: Math.max(0.1, 1 - idx * 0.01),
+      ftsRank: tokens.length > 0 ? idx + 1 : null,
+      semanticCos: 0,
+      semanticZ: 0,
+      reasons: ["Private memo"],
+    }));
+    return {
+      query,
+      mode: "lexical_only",
+      anchorItemId: null,
+      totalDirectMatches: matchedMemos.length,
+      directMatches,
+      relatedItems: [],
+      timingMs: Math.round(performance.now() - t0),
+    };
+  }
+
+  // Empty-query faceted browse (q === "")
+  if (!query) {
+    const ordered = sortRows(
+      candidateRows,
+      params.sort && params.sort !== "relevance" ? params.sort : "newest"
+    );
+    const directMatches: V2SearchMatch[] = ordered.slice(0, limit).map((r, idx) => {
+      const reasons: string[] = [];
+      if (r.stance === "owned") reasons.push("Owned");
+      else if (r.stance === "wishlist") reasons.push("Wishlist");
+      if (params.filters?.missingPhoto) reasons.push("Missing photo");
+      return {
+        itemId: r.id,
+        title: r.title,
+        subtitle: r.subtitle,
+        kind: r.kind,
+        subtype: r.subtype,
+        brandOrCreator: r.brand_or_creator,
+        model: r.model,
+        primaryDomain: r.primary_domain,
+        stance: r.stance,
+        consumptionState: r.consumption_state,
+        heroImageUrl: r.hero_image_url,
+        isEncrypted: false,
+        score: Math.max(0.1, 1 - idx * 0.002),
+        ftsRank: null,
+        semanticCos: 0,
+        semanticZ: 0,
+        reasons,
+      };
+    });
+    return {
+      query,
+      mode: "lexical_only",
+      anchorItemId: null,
+      totalDirectMatches: candidateRows.length,
+      directMatches,
       relatedItems: [],
       timingMs: Math.round(performance.now() - t0),
     };
@@ -220,7 +395,7 @@ export async function searchV2Items(
     try {
       const [qVec] = await client.embedTexts(
         [`Instruct: ${V2_STAGE1_INSTRUCTION}\nQuery: ${query}`],
-        { model, keepAlive: "10m", chunkSize: 1 }
+        { model, keepAlive: "90s", chunkSize: 1 }
       );
       if (qVec) {
         mode = "hybrid";
@@ -311,7 +486,30 @@ export async function searchV2Items(
     });
   }
 
-  directAll.sort((a, b) => b.score - a.score);
+  if (params.sort && params.sort !== "relevance") {
+    const rowMap = new Map(candidateRows.map((r) => [r.id, r]));
+    directAll.sort((a, b) => {
+      const ra = rowMap.get(a.itemId);
+      const rb = rowMap.get(b.itemId);
+      if (!ra || !rb) return b.score - a.score;
+      if (params.sort === "newest") {
+        return rb.created_at.localeCompare(ra.created_at) || b.score - a.score;
+      }
+      if (params.sort === "oldest") {
+        return ra.created_at.localeCompare(rb.created_at) || b.score - a.score;
+      }
+      if (params.sort === "rating") {
+        return (rb.rating ?? -1) - (ra.rating ?? -1) || b.score - a.score;
+      }
+      if (params.sort === "title") {
+        return ra.title.localeCompare(rb.title, undefined, { sensitivity: "base" });
+      }
+      return b.score - a.score;
+    });
+  } else {
+    directAll.sort((a, b) => b.score - a.score);
+  }
+  const totalDirectMatches = directAll.length;
   const directMatches = directAll.slice(0, limit);
 
   // Stage 2: Unlinked Semantic Related-Item Expansion (+ optional graph/domain accelerators)
@@ -429,7 +627,7 @@ export async function searchV2Items(
         });
         [q2Vec] = await client.embedTexts(
           [`Instruct: ${V2_STAGE2_INSTRUCTION}\nQuery: ${conceptText}`],
-          { model, keepAlive: "10m", chunkSize: 1 }
+          { model, keepAlive: "90s", chunkSize: 1 }
         );
       } catch {
         q2Vec = null;
@@ -526,6 +724,7 @@ export async function searchV2Items(
     query,
     mode,
     anchorItemId,
+    totalDirectMatches,
     directMatches,
     relatedItems,
     timingMs: Math.round(performance.now() - t0),

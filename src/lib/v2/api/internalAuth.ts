@@ -68,6 +68,42 @@ export function verifyInternalCellarAuth(
   };
 }
 
+export function verifyInternalCurioAuth(
+  req: NextRequest | Request
+): { ok: true; context: InternalAuthContext } | { ok: false; response: NextResponse } {
+  const instinctToken = (process.env.INSTINCT_CURIO_INTERNAL_TOKEN || "").trim();
+  if (!instinctToken) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "internal_auth_unconfigured" }, { status: 503 }),
+    };
+  }
+
+  const provided =
+    req.headers.get("x-instinct-internal-auth") ||
+    req.headers.get("x-curio-internal-auth") ||
+    "";
+  if (!provided || !timingSafeMatch(provided, instinctToken)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: "unauthorized" }, { status: 401 }),
+    };
+  }
+
+  const rawPrincipal = (req.headers.get("x-instinct-principal") || "unknown")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "");
+
+  return {
+    ok: true,
+    context: {
+      caller: "instinct",
+      principal: rawPrincipal || "unknown",
+    },
+  };
+}
+
 export function resolvePrimaryCurioOwnerId(sqliteDb?: Database.Database): string | null {
   if (sqliteDb) {
     const row = sqliteDb

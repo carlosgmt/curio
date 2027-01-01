@@ -123,7 +123,7 @@ export function BoardSearchSortBar({
             <button
               type="button"
               onClick={() => onStanceChange("all")}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono bg-[var(--brand-soft)] text-[var(--brand)] cursor-pointer"
             >
               <span>{stance === "owned" ? "Owned" : stance === "wishlist" ? "Wishlist" : "Saved"}</span>
               <X className="w-3 h-3" aria-hidden="true" />
@@ -134,7 +134,7 @@ export function BoardSearchSortBar({
             <button
               type="button"
               onClick={() => onKindChange(null)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono bg-[var(--brand-soft)] text-[var(--brand)] cursor-pointer"
             >
               <span>{activeKindLabel}</span>
               <X className="w-3 h-3" aria-hidden="true" />
@@ -145,7 +145,7 @@ export function BoardSearchSortBar({
             <button
               type="button"
               onClick={() => onSourceChange(null)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono bg-[var(--brand-soft)] text-[var(--brand)] cursor-pointer"
             >
               <span>{activeSourceLabel}</span>
               <X className="w-3 h-3" aria-hidden="true" />
@@ -156,7 +156,7 @@ export function BoardSearchSortBar({
             <button
               type="button"
               onClick={() => onTagChange(null)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono bg-[var(--brand-soft)] border border-[var(--brand)]/35 text-[var(--brand)] cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono bg-[var(--brand-soft)] text-[var(--brand)] cursor-pointer"
             >
               <span>#{tag}</span>
               <X className="w-3 h-3" aria-hidden="true" />
@@ -167,7 +167,7 @@ export function BoardSearchSortBar({
             <button
               type="button"
               onClick={onReset}
-              className="px-2 py-1 text-[11px] font-mono text-muted-foreground hover:text-foreground underline underline-offset-4 cursor-pointer"
+              className="px-2 py-1 text-xs font-mono text-muted-foreground hover:text-foreground underline underline-offset-4 cursor-pointer"
             >
               Reset
             </button>
@@ -264,10 +264,10 @@ export function BoardSearchSortBar({
                     type="button"
                     aria-pressed={stance === "all"}
                     onClick={() => onStanceChange("all")}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-[10px] text-xs font-mono transition-colors cursor-pointer ${
                       stance === "all"
-                        ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                        : "bg-background border-border text-muted-foreground hover:text-foreground"
+                        ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                        : "bg-secondary text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     All
@@ -281,10 +281,10 @@ export function BoardSearchSortBar({
                       onClick={() =>
                         onStanceChange(stance === opt.id ? "all" : opt.id)
                       }
-                      className={`inline-flex items-baseline gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                      className={`inline-flex items-baseline gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono transition-colors cursor-pointer ${
                         stance === opt.id
-                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                          : "bg-background border-border text-muted-foreground hover:text-foreground"
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                          : "bg-secondary text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       <span>{opt.label}</span>
@@ -309,10 +309,10 @@ export function BoardSearchSortBar({
                       data-testid={`filter-kind-${k.id}`}
                       aria-pressed={active}
                       onClick={() => onKindChange(active ? null : k.id)}
-                      className={`inline-flex items-baseline gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                      className={`inline-flex items-baseline gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono transition-colors cursor-pointer ${
                         active
-                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                          : "bg-background border-border text-muted-foreground hover:text-foreground"
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                          : "bg-secondary text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       <span>{k.label}</span>
@@ -337,10 +337,10 @@ export function BoardSearchSortBar({
                       data-testid={`filter-source-${s.id}`}
                       aria-pressed={active}
                       onClick={() => onSourceChange(active ? null : s.id)}
-                      className={`shrink-0 inline-flex items-baseline gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                      className={`shrink-0 inline-flex items-baseline gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono transition-colors cursor-pointer ${
                         active
-                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                          : "bg-background border-border text-muted-foreground hover:text-foreground"
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                          : "bg-secondary text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       <span>{s.label}</span>
@@ -364,10 +364,10 @@ export function BoardSearchSortBar({
                       data-testid={`filter-tag-${t.tag.toLowerCase()}`}
                       aria-pressed={active}
                       onClick={() => onTagChange(active ? null : t.tag)}
-                      className={`shrink-0 inline-flex items-baseline gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                      className={`shrink-0 inline-flex items-baseline gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono transition-colors cursor-pointer ${
                         active
-                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                          : "bg-background border-border text-muted-foreground hover:text-foreground"
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                          : "bg-secondary text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       <span>#{t.tag}</span>

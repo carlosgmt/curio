@@ -39,6 +39,7 @@ import {
   refreshCollectionItemCount,
 } from "@/lib/v2/collections/service";
 import { captureV2Item } from "@/lib/v2/ingest/capture";
+import { scheduleDebouncedV2Drain } from "@/lib/v2/jobs/drainer";
 import { upsertCommerceOffer, upsertIdentifiers } from "@/lib/v2/ingest/resolver";
 import { archiveItem, getItemDetails, updateItem } from "@/lib/v2/items/service";
 import { pushInstagramRecipeToChef } from "@/lib/v2/sync/pushInstagramRecipeToChef";
@@ -836,6 +837,7 @@ export async function handleV2InstagramPost(
   } catch {
     // Non-fatal in :memory: or read-only test contexts
   }
+  scheduleDebouncedV2Drain(db);
 
   return {
     status: 200,

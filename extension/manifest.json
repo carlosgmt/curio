@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Curio Capture",
-  "version": "1.2.0",
-  "description": "1-tap capture and automatic Instagram session sync for your Curio Taste Graph.",
+  "version": "1.3.0",
+  "description": "1-tap Tailnet capture, room deep-links, and automatic Instagram session sync for Curio.",
   "action": {
     "default_popup": "popup.html",
     "default_icon": {
@@ -21,7 +21,6 @@
   "host_permissions": [
     "https://www.instagram.com/*",
     "https://*.instagram.com/*",
-    "http://127.0.0.1:3000/*",
     "https://mini.orca-banjo.ts.net/*"
   ],
   "background": {

@@ -2,7 +2,10 @@ import type Database from "better-sqlite3";
 import { and, eq } from "drizzle-orm";
 import { db, globalEntities, sqlite, userSaves } from "@/db";
 import { shouldUseV2 } from "@/db/v2/runtime";
-import { updateItem } from "@/lib/v2/items/service";
+import {
+  handleV2PlacesGeocodeGet,
+  handleV2PlacesGeocodePost,
+} from "@/lib/v2/api/placesGeocode";
 
 export interface ArchiveHygieneSummary {
   totalSaves: number;
@@ -160,114 +163,31 @@ export function getArchiveHygieneSummaryV2(
   dbConn: Database.Database,
   ownerId: string
 ): ArchiveHygieneSummary {
-  const rows = dbConn
-    .prepare(
-      `SELECT id, kind, subtype, hero_image_url, facets_json
-       FROM items
-       WHERE owner_id = ? AND archived_at IS NULL AND is_encrypted = 0
-         AND NOT (kind = 'note' AND subtype = 'memo')`
-    )
-    .all(ownerId) as Array<{
-    id: string;
-    kind: string;
-    subtype: string | null;
-    hero_image_url: string | null;
-    facets_json: string | null;
-  }>;
-
-  let missingImages = 0;
-  let placesTotal = 0;
-  let placesMissingCoords = 0;
-
-  for (const row of rows) {
-    if (typeof row.hero_image_url !== "string" || row.hero_image_url.trim().length === 0) {
-      missingImages++;
-    }
-    if (row.kind === "place") {
-      placesTotal++;
-      const facets = safeParseFacets(row.facets_json);
-      if (!hasValidLatLng(facets, null)) {
-        placesMissingCoords++;
-      }
-    }
-  }
-
-  return {
-    totalSaves: rows.length,
-    missingImages,
-    placesTotal,
-    placesMissingCoords,
-  };
+  return handleV2PlacesGeocodeGet(dbConn, ownerId);
 }
 
 export async function geocodeMissingPlacesV2(
   dbConn: Database.Database,
   ownerId: string,
-  opts?: { limit?: number; fetchFn?: typeof fetch; delayMs?: number }
+  opts?: {
+    limit?: number;
+    fetchFn?: typeof fetch;
+    timelineApiUrl?: string;
+    timelineTimeoutMs?: number;
+    delayMs?: number;
+  }
 ): Promise<{
   checked: number;
   geocoded: number;
   remaining: number;
   updatedIds: string[];
 }> {
-  const limit = Math.max(1, Math.min(25, opts?.limit ?? 15));
-  const fetchFn = opts?.fetchFn ?? fetch;
-  const delayMs = opts?.delayMs ?? 1100;
-
-  const rows = dbConn
-    .prepare(
-      `SELECT id, title, location_label, facets_json
-       FROM items
-       WHERE owner_id = ? AND archived_at IS NULL AND is_encrypted = 0 AND kind = 'place'`
-    )
-    .all(ownerId) as Array<{
-    id: string;
-    title: string;
-    location_label: string | null;
-    facets_json: string | null;
-  }>;
-
-  const candidates = rows.filter((row) => !hasValidLatLng(safeParseFacets(row.facets_json), null));
-  const batch = candidates.slice(0, limit);
-  const updatedIds: string[] = [];
-
-  for (let i = 0; i < batch.length; i++) {
-    const row = batch[i];
-    const query = buildV2PlaceGeocodeQuery(row);
-    if (!query) continue;
-
-    const coords = await fetchNominatimCoordinates(query, fetchFn);
-    if (coords) {
-      const prevFacets = safeParseFacets(row.facets_json);
-      const city = prevFacets.city || coords.city;
-      const country = prevFacets.country || coords.country;
-      updateItem(
-        dbConn,
-        row.id,
-        ownerId,
-        {
-          facetsPatch: {
-            lat: coords.lat,
-            lng: coords.lng,
-            ...(city ? { city } : {}),
-            ...(country ? { country } : {}),
-          },
-        },
-        { source: "sync", sourceSystem: "nominatim" }
-      );
-      updatedIds.push(row.id);
-    }
-
-    if (delayMs > 0 && i < batch.length - 1) {
-      await new Promise((r) => setTimeout(r, delayMs));
-    }
-  }
-
+  const res = await handleV2PlacesGeocodePost(dbConn, ownerId, opts);
   return {
-    checked: batch.length,
-    geocoded: updatedIds.length,
-    remaining: Math.max(0, candidates.length - updatedIds.length),
-    updatedIds,
+    checked: res.checked,
+    geocoded: res.geocoded,
+    remaining: res.remaining,
+    updatedIds: res.updatedIds,
   };
 }
 

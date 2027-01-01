@@ -19,8 +19,11 @@ import {
 async function resolveCinemaSyncCaller(
   req: NextRequest
 ): Promise<{ user: SafeUser | User; viaSecret: boolean }> {
-  const syncSecret = req.headers.get("x-curio-sync-secret");
-  if (syncSecret && verifySyncSecret(syncSecret)) {
+  const syncSecret = req.headers.get("x-curio-sync-secret")?.trim() || "";
+  if (syncSecret) {
+    if (!verifySyncSecret(syncSecret)) {
+      throw new AuthError("Invalid sync secret", 401);
+    }
     return { user: await getOrCreateDefaultUser(), viaSecret: true };
   }
   const auth = await requireAuth(req);

@@ -1,3 +1,4 @@
+const DEFAULT_CURIO_BASE = "https://mini.orca-banjo.ts.net/curio";
 const TRACKED_IG_COOKIES = new Set([
   "sessionid",
   "csrftoken",
@@ -10,6 +11,18 @@ const TRACKED_IG_COOKIES = new Set([
 const REFRESH_ALARM_NAME = "curio-ig-cookie-refresh";
 const DEBOUNCED_ALARM_NAME = "curio-ig-cookie-debounced";
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+
+async function resolveCurioBase() {
+  try {
+    const stored = await chrome.storage.local.get(["curioBaseUrl"]);
+    if (typeof stored.curioBaseUrl === "string" && stored.curioBaseUrl.trim()) {
+      return stored.curioBaseUrl.trim().replace(/\/+$/, "");
+    }
+  } catch {
+    // Fallback to Tailnet default
+  }
+  return DEFAULT_CURIO_BASE;
+}
 
 async function sha256Hex(value) {
   const data = new TextEncoder().encode(value);
@@ -42,29 +55,18 @@ async function syncInstagramCookiesInBackground(force = false) {
       return;
     }
 
-    const endpoints = [
-      "https://mini.orca-banjo.ts.net/curio/api/v1/sync/instagram/auth",
-      "http://127.0.0.1:3000/curio/api/v1/sync/instagram/auth",
-    ];
-
-    for (const endpoint of endpoints) {
-      try {
-        const res = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ cookie: cookieHeader }),
-        });
-        if (res.ok) {
-          await chrome.storage.local.set({
-            lastIgCookieHash: hash,
-            lastIgCookieSyncAt: Date.now(),
-          });
-          return;
-        }
-      } catch {
-        // Try next endpoint silently
-      }
+    const baseUrl = await resolveCurioBase();
+    const res = await fetch(`${baseUrl}/api/v1/sync/instagram/auth`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ cookie: cookieHeader }),
+    });
+    if (res.ok) {
+      await chrome.storage.local.set({
+        lastIgCookieHash: hash,
+        lastIgCookieSyncAt: Date.now(),
+      });
     }
   } catch {
     // Non-fatal background sync
@@ -78,7 +80,7 @@ function ensureRefreshAlarm() {
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({
     id: "curio-capture",
-    title: "Capture to Curio Taste Graph",
+    title: "Capture to Curio",
     contexts: ["page", "selection", "link", "image"],
   });
   ensureRefreshAlarm();
@@ -91,9 +93,7 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === REFRESH_ALARM_NAME) {
-    syncInstagramCookiesInBackground(false);
-  } else if (alarm.name === DEBOUNCED_ALARM_NAME) {
+  if (alarm.name === REFRESH_ALARM_NAME || alarm.name === DEBOUNCED_ALARM_NAME) {
     syncInstagramCookiesInBackground(false);
   }
 });
@@ -112,16 +112,12 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     if (!input) return;
 
     try {
-      await fetch("http://127.0.0.1:3000/curio/api/v1/capture", {
+      const baseUrl = await resolveCurioBase();
+      await fetch(`${baseUrl}/api/v1/capture`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input }),
-      }).catch(() => {
-        return fetch("http://127.0.0.1:3000/api/v1/capture", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ input }),
-        });
+        credentials: "include",
+        body: JSON.stringify({ input, channel: "chrome_extension" }),
       });
     } catch (err) {
       console.error("Context menu capture error:", err);

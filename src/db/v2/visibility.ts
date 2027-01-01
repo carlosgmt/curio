@@ -87,10 +87,15 @@ export interface PublicItemProjection {
   edges: PublicEdgeView[];
 }
 
-export function isHardSealed(item: Pick<V2ItemRow, "archived_at" | "is_encrypted" | "kind" | "subtype">): boolean {
-  if (item.archived_at !== null) return true;
+export function isHardSealed(
+  item: Pick<V2ItemRow, "is_encrypted" | "kind" | "subtype"> & {
+    archived_at?: string | null;
+  }
+): boolean {
+  if (item.archived_at !== null && item.archived_at !== undefined) return true;
   if (item.is_encrypted === 1) return true;
   if (item.kind === "note" && item.subtype === "memo") return true;
+  if (item.kind === "note" && item.subtype === "child_quote") return true;
   return false;
 }
 

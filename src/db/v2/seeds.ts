@@ -104,6 +104,7 @@ export const SUBTYPE_SEEDS: SubtypeSeed[] = [
   { kind: "media_clip", subtypeSlug: "image", label: "Visual Reference", defaultSilhouette: "art_frame", defaultDomain: null, aliases: ["photo", "image"] },
   { kind: "kit", subtypeSlug: "kit", label: "Setup / Kit", defaultSilhouette: "landscape_label", defaultDomain: null, aliases: ["setup", "kit", "gear list"] },
   { kind: "note", subtypeSlug: "quote", label: "Quote", defaultSilhouette: "landscape_label", defaultDomain: null, aliases: ["cita", "frase"] },
+  { kind: "note", subtypeSlug: "child_quote", label: "Child Quote", defaultSilhouette: "landscape_label", defaultDomain: null, aliases: ["m said", "matilda quote"] },
   { kind: "note", subtypeSlug: "travel_pass", label: "Travel Pass", defaultSilhouette: "map_pass", defaultDomain: "travel", aliases: ["ticket", "boarding pass"] },
   { kind: "note", subtypeSlug: "memo", label: "Private Memo", defaultSilhouette: "private_memo", defaultDomain: null, aliases: ["note", "memo"] },
 ];

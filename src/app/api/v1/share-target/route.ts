@@ -171,7 +171,7 @@ export async function POST(req: NextRequest) {
       return new Response(null, {
         status: 303,
         headers: {
-          Location: `${redirectPrefix}/?list=m-said&shared=quote`,
+          Location: `${redirectPrefix}/?board=m-said&shared=quote`,
         },
       });
     }

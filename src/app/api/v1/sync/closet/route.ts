@@ -1,13 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sqlite } from "@/db";
 import { shouldUseV2 } from "@/db/v2/runtime";
-import { requireAuth, AuthError } from "@/lib/auth/service";
+import { AuthError, requireAuth, toSafeUser, type SafeUser } from "@/lib/auth/service";
+import { getOrCreateDefaultUser } from "@/lib/ingest/cascade";
 import { getClosetSyncStatus, syncClosetWithCurio } from "@/lib/sync/closet";
+import { verifySyncSecret } from "@/lib/sync/goodreadsAuthStore";
 import { getV2SyncConnectorStatus, syncClosetV2 } from "@/lib/v2/sync/runners";
+
+async function resolveClosetSyncUser(req: NextRequest): Promise<SafeUser> {
+  const provided = req.headers.get("x-curio-sync-secret")?.trim() || "";
+  if (provided) {
+    if (!verifySyncSecret(provided)) {
+      throw new AuthError("Invalid sync secret", 401);
+    }
+    const user = await getOrCreateDefaultUser();
+    return toSafeUser(user);
+  }
+  const { user } = await requireAuth(req);
+  return user;
+}
 
 export async function GET(req: NextRequest) {
   try {
-    const { user } = await requireAuth(req);
+    const user = await resolveClosetSyncUser(req);
     if (shouldUseV2(sqlite, user.id)) {
       return NextResponse.json({
         success: true,
@@ -31,7 +46,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const { user } = await requireAuth(req);
+    const user = await resolveClosetSyncUser(req);
     let body: { force?: boolean; ifStaleMs?: number } = {};
     try {
       body = await req.json();

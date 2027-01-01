@@ -319,7 +319,7 @@ export function handleV2CaptureQuote(
   const details = createItem(db, {
     ownerId,
     kind: "note",
-    subtype: "quote",
+    subtype: "child_quote",
     silhouette: "landscape_label",
     title,
     summary: quoteText,
@@ -441,6 +441,7 @@ export function handleV2NormalizeExistingMSaid(
     if (!existingDetails) continue;
 
     updateItem(db, row.id, ownerId, {
+      subtype: "child_quote",
       silhouette: "landscape_label",
       visibility: "PRIVATE",
       ownerScope: "family",

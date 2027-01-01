@@ -1,20 +1,14 @@
-import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { sqlite } from "@/db";
 import { hasV2Tables } from "@/db/v2/runtime";
 import { AuthError, requireAuth } from "@/lib/auth/service";
+import { verifySyncSecret } from "@/lib/sync/goodreadsAuthStore";
 import { drainPendingV2Jobs } from "@/lib/v2/jobs/drainer";
 
 async function authorizeDrainRequest(req: NextRequest): Promise<void> {
   const provided = req.headers.get("x-curio-sync-secret")?.trim() || "";
-  const expected = process.env.CURIO_SYNC_SECRET?.trim() || "";
   if (provided) {
-    if (!expected) {
-      throw new AuthError("Invalid sync secret", 401);
-    }
-    const a = crypto.createHash("sha256").update(provided).digest();
-    const b = crypto.createHash("sha256").update(expected).digest();
-    if (!crypto.timingSafeEqual(a, b)) {
+    if (!verifySyncSecret(provided)) {
       throw new AuthError("Invalid sync secret", 401);
     }
     return;
@@ -34,11 +28,16 @@ export async function POST(req: NextRequest) {
     const body = await req.json().catch(() => ({}));
     const maxJobs =
       typeof body?.maxJobs === "number" ? body.maxJobs : undefined;
+    const drainAll = Boolean(body?.drainAll);
     const queues = Array.isArray(body?.queues)
       ? body.queues.filter((q: unknown): q is string => typeof q === "string")
       : undefined;
 
-    const result = await drainPendingV2Jobs(sqlite, { maxJobs, queues });
+    const result = await drainPendingV2Jobs(sqlite, {
+      maxJobs,
+      drainAll,
+      queues,
+    });
     return NextResponse.json({ success: true, ...result });
   } catch (err: unknown) {
     if (err instanceof AuthError) {

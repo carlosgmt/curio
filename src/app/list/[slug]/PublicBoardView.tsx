@@ -2,11 +2,10 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Share2, Check, BookmarkPlus, ShoppingBag, Loader2, Maximize2, SlidersHorizontal } from "lucide-react";
+import { Share2, Check, BookmarkPlus, Loader2, Maximize2, SlidersHorizontal } from "lucide-react";
 import type { CardData } from "@/components/cards/PolymorphicCard";
 import { SectionGroupView } from "@/components/lists/SectionGroupView";
 import { extractPlaceCoordinates } from "@/components/layout/PlacesMapLayout";
-import { SplitBagCheckoutDrawer } from "@/components/commerce/SplitBagCheckoutDrawer";
 import { CardLightboxModal } from "@/components/lightbox/CardLightboxModal";
 import { BoardFilterSheet } from "@/components/lists/BoardFilterSheet";
 import { BoardExhibitionModal } from "@/components/lists/BoardExhibitionModal";
@@ -25,7 +24,6 @@ export function PublicBoardView({
   const [copied, setCopied] = useState(false);
   const [cloning, setCloning] = useState(false);
   const [cloned, setCloned] = useState(false);
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [selectedCard, setSelectedCard] = useState<CardData | null>(null);
   const [selectedPresentation, setSelectedPresentation] = useState<"standard" | "press">("standard");
   const [publicViewMode, setPublicViewMode] = useState<"cards" | "map">("cards");
@@ -106,7 +104,7 @@ export function PublicBoardView({
           >
             <CurioMark size={18} variant="compact" />
           </Link>
-          <span className="truncate font-serif text-sm text-foreground">
+          <span className="truncate font-serif-editorial text-sm font-bold text-foreground">
             {list.title}
           </span>
           <span className="font-mono text-xs tabular-nums text-muted-foreground shrink-0">
@@ -118,7 +116,7 @@ export function PublicBoardView({
           <button
             type="button"
             onClick={() => setIsMobileFilterOpen(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border border-border bg-card text-foreground cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono bg-card text-foreground cursor-pointer"
           >
             <SlidersHorizontal className="w-3 h-3" />
             <span>Tools</span>
@@ -128,7 +126,7 @@ export function PublicBoardView({
               type="button"
               data-testid="mobile-open-exhibition-btn"
               onClick={() => setIsExhibitionOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
             >
               <Maximize2 className="w-3 h-3" />
               <span>Immerse</span>
@@ -152,29 +150,18 @@ export function PublicBoardView({
               type="button"
               data-testid="open-exhibition-btn"
               onClick={() => setIsExhibitionOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-foreground hover:border-foreground/30 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] text-xs font-mono bg-card text-foreground hover:bg-secondary transition-colors cursor-pointer"
             >
               <Maximize2 className="w-3.5 h-3.5 text-[var(--brand)]" />
               <span>Immerse</span>
             </button>
           )}
 
-          {/* Buy Entire Board UCP Drawer Trigger */}
-          <button
-            type="button"
-            onClick={() => setIsCheckoutOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-[var(--brand-soft)] hover:opacity-90 text-[var(--brand)] border border-[var(--brand)]/25 transition-colors cursor-pointer"
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>Buy Entire Board</span>
-          </button>
-
-          {/* Save to My Curio Clone Flow */}
           <button
             type="button"
             onClick={handleCloneBoard}
             disabled={cloning}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-colors cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
           >
             {cloning ? (
               <>
@@ -197,7 +184,7 @@ export function PublicBoardView({
           <button
             type="button"
             onClick={handleCopyLink}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] text-xs font-mono bg-card text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
           >
             {copied ? (
               <>
@@ -214,47 +201,49 @@ export function PublicBoardView({
         </div>
       </div>
 
-      {/* Editorial Board Hero Header */}
+      {/* Editorial Board Hero Header (no eyebrow kicker above H1) */}
       <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center pt-6 md:pt-2 mb-10 md:mb-14">
-        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--brand)] mb-3 tabular-nums">
-          Shared · Editorial Collection · {itemCount} {itemCount === 1 ? "Item" : "Items"}
-        </p>
-
-        <h1 className="text-4xl sm:text-5xl font-serif font-normal tracking-tight text-foreground mb-4">
+        <h1 className="text-4xl sm:text-5xl font-serif-editorial font-extrabold tracking-[-0.028em] text-foreground mb-4">
           {list.title}
         </h1>
 
         {list.description && (
-          <p className="text-base sm:text-lg font-serif italic text-muted-foreground max-w-2xl mx-auto leading-relaxed mb-5">
+          <p className="text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed mb-5">
             &ldquo;{list.description}&rdquo;
           </p>
         )}
 
-        {/* Quiet Inline Curator Attribution */}
-        {owner && (
-          <div className="inline-flex items-center gap-2 text-xs font-mono text-muted-foreground">
-            {owner.avatarUrl ? (
-              <img
-                src={owner.avatarUrl}
-                alt={owner.username}
-                className="w-5 h-5 rounded-full object-cover"
-              />
-            ) : (
-              <div className="w-5 h-5 rounded-full bg-secondary flex items-center justify-center text-[10px] font-bold text-foreground">
-                {owner.username.slice(0, 1).toUpperCase()}
-              </div>
-            )}
-            <span>
-              Curated by <strong className="font-medium text-foreground">@{owner.username}</strong>
-            </span>
-          </div>
-        )}
+        <div className="inline-flex flex-wrap items-center justify-center gap-2 text-xs font-mono text-muted-foreground tabular-nums">
+          <span>
+            {itemCount} {itemCount === 1 ? "Item" : "Items"}
+          </span>
+          {owner && (
+            <>
+              <span>·</span>
+              {owner.avatarUrl ? (
+                <img
+                  src={owner.avatarUrl}
+                  alt={owner.username}
+                  className="w-5 h-5 rounded-full object-cover"
+                />
+              ) : (
+                <div className="w-5 h-5 rounded-full bg-secondary flex items-center justify-center text-xs font-bold text-foreground">
+                  {owner.username.slice(0, 1).toUpperCase()}
+                </div>
+              )}
+              <span>
+                Curated by{" "}
+                <strong className="font-medium text-foreground">@{owner.username}</strong>
+              </span>
+            </>
+          )}
+        </div>
 
         {canShowMap && (
           <div className="mt-6 flex justify-center">
             <div
               data-testid="public-cards-map-toggle"
-              className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono"
+              className="asp-connected-group text-xs font-mono"
             >
               {(["cards", "map"] as const).map((mode) => {
                 const active = publicViewMode === mode;
@@ -264,11 +253,7 @@ export function PublicBoardView({
                     type="button"
                     aria-pressed={active}
                     onClick={() => setPublicViewMode(mode)}
-                    className={`px-3.5 py-1 rounded-full transition-colors duration-150 cursor-pointer ${
-                      active
-                        ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
+                    className={`asp-connected-btn ${active ? "active" : ""}`}
                   >
                     {mode === "map" ? "Map" : "Cards"}
                   </button>
@@ -296,8 +281,7 @@ export function PublicBoardView({
       {/* Footer */}
       <footer className="max-w-4xl mx-auto px-4 text-center mt-20 pt-8 border-t border-border text-xs text-muted-foreground">
         <p>
-          Curated with <strong className="text-foreground font-serif">Curio</strong>.
-          Every card links to canonical merchant sources with verified curation provenance.
+          Curated with <strong className="text-foreground font-serif-editorial">Curio</strong>.
         </p>
       </footer>
 
@@ -311,10 +295,10 @@ export function PublicBoardView({
         <div className="flex flex-col gap-2.5">
           {canShowMap && (
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-border">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+              <span className="font-mono text-xs text-muted-foreground">
                 Place View
               </span>
-              <div className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono">
+              <div className="asp-connected-group text-xs font-mono">
                 {(["cards", "map"] as const).map((mode) => (
                   <button
                     key={mode}
@@ -323,10 +307,8 @@ export function PublicBoardView({
                       setPublicViewMode(mode);
                       setIsMobileFilterOpen(false);
                     }}
-                    className={`px-3 py-1 rounded-full transition-colors cursor-pointer ${
-                      publicViewMode === mode
-                        ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
-                        : "text-muted-foreground hover:text-foreground"
+                    className={`asp-connected-btn ${
+                      publicViewMode === mode ? "active" : ""
                     }`}
                   >
                     {mode === "map" ? "Map" : "Cards"}
@@ -351,20 +333,9 @@ export function PublicBoardView({
           )}
           <button
             type="button"
-            onClick={() => {
-              setIsMobileFilterOpen(false);
-              setIsCheckoutOpen(true);
-            }}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono bg-[var(--brand-soft)] text-[var(--brand)] border border-[var(--brand)]/25 cursor-pointer"
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            <span>Buy Entire Board</span>
-          </button>
-          <button
-            type="button"
             onClick={handleCloneBoard}
             disabled={cloning}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono bg-card border border-border text-foreground cursor-pointer disabled:opacity-50"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono bg-card text-foreground cursor-pointer disabled:opacity-50"
           >
             <BookmarkPlus className="w-3.5 h-3.5" />
             <span>{cloning ? "Cloning..." : cloned ? "Saved to Library" : "Save to My Curio"}</span>
@@ -372,7 +343,7 @@ export function PublicBoardView({
           <button
             type="button"
             onClick={handleCopyLink}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono bg-card border border-border text-muted-foreground cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-mono bg-card text-muted-foreground cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5" />
             <span>{copied ? "Link Copied" : "Share Board"}</span>
@@ -421,14 +392,6 @@ export function PublicBoardView({
           />
         );
       })()}
-
-      {/* Split-Bag UCP Checkout Slide-Over Drawer */}
-      <SplitBagCheckoutDrawer
-        isOpen={isCheckoutOpen}
-        onClose={() => setIsCheckoutOpen(false)}
-        boardId={list.id}
-        boardTitle={list.title}
-      />
     </main>
   );
 }

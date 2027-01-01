@@ -1,87 +1,191 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-27T17:00:00.000Z",
+  "generatedAt": "2027-01-01T00:40:00.000Z",
   "title": "Design System: Curio",
   "extensions": {
     "colorMeta": {
-      "viridian-library": {
+      "archival-ochre": {
         "role": "primary",
-        "displayName": "Viridian Library",
-        "canonical": "#1B5E46",
-        "tonalRamp": ["#092219", "#10382A", "#154B38", "#1B5E46", "#2B7A5D", "#4CA382", "#86C8AE", "#D9EFE6"]
+        "displayName": "Archival Ochre Seed",
+        "canonical": "#C88E3E",
+        "tonalRamp": ["#2A1800", "#412700", "#633D06", "#875714", "#A97227", "#C88E3E", "#E8B878", "#F6E7CF"]
       },
-      "viridian-glow": {
+      "ochre-deep": {
         "role": "primary",
-        "displayName": "Viridian Library Glow",
-        "canonical": "#4CA382",
-        "tonalRamp": ["#0D2A20", "#174636", "#23644E", "#348469", "#4CA382", "#72BC9E", "#A3D6C0", "#E3F5ED"]
+        "displayName": "Deep Ochre Litho Ink",
+        "canonical": "#412700",
+        "tonalRamp": ["#1E1100", "#2F1C00", "#412700", "#5C3905", "#7B4F11", "#A36E24", "#D4A359", "#EFE7D6"]
       },
-      "prussian-mcp": {
+      "ochre-soft": {
+        "role": "primary",
+        "displayName": "Warm Ochre Wash",
+        "canonical": "#EFE7D6",
+        "tonalRamp": ["#3A2B14", "#594322", "#7C5F34", "#A1804E", "#C4A676", "#DEC8A3", "#EFE7D6", "#FAF6EE"]
+      },
+      "ochre-basalt": {
+        "role": "primary",
+        "displayName": "Basalt Ochre",
+        "canonical": "#E8B878",
+        "tonalRamp": ["#2D1C04", "#4A2F0A", "#6D4714", "#936322", "#BC863B", "#E8B878", "#F2D3A6", "#FBF0DF"]
+      },
+      "ochre-neon": {
+        "role": "primary",
+        "displayName": "Neon Ochre",
+        "canonical": "#FFBE69",
+        "tonalRamp": ["#331E00", "#573400", "#804E00", "#AD6C08", "#D99226", "#FFBE69", "#FFD69E", "#FFF1DC"]
+      },
+      "slate-mcp": {
         "role": "secondary",
-        "displayName": "Prussian Ink (MCP)",
-        "canonical": "#1B3B6F",
-        "tonalRamp": ["#0B172C", "#122647", "#18335F", "#1B3B6F", "#2F5696", "#6B93F5", "#9CB9F9", "#E5EEFD"]
+        "displayName": "MCP Scope Slate",
+        "canonical": "#235161",
+        "tonalRamp": ["#0D2129", "#163642", "#235161", "#316D82", "#478CA3", "#6FB0C6", "#A7D3E2", "#DCE6EC"]
       },
-      "cobalt-mcp-glow": {
+      "slate-mcp-soft": {
         "role": "secondary",
-        "displayName": "Archival Cobalt Glow (MCP)",
-        "canonical": "#6B93F5",
-        "tonalRamp": ["#111D3B", "#1A2E5C", "#274386", "#3E62B8", "#6B93F5", "#8FAEF7", "#BACDFB", "#EBF1FE"]
+        "displayName": "MCP Scope Wash",
+        "canonical": "#DCE6EC",
+        "tonalRamp": ["#192B33", "#2B4652", "#416575", "#5C8699", "#82A8B8", "#ACC7D3", "#DCE6EC", "#F2F7F9"]
       },
-      "gallery-wall": {
+      "slate-mcp-neon": {
+        "role": "secondary",
+        "displayName": "Neon Scope Cyan",
+        "canonical": "#00CAFC",
+        "tonalRamp": ["#002633", "#004257", "#006280", "#0084AB", "#00A7D4", "#00CAFC", "#6EE0FF", "#CCF5FF"]
+      },
+      "light-ground": {
         "role": "neutral",
-        "displayName": "Warm Gallery Wall",
+        "displayName": "Warm Limestone Ground",
+        "canonical": "#FAF9F6",
+        "tonalRamp": ["#2B2925", "#47443E", "#69655C", "#8E897E", "#B5B0A4", "#DAD5CA", "#F1EDE5", "#FAF9F6"]
+      },
+      "light-low": {
+        "role": "neutral",
+        "displayName": "Low Litho Stock",
+        "canonical": "#F1EDE5",
+        "tonalRamp": ["#292723", "#45413B", "#666157", "#8B8478", "#B2AB9E", "#D6D0C4", "#F1EDE5", "#FAF8F4"]
+      },
+      "light-base": {
+        "role": "neutral",
+        "displayName": "Base Tonal Well",
+        "canonical": "#E5E0D6",
+        "tonalRamp": ["#262420", "#403D36", "#5E5A50", "#827C70", "#A8A294", "#CAC4B7", "#E5E0D6", "#F6F3EE"]
+      },
+      "light-hairline": {
+        "role": "neutral",
+        "displayName": "Stone Hairline",
+        "canonical": "#CFCAC0",
+        "tonalRamp": ["#24221E", "#3D3A34", "#5B574E", "#7D786C", "#A39D90", "#CFCAC0", "#E6E2DA", "#F5F3EF"]
+      },
+      "light-ink": {
+        "role": "neutral",
+        "displayName": "Litho Charcoal Ink",
+        "canonical": "#1C1C1C",
+        "tonalRamp": ["#1C1C1C", "#2E2D2B", "#454340", "#615E59", "#827E78", "#A8A39C", "#D1CCC4", "#F0EDE8"]
+      },
+      "light-ink-sec": {
+        "role": "neutral",
+        "displayName": "Weathered Umber Secondary Ink",
+        "canonical": "#5C5852",
+        "tonalRamp": ["#1F1E1C", "#36332F", "#5C5852", "#78736B", "#99938A", "#BDB7AE", "#DFDBD3", "#F4F2EE"]
+      },
+      "dark-ground": {
+        "role": "neutral",
+        "displayName": "Warm Basalt Ground",
+        "canonical": "#1C1B19",
+        "tonalRamp": ["#121110", "#1C1B19", "#272522", "#33302C", "#4D4943", "#736D64", "#ABA49A", "#F2EFE9"]
+      },
+      "dark-low": {
+        "role": "neutral",
+        "displayName": "Basalt Low Stock",
+        "canonical": "#272522",
+        "tonalRamp": ["#141311", "#1E1C1A", "#272522", "#383530", "#524E47", "#787269", "#AEA79D", "#F0EDE7"]
+      },
+      "dark-base": {
+        "role": "neutral",
+        "displayName": "Basalt Base Well",
+        "canonical": "#33302C",
+        "tonalRamp": ["#171614", "#24221F", "#33302C", "#47433E", "#635E57", "#8A837A", "#B9B2A8", "#F2EFEA"]
+      },
+      "dark-ink": {
+        "role": "neutral",
+        "displayName": "Parchment Ink",
         "canonical": "#F2EFE9",
-        "tonalRamp": ["#33302B", "#524D45", "#7A7368", "#A39B8E", "#CBC4B8", "#E3DDD2", "#F2EFE9", "#F9F7F3"]
+        "tonalRamp": ["#262420", "#423F38", "#635E55", "#878176", "#AEA89C", "#D4CEC2", "#F2EFE9", "#FAF8F5"]
       },
-      "gallery-card": {
+      "dark-ink-sec": {
         "role": "neutral",
-        "displayName": "Gallery Card Stock",
-        "canonical": "#FFFFFF",
-        "tonalRamp": ["#2E2D2A", "#4F4D48", "#75726B", "#9E9A92", "#C7C4BC", "#E8E6E1", "#F7F6F3", "#FFFFFF"]
+        "displayName": "Basalt Ash Secondary Ink",
+        "canonical": "#ABA49A",
+        "tonalRamp": ["#211F1D", "#383530", "#545049", "#756F66", "#918A80", "#ABA49A", "#D1CBC2", "#F1EEE9"]
       },
-      "espresso-ink": {
+      "neon-ground": {
         "role": "neutral",
-        "displayName": "Warm Espresso Ink",
-        "canonical": "#1C1A17",
-        "tonalRamp": ["#121110", "#1C1A17", "#2E2B26", "#4A453D", "#716B62", "#9D968B", "#CBC5BA", "#EFECE6"]
+        "displayName": "OLED Void",
+        "canonical": "#000000",
+        "tonalRamp": ["#000000", "#090B0E", "#141A20", "#24313A", "#415461", "#6A8191", "#A3B6C4", "#EAF0F5"]
       },
-      "obsidian-wall": {
+      "neon-low": {
         "role": "neutral",
-        "displayName": "Obsidian Gallery Wall",
-        "canonical": "#121110",
-        "tonalRamp": ["#0A0909", "#121110", "#1C1A17", "#2C2925", "#44403A", "#686259", "#9A9387", "#D8D3CA"]
+        "displayName": "Neon Low Stock",
+        "canonical": "#090B0E",
+        "tonalRamp": ["#000000", "#090B0E", "#131920", "#24313A", "#3D505E", "#657D8F", "#9EB2C2", "#E7EFF5"]
+      },
+      "neon-hairline": {
+        "role": "neutral",
+        "displayName": "Neon Boundary Hairline",
+        "canonical": "#24313A",
+        "tonalRamp": ["#070A0D", "#12181D", "#24313A", "#384B59", "#526B7D", "#7893A6", "#ACC1D1", "#E8F0F6"]
       }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display Serif", "purpose": "Masthead brand lockup and board headlines." },
-      "headline": { "displayName": "Editorial Headline", "purpose": "Active board and specialty archive titles." },
-      "title": { "displayName": "Artifact Title", "purpose": "Single-object cards and inspector sheets." },
-      "body": { "displayName": "Gallery UI Sans", "purpose": "Notes, metadata labels, and navigation controls." },
-      "label": { "displayName": "Tabular Mono Index", "purpose": "Counts, currencies, biometrics, and tick sliders." },
-      "micro": { "displayName": "Plate & Axis Caption", "purpose": "10px uppercase archival annotations." }
-    },
-    "shadows": [
-      {
-        "name": "gallery-rest",
-        "value": "inset 0 1px 0 rgb(255 255 255 / 1), 0 1px 2px rgb(24 22 18 / 0.05), 0 10px 26px -6px rgb(24 22 18 / 0.10)",
-        "purpose": "Elevated card stock resting over Warm Gallery plaster."
+      "display": {
+        "displayName": "Display Grotesque",
+        "purpose": "Room hero titles, public board mastheads, and monograph share posters."
       },
-      {
-        "name": "gallery-lift",
-        "value": "inset 0 1px 0 rgb(255 255 255 / 1), 0 4px 12px rgb(24 22 18 / 0.08), 0 22px 42px -10px rgb(24 22 18 / 0.16)",
-        "purpose": "Hover/focus lift at translateY(-2.5px)."
+      "headline": {
+        "displayName": "Section Headline",
+        "purpose": "Major section headings on /settings, room drawers, and board groupings."
       },
-      {
-        "name": "gallery-float",
-        "value": "inset 0 1px 0 rgb(255 255 255 / 1), 0 6px 16px rgb(24 22 18 / 0.08), 0 28px 56px -12px rgb(24 22 18 / 0.20)",
-        "purpose": "Floating native <dialog> panels and MCP vault drawers."
+      "title": {
+        "displayName": "Artifact Title",
+        "purpose": "Artifact card titles, inspector headers, and dialog titles."
+      },
+      "body": {
+        "displayName": "Optically Graded UI Sans",
+        "purpose": "Curator notes, summaries, and form controls with GRAD polarity compensation."
+      },
+      "label": {
+        "displayName": "Tabular Mono Telemetry",
+        "purpose": "12px-floor facet counts, keyboard shortcuts (/, N, ⌘K), sync timestamps, and MCP audit rows."
       }
-    ],
+    },
+    "shadows": [],
     "motion": [
-      { "name": "ease-out", "value": "cubic-bezier(0.23, 1, 0.32, 1)", "purpose": "Measured decelerated lift and modal reveal." },
-      { "name": "duration-hover", "value": "180ms", "purpose": "Card lift and hover chrome fade timing." },
-      { "name": "duration-focus", "value": "150ms", "purpose": "Tab underline, chip press, and ruler transitions." }
+      {
+        "name": "stage-exit",
+        "value": "120ms cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "Fast outgoing layer exit inside the fixed 88px Zero-CLS Command Stage tray."
+      },
+      {
+        "name": "stage-enter",
+        "value": "180ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Decelerated incoming Browse / Search / Add rail arrival inside grid-area 1/1."
+      },
+      {
+        "name": "row2-stagger",
+        "value": "24ms",
+        "purpose": "Enter-only stagger on Row-2 domain facets and board view switches."
+      },
+      {
+        "name": "connected-morph",
+        "value": "160ms cubic-bezier(0.2, 0.9, 0.3, 1)",
+        "purpose": "Spring-proportional border-radius morph (10px -> 20px) on .asp-connected-btn."
+      },
+      {
+        "name": "reduced-motion-fade",
+        "value": "110ms linear",
+        "purpose": "Zero-transform opacity crossfade under prefers-reduced-motion: reduce."
+      }
     ],
     "breakpoints": [
       { "name": "sm", "value": "640px" },
@@ -92,69 +196,112 @@
   },
   "components": [
     {
-      "name": "H1 Framed Folio Lockup",
-      "kind": "nav",
-      "refersTo": "card-gallery",
-      "description": "H1 Framed Folio mark (corner vault perimeter + sliding Viridian folio) paired with Option B Curio typography.",
-      "html": "<div class=\"ds-brand\"><svg width=\"28\" height=\"28\" viewBox=\"0 0 36 36\" fill=\"none\" aria-hidden=\"true\"><path d=\"M4 11V4H11M25 4H32V11M4 25V32H11M25 32H32V25\" stroke=\"#1C1A17\" stroke-width=\"1.65\" stroke-linecap=\"square\"/><rect x=\"9.5\" y=\"11.4\" width=\"13.2\" height=\"2.2\" rx=\"0.5\" fill=\"#1C1A17\"/><rect x=\"9.5\" y=\"16.1\" width=\"23.5\" height=\"3.8\" rx=\"0.6\" fill=\"#1B5E46\"/><rect x=\"9.5\" y=\"22.4\" width=\"13.2\" height=\"2.2\" rx=\"0.5\" fill=\"#1C1A17\"/></svg><span class=\"ds-wordmark\">Cu<em>r</em>io</span></div>",
-      "css": ".ds-brand { display: inline-flex; align-items: center; gap: 8px; color: #1C1A17; } .ds-wordmark { font-family: Georgia, serif; font-size: 24px; line-height: 1; letter-spacing: -0.025em; } .ds-wordmark em { font-style: italic; }"
-    },
-    {
-      "name": "Viridian Primary Pill",
+      "name": "Primary Litho Action",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Human curation primary action (Immerse, Save Board, Open Exhibition).",
-      "html": "<button type=\"button\" class=\"ds-btn-viridian\">Immerse</button>",
-      "css": ".ds-btn-viridian { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 9999px; border: 1px solid #1B5E46; background: #1B5E46; color: #F2EFE9; font-family: ui-monospace, monospace; font-size: 11px; cursor: pointer; transition: opacity 150ms ease, transform 150ms ease; } .ds-btn-viridian:hover { opacity: 0.9; } .ds-btn-viridian:active { transform: scale(0.96); } .ds-btn-viridian:focus-visible { outline: 2px solid #1B5E46; outline-offset: 2px; }"
+      "description": "Borderless Deep Ochre primary button for room CTAs, quick-add commit, and share actions.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><span>Open in Cellar</span><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/></svg></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; padding: 8px 16px; border: none; border-radius: 12px; background: var(--brand, #412700); color: var(--brand-foreground, #FAF9F6); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-weight: 500; cursor: pointer; transition: background 150ms ease, color 150ms ease, transform 150ms ease; } .ds-btn-primary:hover { background: #C88E3E; color: #1C1C1C; } .ds-btn-primary:active { transform: scale(0.985); } .ds-btn-primary:focus-visible { outline: 2px solid var(--brand, #412700); outline-offset: 2px; }"
     },
     {
-      "name": "Prussian MCP Scope Trigger",
-      "kind": "chip",
-      "refersTo": "button-mcp",
-      "description": "Dedicated Prussian/Cobalt technical indicator for active AI agent scopes.",
-      "html": "<button type=\"button\" class=\"ds-mcp-pill\">MCP · 5 Scopes</button>",
-      "css": ".ds-mcp-pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9999px; border: 1px solid rgba(27, 59, 111, 0.25); background: rgba(27, 59, 111, 0.09); color: #1B3B6F; font-family: ui-monospace, monospace; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; transition: background 150ms ease; } .ds-mcp-pill:hover { background: rgba(27, 59, 111, 0.15); } .ds-mcp-pill:focus-visible { outline: 2px solid #1B3B6F; outline-offset: 2px; }"
+      "name": "Connected Morph Rail (.asp-connected-group)",
+      "kind": "nav",
+      "refersTo": "connected-rail",
+      "description": "Borderless tonal track whose active segment morphs from 10px to 20px radius.",
+      "html": "<div class=\"ds-rail\" role=\"group\" aria-label=\"Search scope\"><button type=\"button\" class=\"ds-seg ds-seg-active\" aria-pressed=\"true\">All Curio <span class=\"ds-count\">1,776</span></button><button type=\"button\" class=\"ds-seg\" aria-pressed=\"false\">Owned <span class=\"ds-count\">814</span></button><button type=\"button\" class=\"ds-seg\" aria-pressed=\"false\">Wishlist <span class=\"ds-count\">192</span></button></div>",
+      "css": ".ds-rail { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 22px; background: var(--secondary, #E5E0D6); } .ds-seg { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: none; border-radius: 10px; background: transparent; color: var(--foreground, #1C1C1C); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer; transition: border-radius 160ms cubic-bezier(0.2, 0.9, 0.3, 1), background 150ms ease, color 150ms ease, padding 160ms ease; } .ds-seg:hover { background: var(--card, #F1EDE5); } .ds-seg-active, .ds-seg-active:hover { border-radius: 20px; padding: 7px 16px; background: var(--brand, #412700); color: var(--brand-foreground, #FAF9F6); } .ds-seg:focus-visible { outline: 2px solid var(--brand, #412700); outline-offset: 2px; } .ds-count { opacity: 0.78; }"
     },
     {
-      "name": "Gallery Artifact Card",
-      "kind": "card",
-      "refersTo": "card-gallery",
-      "description": "Elevated #FFFFFF card stock with 1px stone hairline and top catchlight.",
-      "html": "<article class=\"ds-card\"><div class=\"ds-card-media\"></div><div class=\"ds-card-body\"><h3 class=\"ds-card-title\">The Architecture of Happiness</h3><p class=\"ds-card-sub\">Alain de Botton · 2006</p></div></article>",
-      "css": ".ds-card { background: #FFFFFF; color: #1C1A17; border: 1px solid rgba(28, 26, 23, 0.07); border-radius: 12px; overflow: hidden; box-shadow: inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(24,22,18,0.05), 0 10px 26px -6px rgba(24,22,18,0.10); transition: transform 180ms cubic-bezier(0.23,1,0.32,1); max-width: 260px; } .ds-card:hover { transform: translateY(-2.5px); } .ds-card-media { height: 132px; background: #EAE5DC; } .ds-card-body { padding: 14px 16px; } .ds-card-title { margin: 0; font-family: Georgia, serif; font-size: 17px; font-weight: 400; } .ds-card-sub { margin: 4px 0 0; font-family: ui-monospace, monospace; font-size: 11px; color: #686259; }"
+      "name": "Fourier Pebble Room Portal",
+      "kind": "nav",
+      "refersTo": "portal-pebble",
+      "description": "1-tap Experiences Dock portal pairing a convex 2D Fourier river-stone icon with live rolled-up counts.",
+      "html": "<a href=\"#cellar\" class=\"ds-portal\"><svg width=\"26\" height=\"26\" viewBox=\"0 0 32 32\" aria-hidden=\"true\"><path d=\"M16.4 2.6C23.8 2.9 29.5 8.1 29.2 15.8C28.9 23.4 23.3 29.4 15.7 29.1C8.2 28.8 2.5 23.1 2.8 15.5C3.1 8.1 9.0 2.3 16.4 2.6Z\" fill=\"#38503B\"/><path d=\"M13 9h6l-.8 6.2a2.2 2.2 0 0 1-2.2 1.9 2.2 2.2 0 0 1-2.2-1.9L13 9Zm3 8.1V23m-2.5 0h5\" stroke=\"#FAF9F6\" stroke-width=\"1.6\" stroke-linecap=\"round\" fill=\"none\"/></svg><span class=\"ds-portal-name\">Cellar</span><span class=\"ds-portal-count\">62</span></a>",
+      "css": ".ds-portal { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 6px 12px; border-radius: 16px; background: var(--card, #F1EDE5); color: var(--foreground, #1C1C1C); text-decoration: none; font-family: 'Roboto Flex', sans-serif; font-size: 13px; font-weight: 600; transition: background 150ms ease, transform 150ms ease; } .ds-portal:hover { background: var(--secondary, #E5E0D6); } .ds-portal:active { transform: scale(0.985); } .ds-portal:focus-visible { outline: 2px solid var(--brand, #412700); outline-offset: 2px; } .ds-portal-count { font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted-foreground, #5C5852); }"
     },
     {
-      "name": "Universal Capture Omnibox",
+      "name": "Zero-CLS Command Stage Omnibox",
       "kind": "input",
       "refersTo": "input-omnibox",
-      "description": "Single-row capture bar sitting inline inside the Curio masthead.",
-      "html": "<div class=\"ds-omnibox\"><input type=\"text\" class=\"ds-omnibox-input\" placeholder=\"Paste a URL, book, film, place, or thought...\" /></div>",
-      "css": ".ds-omnibox { background: #FFFFFF; border: 1px solid rgba(28, 26, 23, 0.09); border-radius: 12px; padding: 3px; } .ds-omnibox-input { width: 100%; border: none; background: transparent; padding: 9px 12px; color: #1C1A17; font-size: 14px; caret-color: #1B5E46; } .ds-omnibox-input:focus-visible { outline: 2px solid #1B5E46; outline-offset: 2px; border-radius: 8px; }"
+      "description": "Single persistent <input> separating / search, N quick-add, and ⌘K teleportation.",
+      "html": "<div class=\"ds-omnibox\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input type=\"text\" class=\"ds-omnibox-input\" placeholder=\"Press / to search 1,776 items, or N to add (try /wine, /book)...\" /><kbd class=\"ds-kbd\">/</kbd><kbd class=\"ds-kbd\">N</kbd><kbd class=\"ds-kbd\">⌘K</kbd></div>",
+      "css": ".ds-omnibox { display: flex; align-items: center; gap: 10px; height: 44px; padding: 8px 14px; border-radius: 16px; background: var(--secondary, #E5E0D6); color: var(--muted-foreground, #5C5852); transition: background 150ms ease; } .ds-omnibox:focus-within { background: var(--card, #F1EDE5); outline: 2px solid var(--brand, #412700); outline-offset: 2px; } .ds-omnibox-input { flex: 1; border: none; background: transparent; color: var(--foreground, #1C1C1C); font-family: 'Roboto Flex', sans-serif; font-size: 14px; outline: none; caret-color: var(--brand, #412700); } .ds-kbd { padding: 2px 6px; border-radius: 8px; background: var(--card, #F1EDE5); color: var(--muted-foreground, #5C5852); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; }"
+    },
+    {
+      "name": "Planographic Artifact Card",
+      "kind": "card",
+      "refersTo": "card-litho",
+      "description": "Borderless --sys-low-wash artifact card with zero drop shadow and 12px-floor tabular metadata.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-stage\"><span class=\"ds-pill\">At Peak · 2019</span></div><div class=\"ds-card-body\"><h3 class=\"ds-card-title\">Lopez de Heredia Vina Tondonia</h3><p class=\"ds-card-meta\">Rioja Reserva · 3 bottles</p></div></article>",
+      "css": ".ds-card { max-width: 264px; border-radius: 16px; background: var(--card, #F1EDE5); color: var(--foreground, #1C1C1C); overflow: hidden; transition: background 150ms ease; } .ds-card:hover { background: var(--secondary, #E5E0D6); } .ds-card-stage { display: flex; align-items: flex-end; height: 136px; padding: 12px; background: var(--secondary, #E5E0D6); } .ds-pill { padding: 3px 9px; border-radius: 9999px; background: var(--brand-soft, #EFE7D6); color: var(--brand, #412700); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; font-variant-numeric: tabular-nums; } .ds-card-body { padding: 14px 16px; } .ds-card-title { margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; } .ds-card-meta { margin: 6px 0 0; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: var(--muted-foreground, #5C5852); font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "MCP Scope Boundary Switch",
+      "kind": "chip",
+      "refersTo": "chip-mcp-scope",
+      "description": "Dedicated Slate/Cyan permission switch governing HTTP curio-mcp domain visibility.",
+      "html": "<button type=\"button\" role=\"switch\" aria-checked=\"true\" class=\"ds-mcp-switch\"><div><div class=\"ds-mcp-label\">Library &amp; Reading</div><div class=\"ds-mcp-sub\">97 books exposed to curio-mcp</div></div><span class=\"ds-mcp-state\">Scoped</span></button>",
+      "css": ".ds-mcp-switch { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; max-width: 340px; padding: 12px 14px; border: none; border-radius: 16px; background: var(--mcp-scope-soft, #DCE6EC); color: var(--foreground, #1C1C1C); text-align: left; cursor: pointer; transition: opacity 150ms ease; } .ds-mcp-switch:hover { opacity: 0.92; } .ds-mcp-switch:focus-visible { outline: 2px solid var(--mcp-scope, #235161); outline-offset: 2px; } .ds-mcp-label { font-family: 'Roboto Flex', sans-serif; font-size: 13px; font-weight: 600; } .ds-mcp-sub { margin-top: 2px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: var(--mcp-scope, #235161); font-variant-numeric: tabular-nums; } .ds-mcp-state { padding: 3px 10px; border-radius: 9999px; background: var(--mcp-scope, #235161); color: #FAF9F6; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; }"
+    },
+    {
+      "name": "Editorial Litho Share Poster Frame",
+      "kind": "custom",
+      "refersTo": "card-share-poster",
+      "description": "Redacted 4:5 monograph poster frame for CoS-safe PNG export.",
+      "html": "<figure class=\"ds-poster\"><div class=\"ds-poster-art\"><svg width=\"56\" height=\"56\" viewBox=\"0 0 64 64\" aria-hidden=\"true\"><path d=\"M33 6C48 6.8 59 17.5 58.2 32.8C57.5 48 46.4 59 31.2 58.3C16.2 57.6 5.2 46.2 5.9 31C6.6 16.1 18.1 5.2 33 6Z\" fill=\"#EFE7D6\"/></svg></div><figcaption class=\"ds-poster-body\"><div class=\"ds-poster-title\">In the Mood for Love</div><div class=\"ds-poster-meta\">Wong Kar-wai · 2000 · Curio Cinema</div></figcaption></figure>",
+      "css": ".ds-poster { margin: 0; max-width: 240px; padding: 20px; border-radius: 28px; background: var(--card, #F1EDE5); color: var(--foreground, #1C1C1C); } .ds-poster-art { display: flex; align-items: center; justify-content: center; height: 156px; border-radius: 16px; background: var(--background, #FAF9F6); } .ds-poster-body { margin-top: 14px; } .ds-poster-title { font-family: 'Bricolage Grotesque', sans-serif; font-size: 18px; font-weight: 800; letter-spacing: -0.025em; } .ds-poster-meta { margin-top: 4px; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: var(--muted-foreground, #5C5852); }"
     }
   ],
   "narrative": {
-    "northStar": "The Collector's Gallery Wall",
-    "overview": "Curio presents saved cultural objects, wardrobe pieces, household gear, private notes, and connected life records like curated artifacts mounted on warm gallery walls and housed inside dark bindery alcoves, unified by the H1 Framed Folio emblem and dual Viridian/Prussian registers.",
+    "northStar": "The Planographic Litho Vault",
+    "overview": "Curio implements Aspect v8.8 Planographic Litho: an Elevation-0 editorial archive where cultural rooms, physical wardrobe cutouts, and sovereign records are screen-printed onto tactile mineral paper rather than stacked inside shadowed SaaS cards. Anchored on Archival Ochre (#C88E3E, split OKLCH harmony), the interface steps cleanly across Warm Limestone (#FAF9F6), Warm Basalt (#1C1B19), and true OLED Void (#000000) so photographs, 3D book spines, wine bottles, and cinema posters carry the entire visual weight while the chrome recedes.\n\nNavigation and capture revolve around a single continuously mounted Zero-CLS Command Stage separating three non-colliding verbs: / for in-stage full-vault search and server-counted facets, N for progressive inline domain quick-add (/wine , /book , /film , /place , /memo ), and ⌘K for pure room and board teleportation. We explicitly reject glassmorphism (backdrop-filter: blur(...)), floating drop shadows, nested bordered cards, eyebrow kickers above headings, < 12px micro-copy, and SaaS monetization chrome.",
     "keyCharacteristics": [
-      "Elevated #FFFFFF gallery card stock over matte #F2EFE9 warm plaster (#1C1A17 over #121110 in dark mode).",
-      "Dual-register color discipline: Viridian Library (#1B5E46/#4CA382) for curation and Prussian/Cobalt (#1B3B6F/#6B93F5) for MCP agent scopes.",
-      "H1 Framed Folio identity mark with Option B Newsreader wordmark (solid o, italic r).",
-      "3-level navigation hierarchy (Top Boards -> Sub-Boards -> Contextual Filters) and automatic domain views."
+      "Borderless Elevation-0 tonal layering (--sys-ground -> --sys-low-wash -> --sys-base-wash -> --p-900-wash) with zero box-shadow and zero backdrop-filter.",
+      "Three-polarity OKLCH engine (Auto, Light Limestone, Dark Basalt, Neon OLED) driven from a single seed pigment (#C88E3E) centralized on /settings.",
+      "Convex 2D Fourier river-stone MicroPebbleBadge portals and cutout stages paired with Planar-3D Wine Cellar bottles and Stripe Press 3D bookshelves.",
+      ".asp-connected-group tactile segmented rails whose active segment morphs spring-proportionally from 10px to 20px radius.",
+      "Fixed 88px grid-area: 1 / 1 Zero-CLS Stage Tray on / (CLS = 0.000) and 56px 1-row overlay stage on 3D rooms (0px WebGL resize jitter)."
     ],
     "rules": [
-      { "name": "The One Voice Rule", "body": "Reserve saturated accent strictly for curation (Viridian) and MCP scopes (Prussian/Cobalt); never color-code categories.", "section": "colors" },
-      { "name": "The Silent Spec Sheet Rule", "body": "Never fabricate placeholder specs, dump internal ingestion keys inside cards, or place eyebrow kickers above headings.", "section": "typography" },
-      { "name": "The Tactile Stock Rule", "body": "Never nest bordered boxes inside bordered cards; let white stock over warm plaster establish separation.", "section": "elevation" }
+      {
+        "name": "The Dual-Register Voice Rule",
+        "body": "Reserve Deep Ochre (--brand) strictly for human curation/navigation focus and MCP Slate/Cyan (--mcp-scope) strictly for AI agent scope boundaries; only Fourier room pebbles carry domain pigments (Cellar #38503B, Library #B86B43, Cinema #2D4256, Music #C88E3E, Places #1D3E2F, M said #C55836).",
+        "section": "colors"
+      },
+      {
+        "name": "The Neon-Only Perimeter Rule",
+        "body": "Cards, buttons, and omnibox wells remain borderless tonal washes in light and dark polarities; 1px solid var(--sys-hairline) perimeters appear only in neon (#000000) and as flush horizontal section dividers.",
+        "section": "colors"
+      },
+      {
+        "name": "The Twelve-Pixel Floor Rule",
+        "body": "Every visible label, count, badge, keyboard hint, and caption renders at >= 12px (0.75rem / text-xs); 9px-11px micro-text is banned across all surfaces.",
+        "section": "typography"
+      },
+      {
+        "name": "The Optical Grade Compensation Rule",
+        "body": "Roboto Flex shifts font-variation-settings: 'GRAD' across light (0), dark (-18), and neon (-32) so light-on-dark glyphs never halate or thicken visually.",
+        "section": "typography"
+      },
+      {
+        "name": "The Zero-Shadow Zero-Blur Rule",
+        "body": "Never apply box-shadow, drop-shadow, text-shadow, or backdrop-blur-* to cards, sticky headers, popovers, or dialogs; separate overlapping overlays (QuickAddRail lookup sheet, <dialog> modals) via solid --sys-low-wash tonal contrast and a subtle dim scrim (rgba(15, 14, 12, 0.58)).",
+        "section": "elevation"
+      }
     ],
     "dos": [
-      "Do reserve Viridian (#1B5E46 / #4CA382) for human curation and Prussian/Cobalt (#1B3B6F / #6B93F5) for live MCP agent scopes.",
-      "Do route automatic views through resolveAutomaticBoardLayout() so recipes and purchased inventory never mount as 3D books.",
-      "Do use native <dialog> (showModal()), 100dvh units, overscroll-behavior-x: contain, and clamped { passive: true } scroll listeners."
+      "Do route all global polarity (Auto | Light | Dark | Neon), seed pigment, and OKLCH harmony controls exclusively through /settings backed by <CurioAspectContextBridge>.",
+      "Do keep the Command Stage <input> single-instance and fixed inside the 88px grid-area: 1 / 1 tray on / (56px bar + position: absolute overlay rail on rooms) so mode transitions achieve CLS = 0.000.",
+      "Do enforce the >= 12px (text-xs) font-size floor across every badge, count, <kbd> hint, and metadata caption.",
+      "Do surface deterministic primary room/sibling CTAs (Open in Cellar, Open in Library, Open in Cinema, View on Map, Open in Closet ↗, Open in My Stuff ↗, Cook in Chef ↗) via resolveExperienceDeepLink.",
+      "Do omit missing metadata sections honestly rather than fabricating placeholder vintages, ratings, prices, or search-URL sources."
     ],
     "donts": [
-      "Don't render 'Bought it' or fabricated search footers on recipes, outfits, quotes, or memos.",
-      "Don't surface hidden Closet or Private Memos items when their Modular MCP domain scope is sealed.",
-      "Don't add role=\"dialog\", aria-modal, <input type=\"range\"> scrubbers, or hooks after conditional returns."
+      "Don't apply box-shadow, shadow-*, backdrop-blur-*, gradient text, >1px side-bars, or hollow outlined Neon pebbles anywhere in the UI.",
+      "Don't place uppercase eyebrow kickers above section or hero headings; let the Bricolage Grotesque heading establish hierarchy directly.",
+      "Don't render duplicate flat room boards (books, films, cellar, music, music-digest) on / or stack a second top header above <CurioCommandStage /> inside rooms.",
+      "Don't expose PRO TIER, credit counters, affiliate drawers, \"Buy Entire Board\", or inline Theme: items inside CommandPalette.",
+      "Don't allow child_quote (M said) or encrypted private memos (is_encrypted = 1) into vector embeddings, MCP responses, Agent Gateway tools, or share projections."
     ]
   }
 }

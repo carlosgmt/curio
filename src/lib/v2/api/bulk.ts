@@ -3,6 +3,7 @@ import type { HandlerResponse } from "@/lib/v2/api/items";
 import {
   addItemToCollection,
   excludeItemFromCollection,
+  refreshOwnerCollectionCounts,
   removeItemFromCollection,
 } from "@/lib/v2/collections/service";
 import { archiveItem, deleteItem, updateItem } from "@/lib/v2/items/service";
@@ -115,6 +116,7 @@ export function handleV2BulkSaves(
         added++;
       }
 
+      refreshOwnerCollectionCounts(db, ownerId);
       return { status: 200, body: { success: true, affected: added } };
     }
 
@@ -138,6 +140,7 @@ export function handleV2BulkSaves(
         }
       }
 
+      refreshOwnerCollectionCounts(db, ownerId);
       return { status: 200, body: { success: true, affected: removed } };
     }
 
@@ -177,6 +180,7 @@ export function handleV2BulkSaves(
         moved++;
       }
 
+      refreshOwnerCollectionCounts(db, ownerId);
       return { status: 200, body: { success: true, affected: moved } };
     }
 

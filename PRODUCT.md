@@ -2,17 +2,17 @@
 # Curio
 
 Platform: web
-Kind: Whole-life personal archive, taste graph, and modular MCP memory vault
+Kind: Whole-life personal archive, planar-3D curation rooms, and modular HTTP-scoped MCP memory vault
 
 ## Product Truth
-- Curio is a single searchable, sortable, and selectively shareable digital vault for a whole life: cultural artifacts (books, films, music, art, recipes, places, quotes), wardrobe & outfits (`Closet`), owned inventory (`My Stuff` / Purchase Hub), encrypted private memos, and future personal finance (`Scrooge`), health/fitness biometrics, and life timelines.
-- Exposes a **Modular MCP** layer allowing owners to grant AI agents scoped access to selected domains (`Books`, `Recipes`, etc.) while keeping sensitive vaults (`Closet`, `My Stuff`, `Private Memos`, future Finance/Health) sealed by default.
-- Automatic domain visualizations match each medium: Stripe Press 3D hardcovers for `Books`, 3D cinema posters for `Films`, 3D LP vinyl crates for `Music`, 2D editorial grids for `Closet`/`My Stuff`, and natural-ratio masonry for `Stream`, `Recipes`, and `Places`.
-- Supports local-first private collections alongside intentionally shared read-only editorial boards (`/curio/list/[slug]`) with authentic source links and synaptic connections (`PAIRED_WITH`, `WORN_ON`).
-- Sync pipelines (`src/lib/sync/*`) populate wardrobe/outfits, Purchase Hub inventory, Goodreads books, Letterboxd/FilmAffinity films, and Chef UI recipes.
+- Curio is a single searchable, sortable, and selectively shareable sovereign vault for a whole life: cultural rooms (`Wine Cellar`, `Library`, `Cinema`, `Music Digest`), curated boards (`Places`, `Recipes`, `Instagram Saves`, `M said`), wardrobe & wear logs (`Closet`), owned inventory (`My Stuff` / Purchase Hub), and encrypted private memos.
+- Separates entry intent cleanly into three non-colliding verbs inside one persistent Command Stage `<input>`: **`/`** for full-vault hydrated search & server-counted facets (`includeCards=1`), **`N` / guarded `⌘V`** for inline domain quick-add (`/wine `, `/book `, `/film `, `/place `, `/memo `, `Alt+1..7`), and **`⌘K`** for global room and board teleportation.
+- Dedicated rooms match each medium's physical form: Planar-3D telephoto wine bottles over Fourier maturity pebbles (`/curio/cellar`), Stripe Press 3D hardcover spines (`/curio/library`), poster galleries (`/curio/cinema`), private multi-source listening & concert digest (`/curio/music`), interactive coordinate maps (`/?board=places&view=map`), and 3D Moleskine notebooks (`/?board=m-said`).
+- Enforces VirtioFS-free HTTP boundaries and default-deny privacy: `curio-mcp` and `Agent Gateway` proxy over loopback HTTP with live `user_mcp_audit` rows and default-deny scopes (`Closet`, `My Stuff`, `Cellar`, `Instagram Saves`), while `M said` (`child_quote`) and encrypted private memos are hard-sealed across embeddings, MCP, Gateway, and shares.
+- Intentional sharing runs through a 2-tab CoS-safe `<CurioShareModal />`: redacted `Home` (`data.carlosgmt.com/s/`) or `CoS`-gated external static shares alongside `4:5 | 1:1 | 9:16` Editorial Litho Poster PNG exports that strip prices, locations, notes, and private fields.
 
 ## Aesthetic & Craft Constraints
-- Aesthetic direction: **Clean Gallery Elevation** paired with **Stripe Press Dark Bindery** 3D stages (`iA Writer`, `The Sartorialist`, `Stripe Press`, `Vitsoe 606`).
-- Palette: Warm Gallery plaster (`#F2EFE9`) + elevated `#FFFFFF` card stock + **Viridian Library** (`#1B5E46` / `#4CA382`) for human curation; Dark Obsidian (`#121110` / `#1C1A17`); **Prussian Ink / Archival Cobalt** (`#1B3B6F` / `#6B93F5`) reserved exclusively for active MCP agent-scope controls.
-- Navigation & hierarchy: 3 crisp tiers (`Top Boards -> Sub-Boards -> Contextual Filters`) under a compact **H1 Framed Folio (`Curio`)** masthead, type-scoped actions, and zero fabricated footer links.
-- Mobile (`< 768px`): Single auto-hiding `< 48px` sticky bar paired with `<dialog>` filter/MCP sheets and a `100dvh` horizontal `scroll-snap` Exhibition Deck.
+- Aesthetic direction: **Aspect v8.8 Planographic Litho** (`@aspect/ui` Elevation-0 tonal washes, convex Fourier river-stone `MicroPebbleBadge` portals, `10px ↔ 20px` `.asp-connected-group` active morphs, zero drop shadows, and zero backdrop blur).
+- Palette: **Archival Ochre** (`#C88E3E` seed, `split` OKLCH harmony yielding `#412700` deep ochre primary ink on `#FAF9F6` Warm Limestone, `#E8B878` on `#1C1B19` Warm Basalt, and `#FFBE69` on `#000000` Neon OLED); **Secondary Slate / Cyan** (`#235161` / `#00CAFC`) reserved strictly for active MCP & agent-scope boundaries.
+- Typography: Self-hosted variable `Bricolage Grotesque` (`opsz`, `600–800`, tabular numerals) for display and titles, `Roboto Flex` (`GRAD 0 / -18 / -32` optical grade compensation) for UI/prose, and `JetBrains Mono` at a strict `>= 12px` (`text-xs`) floor for counts, shortcuts, and telemetry.
+- Zero-CLS navigation (`CLS = 0.000`): Fixed `88px` 2-row `grid-area: 1 / 1` Stage Tray on `/` and `56px` 1-row bar + anchored `position: absolute` overlay rail on 3D rooms (`0px` WebGL canvas shift); mobile (`< 768px`) keeps a single sticky bar + omnibox + borderless Curio Directory Sheet, with global appearance centralized exclusively on `/settings`.

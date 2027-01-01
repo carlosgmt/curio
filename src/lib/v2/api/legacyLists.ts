@@ -3,13 +3,14 @@ import { isHardSealed, projectItemForPublic } from "@/db/v2/visibility";
 import type { HandlerResponse } from "@/lib/v2/api/items";
 import {
   addItemToCollection,
+  computeOwnerCollectionCounts,
   getCollectionBySlugWithItems,
   getItemCollectionMemberships,
   getUserCollections,
   refreshCollectionItemCount,
   removeItemFromCollection,
-  reorderCollections,
 } from "@/lib/v2/collections/service";
+import { handleV2ReorderCollections } from "@/lib/v2/api/collections";
 import { createEdge, deleteEdge, getConnectedItems } from "@/lib/v2/edges/service";
 import { createItem } from "@/lib/v2/items/service";
 import { mapV2EdgeToLegacyConnectedItem } from "@/lib/v2/projection/legacyCard";
@@ -338,22 +339,31 @@ export function handleV2ListMembershipsGet(
     return { status: 200, body: { boards, memberships: boards } };
   }
   const cols = getUserCollections(db, userId);
-  const boards = cols.map((c) => ({
-    ...toLegacySmartList(c),
-    id: c.id,
-    boardId: c.id,
-    title: c.title,
-    slug: c.slug,
-    parentId: c.parent_id,
-    positionIndex: c.position_index,
-    visibility: c.visibility,
-    itemCount: c.cached_item_count,
-    hasQuerySpec: Boolean(c.query_spec_json),
-    isMember: false,
-    isManualMember: false,
-    isDynamicMatched: false,
-    isExcluded: false,
-  }));
+  const countsMap = computeOwnerCollectionCounts(db, userId);
+  const boards = cols.map((c) => {
+    const counts = countsMap.get(c.id);
+    const directItemCount = counts?.directItemCount ?? c.cached_item_count;
+    const rolledUpItemCount = counts?.rolledUpItemCount ?? directItemCount;
+    return {
+      ...toLegacySmartList(c),
+      id: c.id,
+      boardId: c.id,
+      title: c.title,
+      slug: c.slug,
+      parentId: c.parent_id,
+      positionIndex: c.position_index,
+      isPinned: c.is_pinned === 1,
+      visibility: c.visibility,
+      itemCount: rolledUpItemCount,
+      directItemCount,
+      rolledUpItemCount,
+      hasQuerySpec: Boolean(c.query_spec_json),
+      isMember: false,
+      isManualMember: false,
+      isDynamicMatched: false,
+      isExcluded: false,
+    };
+  });
   return { status: 200, body: { boards, memberships: boards } };
 }
 
@@ -363,29 +373,10 @@ export function handleV2ListsReorderPost(
   parentId: string | null,
   orderedIds: string[]
 ): HandlerResponse {
-  if (orderedIds.length === 0) {
-    return { status: 200, body: { success: true } };
-  }
-  const placeholders = orderedIds.map(() => "?").join(",");
-  const owned = db
-    .prepare(`SELECT id FROM collections WHERE owner_id = ? AND id IN (${placeholders})`)
-    .all(userId, ...orderedIds) as Array<{ id: string }>;
-  if (owned.length !== orderedIds.length) {
-    return {
-      status: 403,
-      body: { error: "FORBIDDEN: One or more boards are not owned by user" },
-    };
-  }
-  reorderCollections(
-    db,
-    userId,
-    orderedIds.map((id, idx) => ({
-      id,
-      parentId: parentId || null,
-      positionIndex: idx,
-    }))
-  );
-  return { status: 200, body: { success: true } };
+  return handleV2ReorderCollections(db, userId, {
+    parentId: parentId || null,
+    orderedIds,
+  });
 }
 
 export function handleV2PublicListsGet(db: Database.Database): HandlerResponse {

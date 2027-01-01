@@ -45,9 +45,9 @@ function bufferToNumberArray(buf: unknown): number[] | null {
 // --- Graph ---
 
 export function handleV2GraphNodesEdges(db: Database.Database, ownerId: string) {
-  const items = db
+  const rawItems = db
     .prepare(
-      `SELECT id, title, kind, subtype, hero_image_url, is_encrypted
+      `SELECT id, title, kind, subtype, hero_image_url, is_encrypted, archived_at
        FROM items
        WHERE owner_id = ? AND archived_at IS NULL
        ORDER BY created_at DESC`
@@ -59,7 +59,10 @@ export function handleV2GraphNodesEdges(db: Database.Database, ownerId: string) 
     subtype: string | null;
     hero_image_url: string | null;
     is_encrypted: number;
+    archived_at: string | null;
   }>;
+
+  const items = rawItems.filter((i) => !isHardSealed(i));
 
   const edges = db
     .prepare(
@@ -228,13 +231,12 @@ export function handleV2GraphSuggestions(
   const rows = db
     .prepare(
       `SELECT i.id, i.title, i.kind, i.subtype, i.brand_or_creator, i.primary_domain,
-              i.hero_image_url, e.vector
+              i.hero_image_url, i.is_encrypted, i.archived_at, e.vector
        FROM items i
        LEFT JOIN item_embeddings e ON e.item_id = i.id
        WHERE i.owner_id = ?
          AND i.archived_at IS NULL
-         AND i.is_encrypted = 0
-         AND NOT (i.kind = 'note' AND i.subtype = 'memo')`
+         AND i.is_encrypted = 0`
     )
     .all(ownerId) as Array<{
     id: string;
@@ -244,10 +246,13 @@ export function handleV2GraphSuggestions(
     brand_or_creator: string | null;
     primary_domain: string | null;
     hero_image_url: string | null;
+    is_encrypted: number;
+    archived_at: string | null;
     vector: Buffer | null;
   }>;
 
-  if (rows.length < 2) {
+  const eligibleRows = rows.filter((r) => !isHardSealed(r));
+  if (eligibleRows.length < 2) {
     return { success: true, suggestions: [], count: 0 };
   }
 
@@ -263,23 +268,22 @@ export function handleV2GraphSuggestions(
     existingEdgeKeys.add(`${e.to_item_id}:${e.from_item_id}`);
   }
 
-  const items = rows.map((r) => {
+  const items = eligibleRows.map((r) => {
     const legacy = mapV2KindToLegacy(r.kind, r.subtype);
     const storedVec = bufferToNumberArray(r.vector);
-    const vec =
-      storedVec && !anchorItemId
-        ? storedVec
-        : generateDeterministicEmbedding(
-            `${r.title} ${r.brand_or_creator ?? ""} ${r.kind} ${r.subtype ?? ""} ${r.primary_domain ?? ""}`,
-            768
-          );
+    const fallbackVec = generateDeterministicEmbedding(
+      `${r.title} ${r.brand_or_creator ?? ""} ${r.kind} ${r.subtype ?? ""} ${r.primary_domain ?? ""}`,
+      768
+    );
     return {
       saveId: r.id,
       title: r.title,
       brandOrCreator: r.brand_or_creator,
       typePath: legacy.typePath,
       heroImageUrl: r.hero_image_url,
-      vector: vec,
+      storedVec,
+      fallbackVec,
+      vector: storedVec ?? fallbackVec,
     };
   });
 
@@ -288,13 +292,13 @@ export function handleV2GraphSuggestions(
   if (anchorItemId) {
     const anchor = items.find((i) => i.saveId === anchorItemId);
     if (!anchor) return { success: true, suggestions: [], count: 0 };
+    const useStoredForAnchor = Boolean(anchor.storedVec);
     for (const candidate of items) {
       if (candidate.saveId === anchor.saveId) continue;
       if (existingEdgeKeys.has(`${anchor.saveId}:${candidate.saveId}`)) continue;
-      const sim =
-        anchor.vector.length === candidate.vector.length
-          ? cosineSimilarity(anchor.vector, candidate.vector)
-          : 0;
+      const aVec = useStoredForAnchor && candidate.storedVec ? anchor.storedVec! : anchor.fallbackVec;
+      const cVec = useStoredForAnchor && candidate.storedVec ? candidate.storedVec : candidate.fallbackVec;
+      const sim = aVec.length === cVec.length ? cosineSimilarity(aVec, cVec) : 0;
       if (sim >= threshold) {
         suggestions.push({
           sourceSaveId: anchor.saveId,
@@ -345,18 +349,23 @@ export function handleV2GraphSuggestions(
 }
 
 export function handleV2GraphClusters(db: Database.Database, ownerId: string) {
-  const rows = db
+  const rawRows = db
     .prepare(
-      `SELECT id, title, kind, primary_domain
+      `SELECT id, title, kind, subtype, primary_domain, is_encrypted, archived_at
        FROM items
        WHERE owner_id = ? AND archived_at IS NULL AND is_encrypted = 0`
     )
     .all(ownerId) as Array<{
     id: string;
     title: string;
-    kind: string;
+    kind: ItemKind;
+    subtype: string | null;
     primary_domain: string | null;
+    is_encrypted: number;
+    archived_at: string | null;
   }>;
+
+  const rows = rawRows.filter((r) => !isHardSealed(r));
 
   const grouped = new Map<string, Array<{ id: string; title: string }>>();
   for (const r of rows) {
@@ -543,78 +552,6 @@ export function handleV2ExportMyMaps(
     body: {
       board: { title: col.title, slug: col.slug, description: col.description },
       places,
-    },
-  };
-}
-
-export function handleV2ExportYtMusic(
-  db: Database.Database,
-  boardIdOrSlug: string,
-  viewerUserId: string | null,
-  isStrictOrSession: boolean,
-  playlistTitle?: string
-): HandlerResponse {
-  const col = db
-    .prepare(`SELECT * FROM collections WHERE id = ? OR slug = ? LIMIT 1`)
-    .get(boardIdOrSlug, boardIdOrSlug) as { id: string; owner_id: string; visibility: string; title: string; slug: string } | undefined;
-  if (!col) {
-    return { status: 404, body: { success: false, error: "Board not found" } };
-  }
-
-  if (col.visibility === "PRIVATE") {
-    if (!viewerUserId) {
-      return { status: 401, body: { success: false, error: "Unauthorized" } };
-    }
-    if (isStrictOrSession && viewerUserId !== col.owner_id) {
-      return { status: 403, body: { success: false, error: "Forbidden" } };
-    }
-  }
-  const isOwner = Boolean(viewerUserId && (!isStrictOrSession || viewerUserId === col.owner_id));
-  const data = getCollectionBySlugWithItems(db, col.slug, isOwner ? col.owner_id : null);
-  if (!data) {
-    return { status: 404, body: { success: false, error: "Board not found" } };
-  }
-
-  const tracks: Array<Record<string, unknown>> = [];
-  for (const section of data.sections) {
-    for (const entry of section.items) {
-      const item = entry.item;
-      const pub = entry.publicItem;
-      const kind = item?.kind ?? pub?.kind;
-      const url = (pub?.canonicalUrl ?? item?.canonical_url ?? "").toLowerCase();
-      const isMusic =
-        kind === "music" ||
-        url.includes("spotify.com") ||
-        url.includes("youtube.com") ||
-        url.includes("discogs.com");
-      if (!isMusic) continue;
-      if (!isOwner && item && isHardSealed(item)) continue;
-
-      const title = pub?.title ?? item?.title ?? `Track ${tracks.length + 1}`;
-      const artist = pub?.brandOrCreator ?? item?.brand_or_creator ?? "Various Artists";
-      tracks.push({
-        trackNumber: tracks.length + 1,
-        title,
-        artist,
-        searchQuery: `${artist} - ${title}`,
-        canonicalUrl: pub?.canonicalUrl ?? item?.canonical_url ?? null,
-        heroImageUrl: pub?.heroImageUrl ?? item?.hero_image_url ?? null,
-      });
-    }
-  }
-
-  const playlistId = `PL_curio_${col.id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 16)}`;
-  return {
-    status: 200,
-    body: {
-      success: true,
-      boardId: col.id,
-      playlistTitle: playlistTitle || `${col.title} (Curio Sync)`,
-      playlistId,
-      playlistUrl: `https://music.youtube.com/playlist?list=${playlistId}`,
-      trackCount: tracks.length,
-      tracks,
-      syncedAt: new Date().toISOString(),
     },
   };
 }

@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Loader2, Sparkles, XCircle } from "lucide-react";
 import { apiFetch } from "@/lib/apiClient";
 import { ClipperBookmarkletBar } from "@/components/clip/ClipperModal";
+import { resolveExperienceDeepLink } from "@/lib/commerce/utilityDeepLinks";
 import {
   decodeUniversalClipFragment,
   encodeUniversalClipFragment,
@@ -18,8 +19,15 @@ const PENDING_CLIP_STORAGE_KEY = "curio_pending_clip";
 
 interface ClipSaveResult {
   status: "created" | "existing";
-  save: { id: string };
-  entity: { title: string; brandOrCreator?: string | null; heroImageUrl?: string | null };
+  save: { id: string; typePath?: string | null };
+  entity: {
+    title: string;
+    brandOrCreator?: string | null;
+    heroImageUrl?: string | null;
+    typePath?: string | null;
+    coreType?: string;
+    coreStructuredData?: Record<string, unknown>;
+  };
   routing: ClipClassification;
 }
 
@@ -124,12 +132,24 @@ export default function ClipRouterPage() {
         setPhase("ready");
 
         const dest = savedResult.routing.destination;
+        const expLink =
+          dest === "curio"
+            ? resolveExperienceDeepLink(savedResult.entity, {
+                saveId: savedResult.save?.id,
+              })
+            : null;
         const delayMs = dest === "curio" ? 950 : 650;
         redirectTimerRef.current = window.setTimeout(() => {
+          if (expLink && !expLink.external) {
+            window.location.replace(expLink.fullHref);
+            return;
+          }
           navigateToDestination(dest, savedResult.save?.id, normalizedToken);
         }, delayMs);
-      } catch (err: any) {
-        setErrorMsg(err?.message || "Failed to save clip to Curio");
+      } catch (err: unknown) {
+        setErrorMsg(
+          err instanceof Error ? err.message : "Failed to save clip to Curio"
+        );
         setPhase("error");
       }
     })();
@@ -141,18 +161,30 @@ export default function ClipRouterPage() {
     };
   }, []);
 
+  const experienceLink = useMemo(
+    () =>
+      result
+        ? resolveExperienceDeepLink(result.entity, {
+            saveId: result.save?.id,
+          })
+        : null,
+    [result]
+  );
+
   return (
-    <div className="min-h-screen bg-[#fafaf9] dark:bg-[#0c0a09] text-neutral-900 dark:text-neutral-100 flex flex-col justify-between px-4 py-8">
+    <div className="min-h-screen bg-background text-foreground flex flex-col justify-between px-4 py-8">
       <header className="w-full max-w-lg mx-auto flex items-center justify-between">
         <Link href="/" className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 flex items-center justify-center font-serif font-black text-base">
+          <div className="w-8 h-8 rounded-xl bg-[var(--brand)] text-[var(--brand-foreground)] flex items-center justify-center font-serif-editorial font-extrabold text-base">
             C
           </div>
-          <span className="font-serif font-bold text-lg tracking-tight">Curio Clipper</span>
+          <span className="font-serif-editorial font-bold text-lg tracking-tight">
+            Curio Clipper
+          </span>
         </Link>
         <Link
           href="/"
-          className="text-xs font-mono text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-200 transition"
+          className="text-xs font-mono text-muted-foreground hover:text-foreground transition-colors"
         >
           ← Back to Curio
         </Link>
@@ -160,11 +192,13 @@ export default function ClipRouterPage() {
 
       <main className="w-full max-w-lg mx-auto my-auto py-8">
         {phase === "loading" && (
-          <div className="rounded-3xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-7 shadow-xl text-center space-y-3">
-            <Loader2 className="w-6 h-6 animate-spin mx-auto text-neutral-600 dark:text-neutral-300" />
-            <h1 className="font-serif font-bold text-xl">Saving &amp; Routing…</h1>
+          <div className="rounded-2xl bg-card p-7 text-center space-y-3">
+            <Loader2 className="w-6 h-6 animate-spin mx-auto text-[var(--brand)]" />
+            <h1 className="font-serif-editorial font-bold text-xl">
+              Saving &amp; Routing…
+            </h1>
             {clip && (
-              <p className="text-xs text-neutral-500 dark:text-neutral-400 truncate">
+              <p className="text-xs text-muted-foreground truncate">
                 {clip.brand ? `${clip.brand} · ` : ""}
                 {clip.name || clip.url}
               </p>
@@ -173,26 +207,28 @@ export default function ClipRouterPage() {
         )}
 
         {phase === "setup" && (
-          <div className="rounded-3xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-6 shadow-xl space-y-4">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+          <div className="rounded-2xl bg-card p-6 space-y-4">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[10px] text-xs font-mono bg-secondary text-foreground">
+              <Sparkles className="w-3.5 h-3.5 text-[var(--brand)]" />
               <span>One Bookmarklet for All Apps</span>
             </div>
-            <h1 className="font-serif font-bold text-2xl">Save to Curio</h1>
-            <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
-              Use this bookmarklet on any page to save directly to Curio and automatically open garments in Closet, recipes in Chef, or gear in My Stuff.
+            <h1 className="font-serif-editorial font-bold text-2xl">Save to Curio</h1>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Use this bookmarklet on any page to save directly to Curio and automatically open garments in Closet, recipes in Chef, gear in My Stuff, or books/films/wines in their dedicated rooms.
             </p>
             <ClipperBookmarkletBar />
           </div>
         )}
 
         {phase === "error" && (
-          <div className="rounded-3xl bg-white dark:bg-neutral-900 border border-red-200 dark:border-red-900/60 p-6 shadow-xl space-y-4">
-            <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
+          <div className="rounded-2xl bg-card p-6 space-y-4">
+            <div className="flex items-center gap-2 text-destructive">
               <XCircle className="w-5 h-5" />
-              <h1 className="font-serif font-bold text-lg">Could Not Process Clip</h1>
+              <h1 className="font-serif-editorial font-bold text-lg">
+                Could Not Process Clip
+              </h1>
             </div>
-            <p className="text-xs text-neutral-600 dark:text-neutral-400">{errorMsg}</p>
+            <p className="text-xs text-muted-foreground">{errorMsg}</p>
             {rawToken && (
               <div className="flex flex-wrap gap-2 pt-2">
                 {DESTINATION_CHOICES.filter((c) => c.id !== "curio").map((choice) => (
@@ -200,7 +236,7 @@ export default function ClipRouterPage() {
                     key={choice.id}
                     type="button"
                     onClick={() => navigateToDestination(choice.id, null, rawToken)}
-                    className="px-3 py-1.5 rounded-xl text-xs font-semibold border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition cursor-pointer"
+                    className="px-3 py-1.5 rounded-[10px] text-xs font-mono bg-secondary text-foreground hover:opacity-90 transition-opacity"
                   >
                     Open directly in {choice.label}
                   </button>
@@ -211,39 +247,53 @@ export default function ClipRouterPage() {
         )}
 
         {phase === "ready" && result && (
-          <div className="rounded-3xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 p-6 shadow-xl space-y-5">
+          <div className="rounded-2xl bg-card p-6 space-y-5">
             <div className="flex items-start gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-5 h-5 text-[var(--positive)] shrink-0 mt-0.5" />
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="text-[11px] font-mono uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                <div className="text-xs font-mono text-[var(--positive)]">
                   {result.status === "existing" ? "Updated in Curio" : "Saved to Curio"}
                 </div>
-                <h1 className="font-serif font-bold text-xl leading-snug break-words">
+                <h1 className="font-serif-editorial font-bold text-xl leading-snug break-words">
                   {result.entity.title}
                 </h1>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  {result.routing.reason} → <strong>{result.routing.label}</strong>
+                <p className="text-xs text-muted-foreground">
+                  {result.routing.reason} →{" "}
+                  <strong className="text-foreground">
+                    {experienceLink ? experienceLink.label : result.routing.label}
+                  </strong>
                 </p>
               </div>
               {result.entity.heroImageUrl && (
                 <img
                   src={result.entity.heroImageUrl}
                   alt={result.entity.title}
-                  className="w-16 h-16 rounded-xl object-cover border border-neutral-200 dark:border-neutral-800 shrink-0"
+                  className="w-16 h-16 rounded-xl object-cover shrink-0 bg-secondary"
                 />
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-2 border-t border-neutral-100 dark:border-neutral-800">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border">
               <button
                 type="button"
-                onClick={() =>
-                  navigateToDestination(result.routing.destination, result.save?.id, rawToken)
-                }
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-neutral-900 text-white dark:bg-white dark:text-neutral-950 hover:opacity-90 transition cursor-pointer"
+                onClick={() => {
+                  cancelAutoRedirect();
+                  if (experienceLink) {
+                    window.location.replace(experienceLink.fullHref);
+                    return;
+                  }
+                  navigateToDestination(
+                    result.routing.destination,
+                    result.save?.id,
+                    rawToken
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[12px] text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity"
               >
                 <span>
-                  {result.routing.destination === "curio"
+                  {experienceLink
+                    ? experienceLink.label
+                    : result.routing.destination === "curio"
                     ? "Open Card in Curio"
                     : `Continue to ${result.routing.label}`}
                 </span>
@@ -254,17 +304,19 @@ export default function ClipRouterPage() {
                 <button
                   type="button"
                   onClick={cancelAutoRedirect}
-                  className="text-xs font-mono text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-200 cursor-pointer"
+                  className="text-xs font-mono text-muted-foreground hover:text-foreground"
                 >
                   Pause redirect
                 </button>
               ) : (
-                <span className="text-xs font-mono text-neutral-400">Auto-redirect paused</span>
+                <span className="text-xs font-mono text-muted-foreground">
+                  Auto-redirect paused
+                </span>
               )}
             </div>
 
-            <div className="space-y-2 pt-2 border-t border-neutral-100 dark:border-neutral-800">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+            <div className="space-y-2 pt-3 border-t border-border">
+              <div className="text-xs font-mono text-muted-foreground">
                 Or route manually to:
               </div>
               <div className="flex flex-wrap gap-2">
@@ -274,11 +326,13 @@ export default function ClipRouterPage() {
                     <button
                       key={choice.id}
                       type="button"
-                      onClick={() => navigateToDestination(choice.id, result.save?.id, rawToken)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                      onClick={() =>
+                        navigateToDestination(choice.id, result.save?.id, rawToken)
+                      }
+                      className={`px-3 py-1.5 text-xs font-mono transition-all ${
                         active
-                          ? "border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-950"
-                          : "border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                          ? "rounded-[18px] bg-[var(--brand)] text-[var(--brand-foreground)]"
+                          : "rounded-[10px] bg-secondary text-foreground hover:opacity-90"
                       }`}
                     >
                       {choice.label}
@@ -291,8 +345,8 @@ export default function ClipRouterPage() {
         )}
       </main>
 
-      <footer className="w-full max-w-lg mx-auto text-center text-[11px] font-mono text-neutral-400">
-        Zero server scraping • Direct DOM capture
+      <footer className="w-full max-w-lg mx-auto text-center text-xs font-mono text-muted-foreground">
+        Zero server scraping · Direct DOM capture
       </footer>
     </div>
   );

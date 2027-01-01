@@ -12,6 +12,12 @@ import { handleV2OmniboxCapture } from "@/lib/v2/api/capture";
 
 const captureSchema = z.object({
   input: z.string().min(1, "Capture input cannot be empty"),
+  title: z.string().optional(),
+  notes: z.string().optional(),
+  heroImageUrl: z.string().nullable().optional(),
+  wishlist: z.boolean().optional(),
+  stance: z.enum(["owned", "wishlist", "saved_ref", "none"]).optional(),
+  channel: z.enum(["omnibox", "chrome_extension"]).optional(),
   userId: z.string().uuid().optional(),
   customSchemaId: z.string().optional(),
   curioTypeId: z.string().optional(),

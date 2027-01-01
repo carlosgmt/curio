@@ -975,12 +975,11 @@ export function Omnibox({
     >
       <form
         onSubmit={handleSubmit}
-        className={`relative group rounded-xl bg-card border transition-all duration-150 px-2 py-1.5 sm:px-2.5 sm:py-2 flex items-center gap-2 focus-within:border-[var(--brand)] focus-within:ring-2 focus-within:ring-[var(--brand)]/15 ${
+        className={`relative group rounded-2xl bg-secondary transition-all duration-150 px-2 py-1.5 sm:px-2.5 sm:py-2 flex items-center gap-2 focus-within:bg-card focus-within:ring-2 focus-within:ring-[var(--brand)] ${
           inSearch || intentPreview?.intent === "EDIT_SAVE"
-            ? "border-[var(--brand)] ring-2 ring-[var(--brand)]/15"
-            : "border-[var(--gallery-hairline)]"
+            ? "bg-card ring-2 ring-[var(--brand)]"
+            : ""
         }`}
-        style={{ boxShadow: "var(--shadow-rest)" }}
       >
         <div className="pl-3 text-neutral-400 dark:text-neutral-500 flex items-center justify-center shrink-0">
           {renderIntentBadge()}
@@ -1031,7 +1030,7 @@ export function Omnibox({
             {inFlightCount > 0 && (
               <span
                 data-testid="optimistic-inflight-indicator"
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-mono text-[var(--brand)] bg-[var(--brand-soft)]"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-mono text-[var(--brand)] bg-[var(--brand-soft)]"
               >
                 <Loader2 className="w-3 h-3 animate-spin" />
                 <span className="hidden sm:inline">{inFlightCount}</span>
@@ -1063,7 +1062,7 @@ export function Omnibox({
               className="p-2 rounded-2xl hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 transition text-xs flex items-center gap-1 cursor-pointer"
             >
               <Search className="w-4 h-4" />
-              <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-400 border border-neutral-200 dark:border-neutral-700 hidden sm:inline">
+              <span className="text-xs font-mono px-1 py-0.2 rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-400 border border-neutral-200 dark:border-neutral-700 hidden sm:inline">
                 /
               </span>
             </button>
@@ -1104,13 +1103,13 @@ export function Omnibox({
 
       {/* Live Omnibox Typeahead / Autocomplete Suggestions Dropdown */}
       {!inSearch && !showDisambiguation && showSuggestions && suggestions.length > 0 && (
-        <div className="absolute left-0 right-0 sm:left-4 sm:right-4 top-full mt-2 z-50 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-xl overflow-hidden backdrop-blur-md">
-          <div className="px-4 py-2 border-b border-neutral-100 dark:border-neutral-800/80 bg-neutral-50/80 dark:bg-neutral-950/40 flex items-center justify-between text-[11px] font-mono text-neutral-400">
+        <div className="absolute left-0 right-0 sm:left-4 sm:right-4 top-full mt-2 z-50 rounded-2xl bg-card overflow-hidden">
+          <div className="px-4 py-2 border-b border-neutral-100 dark:border-neutral-800/80 bg-neutral-50/80 dark:bg-neutral-950/40 flex items-center justify-between text-xs font-mono text-neutral-400">
             <span className="flex items-center gap-1.5 font-medium">
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
               <span>Entity Suggestions</span>
             </span>
-            <span className="text-[10px]">↑↓ to pick • Enter captures typed query</span>
+            <span className="text-xs">↑↓ to pick • Enter captures typed query</span>
           </div>
 
           <div className="max-h-[min(20rem,50dvh)] overflow-y-auto overscroll-contain divide-y divide-neutral-100 dark:divide-neutral-800/60">
@@ -1147,7 +1146,7 @@ export function Omnibox({
                         <span className="font-semibold text-sm truncate">
                           {sug.title}
                         </span>
-                        <span className="text-[9px] font-mono uppercase font-bold tracking-wider px-1.5 py-0.5 rounded border bg-neutral-100 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300">
+                        <span className="text-xs font-mono uppercase font-bold tracking-wider px-1.5 py-0.5 rounded border bg-neutral-100 dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300">
                           {sug.badgeLabel}
                         </span>
                       </div>
@@ -1159,15 +1158,15 @@ export function Omnibox({
 
                   <div className="shrink-0 flex items-center gap-2">
                     {sug.isExistingSave ? (
-                      <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 rounded-full border border-amber-200/60 dark:border-amber-800/60">
+                      <span className="text-xs font-medium text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 rounded-full border border-amber-200/60 dark:border-amber-800/60">
                         In saves
                       </span>
                     ) : isSelected ? (
-                      <span className="text-[10px] font-mono font-medium text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-300/60 dark:border-amber-700/60">
+                      <span className="text-xs font-mono font-medium text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 rounded-full border border-amber-300/60 dark:border-amber-700/60">
                         ↵ Capture this
                       </span>
                     ) : (
-                      <span className="text-[10px] font-medium text-neutral-400 dark:text-neutral-500 hidden sm:inline">
+                      <span className="text-xs font-medium text-neutral-400 dark:text-neutral-500 hidden sm:inline">
                         1-tap capture →
                       </span>
                     )}
@@ -1201,7 +1200,7 @@ export function Omnibox({
                 </div>
               </div>
               <div className="shrink-0 flex items-center gap-1.5">
-                <kbd className="px-2 py-0.5 text-[10px] font-mono font-medium rounded bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 border border-neutral-200 dark:border-neutral-700 shadow-2xs">
+                <kbd className="px-2 py-0.5 text-xs font-mono font-medium rounded bg-secondary text-muted-foreground">
                   ⌘/⌥+Enter
                 </kbd>
               </div>
@@ -1209,7 +1208,7 @@ export function Omnibox({
           </div>
 
           {/* Dropdown footer bar */}
-          <div className="px-4 py-2 border-t border-neutral-100 dark:border-neutral-800/80 bg-neutral-50/80 dark:bg-neutral-950/60 flex items-center justify-between text-[11px] font-mono text-neutral-500 dark:text-neutral-400">
+          <div className="px-4 py-2 border-t border-neutral-100 dark:border-neutral-800/80 bg-neutral-50/80 dark:bg-neutral-950/60 flex items-center justify-between text-xs font-mono text-neutral-500 dark:text-neutral-400">
             <div className="flex items-center gap-2 flex-wrap">
               <span><kbd className="font-semibold text-neutral-700 dark:text-neutral-300">↵</kbd> Smart capture</span>
               <span>•</span>
@@ -1227,13 +1226,13 @@ export function Omnibox({
 
       {/* 1-Tap Candidate Disambiguation Dropdown */}
       {showDisambiguation && intentPreview?.ambiguousCandidates && (
-        <div className="absolute left-0 right-0 sm:left-4 sm:right-4 top-full mt-2 z-50 rounded-2xl bg-white dark:bg-neutral-900 border border-amber-300 dark:border-amber-800 shadow-xl overflow-hidden backdrop-blur-md">
+        <div className="absolute left-0 right-0 sm:left-4 sm:right-4 top-full mt-2 z-50 rounded-2xl bg-card overflow-hidden">
           <div className="px-4 py-2.5 border-b border-neutral-100 dark:border-neutral-800/80 bg-amber-50/70 dark:bg-amber-950/40 flex items-center justify-between text-xs text-amber-800 dark:text-amber-300">
             <span className="flex items-center gap-1.5 font-medium">
               <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
               Multiple matching cards found in your vault. Which card would you like to update?
             </span>
-            <span className="text-[11px] text-neutral-400">
+            <span className="text-xs text-neutral-400">
               Shift+Enter to add new
             </span>
           </div>
@@ -1284,13 +1283,13 @@ export function Omnibox({
 
       {/* Semantic Search Results Dropdown */}
       {inSearch && showSearchDropdown && searchQuery.length > 0 && (
-        <div className="absolute left-0 right-0 sm:left-4 sm:right-4 top-full mt-2 z-50 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-xl overflow-hidden backdrop-blur-md">
+        <div className="absolute left-0 right-0 sm:left-4 sm:right-4 top-full mt-2 z-50 rounded-2xl bg-card overflow-hidden">
           <div className="px-4 py-2.5 border-b border-neutral-100 dark:border-neutral-800/80 bg-neutral-50/70 dark:bg-neutral-900/70 flex items-center justify-between text-xs text-neutral-500">
             <span className="flex items-center gap-1.5 font-medium">
               <Compass className="w-3.5 h-3.5 text-purple-500" />
               {v2SearchMeta ? "Semantic Item Search" : "Semantic Taste Graph Retrieval"}
             </span>
-            <span className="text-[11px] text-neutral-400">
+            <span className="text-xs text-neutral-400">
               {v2SearchMeta
                 ? v2SearchMeta.mode === "hybrid"
                   ? "Hybrid Semantic"
@@ -1314,7 +1313,7 @@ export function Omnibox({
                 <div>
                   {v2SearchMeta.directMatches.length > 0 && (
                     <div>
-                      <div className="px-3.5 py-1.5 text-[10px] font-mono uppercase tracking-wider text-neutral-400 bg-neutral-50/50 dark:bg-neutral-900/50 border-b border-neutral-100 dark:border-neutral-800/60">
+                      <div className="px-3.5 py-1.5 text-xs font-mono uppercase tracking-wider text-neutral-400 bg-neutral-50/50 dark:bg-neutral-900/50 border-b border-neutral-100 dark:border-neutral-800/60">
                         Direct matches
                       </div>
                       <div className="divide-y divide-neutral-100 dark:divide-neutral-800/50">
@@ -1338,7 +1337,7 @@ export function Omnibox({
                                 <h4 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
                                   {item.title}
                                 </h4>
-                                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 shrink-0">
+                                <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300 shrink-0">
                                   {formatV2Stance(item.stance)}
                                 </span>
                               </div>
@@ -1351,7 +1350,7 @@ export function Omnibox({
                                 {item.reasons.slice(0, 2).map((reason) => (
                                   <span
                                     key={reason}
-                                    className="text-[10px] px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300"
+                                    className="text-xs px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300"
                                   >
                                     {reason}
                                   </span>
@@ -1366,7 +1365,7 @@ export function Omnibox({
 
                   {v2SearchMeta.relatedItems.length > 0 && (
                     <div>
-                      <div className="px-3.5 py-1.5 text-[10px] font-mono uppercase tracking-wider text-neutral-400 bg-neutral-50/50 dark:bg-neutral-900/50 border-y border-neutral-100 dark:border-neutral-800/60">
+                      <div className="px-3.5 py-1.5 text-xs font-mono uppercase tracking-wider text-neutral-400 bg-neutral-50/50 dark:bg-neutral-900/50 border-y border-neutral-100 dark:border-neutral-800/60">
                         Related in your collection
                       </div>
                       <div className="divide-y divide-neutral-100 dark:divide-neutral-800/50">
@@ -1390,7 +1389,7 @@ export function Omnibox({
                                 <h4 className="text-sm font-medium text-neutral-900 dark:text-neutral-100 truncate group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
                                   {item.title}
                                 </h4>
-                                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/40 shrink-0">
+                                <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/40 shrink-0">
                                   {formatV2RelationBadge(item.edgeType, item.reasons)}
                                 </span>
                               </div>
@@ -1432,7 +1431,7 @@ export function Omnibox({
                       <h4 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100 truncate group-hover:text-purple-600 dark:group-hover:text-purple-400 transition">
                         {item.title}
                       </h4>
-                      <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 border border-purple-200/50 dark:border-purple-800/40 shrink-0">
+                      <span className="text-xs font-mono font-medium px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 border border-purple-200/50 dark:border-purple-800/40 shrink-0">
                         {Math.round(item.score * 100)}% match
                       </span>
                     </div>
@@ -1451,7 +1450,7 @@ export function Omnibox({
 
       {/* Real-time Undo Toast */}
       {undoState && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900 shadow-2xl border border-neutral-700 dark:border-neutral-300 animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-3 rounded-2xl bg-card text-foreground animate-in fade-in slide-in-from-bottom-4 duration-200">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-600 shrink-0" />
           <span className="text-xs font-medium">
             Updated &lsquo;<strong>{undoState.title}</strong>&rsquo; inline
@@ -1473,7 +1472,7 @@ export function Omnibox({
 
       {/* Quiet Editorial Command Footer (desktop only when focused/active; zero mobile clutter) */}
       {(isFocused || inSearch || input.trim().length > 0) && (
-        <div className="hidden md:flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mt-2 px-1 text-[11px] font-mono tabular-nums text-muted-foreground">
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mt-2 px-1 text-xs font-mono tabular-nums text-muted-foreground">
           <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
@@ -1517,7 +1516,7 @@ export function Omnibox({
             )}
           </div>
 
-          <div className="flex items-center gap-2 text-[10px] text-muted-foreground shrink-0">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground shrink-0">
             <span>↵ save</span>
             <span className="opacity-40">·</span>
             <span>⇧↵ new</span>

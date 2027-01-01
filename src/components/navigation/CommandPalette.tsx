@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Compass,
   Heart,
@@ -8,45 +9,39 @@ import {
   Loader2,
   Map as MapIcon,
   Maximize2,
-  Monitor,
-  Moon,
   Plus,
   RefreshCw,
   Search,
   Settings,
-  Sun,
   X,
-  Zap,
 } from "lucide-react";
 import type { SmartList } from "@/db";
+import { MicroPebbleBadge, startAspectTransition } from "@/aspect/react";
 import { Kbd } from "@/components/ui/kbd";
 import { getBoardGlyph } from "@/components/lists/ListTabsBar";
+import { EXPERIENCE_PORTALS } from "@/components/navigation/ExperiencesDock";
 import { apiFetch } from "@/lib/apiClient";
-import {
-  applyAspectAppearance,
-  type PolarityPreference,
-} from "@/lib/theme/appearance";
 
 export interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   lists: Array<SmartList & { itemCount: number }>;
-  activeListSlug: string | null;
-  isPlacesBoard: boolean;
-  isMapViewActive: boolean;
-  onSelectList: (slug: string | null) => void;
-  onToggleWishlist: () => void;
-  onSelectSave: (saveId: string) => void;
-  onCreateBoard: () => void;
-  onSyncAll: () => void;
+  activeListSlug?: string | null;
+  isPlacesBoard?: boolean;
+  isMapViewActive?: boolean;
+  onSelectList?: (slug: string | null) => void;
+  onToggleWishlist?: () => void;
+  onSelectSave?: (saveId: string) => void;
+  onCreateBoard?: () => void;
+  onSyncAll?: () => void;
   onToggleMapView?: () => void;
   onOpenExhibition?: () => void;
-  onOpenSettings: () => void;
+  onOpenSettings?: () => void;
 }
 
 interface PaletteEntry {
   id: string;
-  section: "Boards" | "Archive Matches" | "Actions";
+  section: "Rooms" | "Boards" | "Archive Matches" | "Actions";
   label: string;
   subtitle?: string;
   count?: number;
@@ -62,13 +57,22 @@ interface RemoteSearchMatch {
   heroImageUrl: string | null;
 }
 
+const RETIRED_FLAT_ROOM_SLUGS = new Set([
+  "cellar",
+  "wine-cellar",
+  "books",
+  "films",
+  "music",
+  "music-digest",
+]);
+
 export function CommandPalette({
   isOpen,
   onClose,
   lists,
-  activeListSlug,
-  isPlacesBoard,
-  isMapViewActive,
+  activeListSlug = null,
+  isPlacesBoard = false,
+  isMapViewActive = false,
   onSelectList,
   onToggleWishlist,
   onSelectSave,
@@ -78,6 +82,7 @@ export function CommandPalette({
   onOpenExhibition,
   onOpenSettings,
 }: CommandPaletteProps) {
+  const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const pressedOutsideRef = useRef(false);
@@ -114,7 +119,6 @@ export function CommandPalette({
     }
   }, [isOpen]);
 
-  // Debounced live archive search for >= 2 characters
   useEffect(() => {
     if (!isOpen) return;
     const trimmed = query.trim();
@@ -137,20 +141,20 @@ export function CommandPalette({
 
         if (Array.isArray(data.directMatches) && data.directMatches.length > 0) {
           setRemoteMatches(
-            data.directMatches.slice(0, 6).map((m: any) => ({
-              saveId: m.itemId,
-              title: m.title || "Untitled",
-              subtitle: m.subtitle || m.kind || null,
-              heroImageUrl: m.heroImageUrl || null,
+            data.directMatches.slice(0, 6).map((m: Record<string, unknown>) => ({
+              saveId: String(m.itemId || ""),
+              title: String(m.title || "Untitled"),
+              subtitle: (m.subtitle as string) || (m.kind as string) || null,
+              heroImageUrl: (m.heroImageUrl as string) || null,
             }))
           );
         } else if (Array.isArray(data.results)) {
           setRemoteMatches(
-            data.results.slice(0, 6).map((r: any) => ({
-              saveId: r.saveId,
-              title: r.title || "Untitled",
-              subtitle: r.typePath || r.summary || null,
-              heroImageUrl: r.heroImageUrl || null,
+            data.results.slice(0, 6).map((r: Record<string, unknown>) => ({
+              saveId: String(r.saveId || ""),
+              title: String(r.title || "Untitled"),
+              subtitle: (r.typePath as string) || (r.summary as string) || null,
+              heroImageUrl: (r.heroImageUrl as string) || null,
             }))
           );
         } else {
@@ -170,24 +174,59 @@ export function CommandPalette({
   }, [isOpen, query]);
 
   const boardParentTitles = useMemo(() => {
-    const byId = new Map(lists.map((l) => [l.id, l.title]));
-    return byId;
+    return new Map(lists.map((l) => [l.id, l.title]));
   }, [lists]);
+
+  const navigateTo = (href: string) => {
+    onClose();
+    startAspectTransition(() => {
+      router.push(href);
+    });
+  };
 
   const entries = useMemo<PaletteEntry[]>(() => {
     const q = query.trim().toLowerCase();
     const out: PaletteEntry[] = [];
 
+    const roomEntries: PaletteEntry[] = EXPERIENCE_PORTALS.map((portal) => ({
+      id: `room:${portal.id}`,
+      section: "Rooms",
+      label: portal.label,
+      subtitle: portal.href,
+      icon: (
+        <MicroPebbleBadge
+          seed={portal.seed}
+          hex={portal.hex}
+          glyph={portal.glyph}
+          size={22}
+        />
+      ),
+      onSelect: () => navigateTo(portal.href),
+    }));
+
+    const filteredRooms = q
+      ? roomEntries.filter(
+          (e) =>
+            e.label.toLowerCase().includes(q) ||
+            (e.subtitle && e.subtitle.toLowerCase().includes(q))
+        )
+      : roomEntries;
+    out.push(...filteredRooms);
+
     const boardEntries: PaletteEntry[] = [
       {
         id: "board:stream",
         section: "Boards",
-        label: "Stream",
+        label: "Vault Stream",
         subtitle: activeListSlug === null ? "Active view" : "All saves",
         icon: <Layers className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />,
         onSelect: () => {
-          onSelectList(null);
-          onClose();
+          if (onSelectList) {
+            onSelectList(null);
+            onClose();
+          } else {
+            navigateTo("/");
+          }
         },
       },
       {
@@ -197,26 +236,36 @@ export function CommandPalette({
         subtitle: "Saved items wanted or unread/unwatched",
         icon: <Heart className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />,
         onSelect: () => {
-          onToggleWishlist();
-          onClose();
+          if (onToggleWishlist) {
+            onToggleWishlist();
+            onClose();
+          } else {
+            navigateTo("/?wishlist=1");
+          }
         },
       },
-      ...lists.map((b) => {
-        const Glyph = getBoardGlyph(b.slug);
-        const parentTitle = b.parentId ? boardParentTitles.get(b.parentId) : null;
-        return {
-          id: `board:${b.slug}`,
-          section: "Boards" as const,
-          label: parentTitle ? `${parentTitle} · ${b.title}` : b.title,
-          subtitle: b.slug,
-          count: b.itemCount,
-          icon: <Glyph className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />,
-          onSelect: () => {
-            onSelectList(b.slug);
-            onClose();
-          },
-        };
-      }),
+      ...lists
+        .filter((b) => !RETIRED_FLAT_ROOM_SLUGS.has(b.slug))
+        .map((b) => {
+          const Glyph = getBoardGlyph(b.slug);
+          const parentTitle = b.parentId ? boardParentTitles.get(b.parentId) : null;
+          return {
+            id: `board:${b.slug}`,
+            section: "Boards" as const,
+            label: parentTitle ? `${parentTitle} · ${b.title}` : b.title,
+            subtitle: b.slug,
+            count: b.itemCount,
+            icon: <Glyph className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />,
+            onSelect: () => {
+              if (onSelectList) {
+                onSelectList(b.slug);
+                onClose();
+              } else {
+                navigateTo(`/?board=${encodeURIComponent(b.slug)}`);
+              }
+            },
+          };
+        }),
     ];
 
     const filteredBoards = q
@@ -225,7 +274,7 @@ export function CommandPalette({
             e.label.toLowerCase().includes(q) ||
             (e.subtitle && e.subtitle.toLowerCase().includes(q))
         )
-      : boardEntries.slice(0, 8);
+      : boardEntries.slice(0, 6);
 
     out.push(...filteredBoards);
 
@@ -239,15 +288,14 @@ export function CommandPalette({
         icon: <Compass className="w-4 h-4 text-muted-foreground" aria-hidden="true" />,
         onSelect: () => {
           onClose();
-          onSelectSave(match.saveId);
+          if (onSelectSave) {
+            onSelectSave(match.saveId);
+          } else {
+            router.push(`/card/${match.saveId}`);
+          }
         },
       });
     }
-
-    const setTheme = (polarity: PolarityPreference) => {
-      applyAspectAppearance({ polarity });
-      onClose();
-    };
 
     const actionEntries: PaletteEntry[] = [
       ...(isPlacesBoard && onToggleMapView
@@ -273,31 +321,43 @@ export function CommandPalette({
         icon: <Settings className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />,
         onSelect: () => {
           onClose();
-          onOpenSettings();
+          if (onOpenSettings) {
+            onOpenSettings();
+          } else {
+            router.push("/settings");
+          }
         },
       },
-      {
-        id: "action:sync-all",
-        section: "Actions",
-        label: "Sync All Sources",
-        subtitle: "Closet, Purchase Hub, Chef & feeds",
-        icon: <RefreshCw className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />,
-        onSelect: () => {
-          onClose();
-          onSyncAll();
-        },
-      },
-      {
-        id: "action:new-board",
-        section: "Actions",
-        label: "Create New Board",
-        subtitle: "Add a curated collection",
-        icon: <Plus className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />,
-        onSelect: () => {
-          onClose();
-          onCreateBoard();
-        },
-      },
+      ...(onSyncAll
+        ? [
+            {
+              id: "action:sync-all",
+              section: "Actions" as const,
+              label: "Sync All Sources",
+              subtitle: "Closet, Purchase Hub, Chef & feeds",
+              icon: <RefreshCw className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />,
+              onSelect: () => {
+                onClose();
+                onSyncAll();
+              },
+            },
+          ]
+        : []),
+      ...(onCreateBoard
+        ? [
+            {
+              id: "action:new-board",
+              section: "Actions" as const,
+              label: "Create New Board",
+              subtitle: "Add a curated collection",
+              icon: <Plus className="w-4 h-4 text-[var(--brand)]" aria-hidden="true" />,
+              onSelect: () => {
+                onClose();
+                onCreateBoard();
+              },
+            },
+          ]
+        : []),
       ...(onOpenExhibition
         ? [
             {
@@ -313,34 +373,6 @@ export function CommandPalette({
             },
           ]
         : []),
-      {
-        id: "action:theme-light",
-        section: "Actions",
-        label: "Theme: Light Litho",
-        icon: <Sun className="w-4 h-4 text-muted-foreground" aria-hidden="true" />,
-        onSelect: () => setTheme("light"),
-      },
-      {
-        id: "action:theme-dark",
-        section: "Actions",
-        label: "Theme: Dark Basalt",
-        icon: <Moon className="w-4 h-4 text-muted-foreground" aria-hidden="true" />,
-        onSelect: () => setTheme("dark"),
-      },
-      {
-        id: "action:theme-neon",
-        section: "Actions",
-        label: "Theme: Neon OLED",
-        icon: <Zap className="w-4 h-4 text-muted-foreground" aria-hidden="true" />,
-        onSelect: () => setTheme("neon"),
-      },
-      {
-        id: "action:theme-system",
-        section: "Actions",
-        label: "Theme: Auto (System)",
-        icon: <Monitor className="w-4 h-4 text-muted-foreground" aria-hidden="true" />,
-        onSelect: () => setTheme("auto"),
-      },
     ];
 
     const filteredActions = q
@@ -371,6 +403,7 @@ export function CommandPalette({
     onOpenExhibition,
     onOpenSettings,
     onClose,
+    router,
   ]);
 
   useEffect(() => {
@@ -430,8 +463,8 @@ export function CommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Jump to board, saved item, or action..."
-            aria-label="Jump to board, saved item, or action"
+            placeholder="Teleport to room, board, saved item, or action..."
+            aria-label="Teleport to room, board, saved item, or action"
             className="asp-cmd-input"
           />
           {searching && <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />}
@@ -448,7 +481,7 @@ export function CommandPalette({
         <div className="asp-cmd-list max-h-[60dvh] overflow-y-auto overscroll-contain">
           {entries.length === 0 ? (
             <div className="py-10 text-center text-xs font-mono text-muted-foreground">
-              {searching ? "Searching archive..." : "No matching boards, saves, or actions."}
+              {searching ? "Searching archive..." : "No matching rooms, boards, or saves."}
             </div>
           ) : (
             entries.map((entry, idx) => {
@@ -459,7 +492,7 @@ export function CommandPalette({
               return (
                 <React.Fragment key={entry.id}>
                   {showHeader && (
-                    <div className="asp-cmd-group px-2 pt-2.5 pb-1 uppercase tracking-[0.12em]">
+                    <div className="asp-cmd-group px-2 pt-2.5 pb-1 text-xs uppercase tracking-[0.12em]">
                       {entry.section}
                     </div>
                   )}
@@ -489,7 +522,7 @@ export function CommandPalette({
                       )}
                     </div>
                     {entry.count !== undefined && (
-                      <span className="text-[11px] font-mono tabular-nums text-muted-foreground shrink-0">
+                      <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">
                         {entry.count}
                       </span>
                     )}
@@ -500,7 +533,7 @@ export function CommandPalette({
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-border flex items-center justify-between gap-2 text-[11px] font-mono text-muted-foreground">
+        <div className="px-4 py-2 border-t border-border flex items-center justify-between gap-2 text-xs font-mono text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd>

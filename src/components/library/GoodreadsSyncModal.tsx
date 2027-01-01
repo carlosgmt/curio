@@ -27,6 +27,7 @@ export interface GoodreadsSyncModalProps {
   status: GoodreadsSyncStatusInfo | null;
   onClose: () => void;
   onSynced: () => void;
+  initialTab?: "csv" | "cookie";
 }
 
 export function GoodreadsSyncModal({
@@ -34,8 +35,9 @@ export function GoodreadsSyncModal({
   status,
   onClose,
   onSynced,
+  initialTab = "csv",
 }: GoodreadsSyncModalProps) {
-  const [tab, setTab] = useState<"cookie" | "csv">("cookie");
+  const [tab, setTab] = useState<"cookie" | "csv">(initialTab);
   const [goodreadsUserId, setGoodreadsUserId] = useState("");
   const [cookie, setCookie] = useState("");
   const [csvText, setCsvText] = useState("");
@@ -46,12 +48,13 @@ export function GoodreadsSyncModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    setTab(initialTab);
     setErrorMsg(null);
     setResultMsg(null);
     if (status?.goodreadsUserId) {
       setGoodreadsUserId(status.goodreadsUserId);
     }
-  }, [isOpen, status]);
+  }, [isOpen, status, initialTab]);
 
   if (!isOpen) return null;
 
@@ -146,16 +149,16 @@ export function GoodreadsSyncModal({
   const isExpired = status?.authStatus === "expired";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
-      <div className="relative w-full max-w-xl rounded-3xl bg-card border border-border p-6 shadow-2xl flex flex-col max-h-[90vh]">
-        <div className="flex items-center justify-between pb-4 border-b border-border">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/85">
+      <div className="relative w-full max-w-xl rounded-3xl bg-[var(--sys-low-wash,var(--card))] border border-[var(--sys-hairline,var(--border))] p-6 flex flex-col max-h-[90vh]">
+        <div className="flex items-center justify-between pb-4 border-b border-[var(--sys-hairline,var(--border))]">
           <div>
-            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-              Goodreads Auto-Sync &amp; Shelf Tags
-            </span>
             <h2 className="font-serif-editorial text-2xl font-medium text-foreground">
               Sync Goodreads Library
             </h2>
+            <p className="text-xs font-mono text-muted-foreground mt-0.5">
+              CSV export import &amp; shelf tags
+            </p>
           </div>
           <button
             type="button"
@@ -167,21 +170,7 @@ export function GoodreadsSyncModal({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 pt-4 pb-3 border-b border-border">
-          <button
-            type="button"
-            onClick={() => {
-              setTab("cookie");
-              setErrorMsg(null);
-            }}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-mono transition-colors cursor-pointer ${
-              tab === "cookie"
-                ? "bg-foreground text-background"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted"
-            }`}
-          >
-            Auto-Sync (Cookie)
-          </button>
+        <div className="flex items-center gap-2 pt-4 pb-3 border-b border-[var(--sys-hairline,var(--border))]">
           <button
             type="button"
             onClick={() => {
@@ -190,28 +179,77 @@ export function GoodreadsSyncModal({
             }}
             className={`px-3.5 py-1.5 rounded-full text-xs font-mono transition-colors cursor-pointer ${
               tab === "csv"
-                ? "bg-foreground text-background"
+                ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
                 : "text-muted-foreground hover:text-foreground hover:bg-muted"
             }`}
           >
             Import CSV Export
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab("cookie");
+              setErrorMsg(null);
+            }}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-mono transition-colors cursor-pointer ${
+              tab === "cookie"
+                ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted"
+            }`}
+          >
+            Auto-Sync (Cookie)
+          </button>
         </div>
 
         <div className="py-4 space-y-4 overflow-y-auto flex-1">
-          {tab === "cookie" ? (
+          {tab === "csv" ? (
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-2xl bg-[var(--sys-base-wash,var(--secondary))] text-xs space-y-1.5">
+                <p className="font-medium text-foreground">
+                  Step-by-step CSV Export (works on iPad &amp; Desktop)
+                </p>
+                <ol className="space-y-1 list-decimal list-inside text-muted-foreground leading-relaxed">
+                  <li>
+                    Open <span className="font-mono text-foreground">goodreads.com/review/import</span> while signed in.
+                  </li>
+                  <li>
+                    Click <span className="font-medium text-foreground">Export Library</span> at the top and wait a few seconds for the download link.
+                  </li>
+                  <li>
+                    Upload <span className="font-mono text-foreground">goodreads_library_export.csv</span> below — Curio imports ratings, reviews, dates, and all custom shelf tags, and merges with your owned books.
+                  </li>
+                </ol>
+              </div>
+
+              <label className="flex flex-col items-center justify-center p-6 border border-dashed border-[var(--sys-hairline,var(--border))] rounded-2xl bg-[var(--sys-base-wash,var(--muted))] hover:bg-muted/60 cursor-pointer transition-colors text-center">
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <Upload className="w-7 h-7 text-muted-foreground mb-2" />
+                <span className="text-xs font-mono font-medium text-foreground">
+                  {fileName || "Select goodreads_library_export.csv"}
+                </span>
+                <span className="text-xs font-mono text-muted-foreground mt-1">
+                  Preserves Bookshelves as tags &amp; merges with owned books
+                </span>
+              </label>
+            </div>
+          ) : (
             <form id="goodreads-cookie-form" onSubmit={handleCookieSync} className="space-y-4">
-              <div className="p-3.5 rounded-2xl bg-secondary/60 border border-border text-xs space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-[var(--sys-base-wash,var(--secondary))] text-xs space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium text-foreground">
                     Authenticated Shelf Sync
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full font-mono text-[10px] uppercase tracking-wider ${
+                    className={`px-2 py-0.5 rounded-full font-mono text-xs uppercase tracking-wider ${
                       isExpired
-                        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                        ? "bg-[var(--brand-soft)] text-[var(--brand)]"
                         : status?.configured
-                        ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                        ? "bg-muted text-foreground"
                         : "bg-muted text-muted-foreground"
                     }`}
                   >
@@ -229,14 +267,14 @@ export function GoodreadsSyncModal({
                   <span className="font-mono text-foreground">to-read</span>, reviews, ratings, and all custom shelf tags.
                 </p>
                 {status?.lastSyncedAt && (
-                  <p className="font-mono text-[10px] text-muted-foreground">
+                  <p className="font-mono text-xs text-muted-foreground">
                     Last synced: {new Date(status.lastSyncedAt).toLocaleString()}
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block font-mono text-[11px] uppercase tracking-wider text-muted-foreground mb-1.5">
+                <label className="block font-mono text-xs uppercase tracking-wider text-muted-foreground mb-1.5">
                   Goodreads User ID or Profile URL
                 </label>
                 <input
@@ -244,13 +282,13 @@ export function GoodreadsSyncModal({
                   value={goodreadsUserId}
                   onChange={(e) => setGoodreadsUserId(e.target.value)}
                   placeholder="e.g. 12345678 or https://www.goodreads.com/user/show/12345678"
-                  className="w-full px-3.5 py-2 rounded-xl border border-border bg-background text-xs font-mono focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3.5 py-2 rounded-xl border border-[var(--sys-hairline,var(--border))] bg-background text-xs font-mono focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <label className="font-mono text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                     <KeyRound className="w-3.5 h-3.5" />
                     <span>Session Cookie</span>
                   </label>
@@ -258,7 +296,7 @@ export function GoodreadsSyncModal({
                     <button
                       type="button"
                       onClick={handleDisconnect}
-                      className="inline-flex items-center gap-1 font-mono text-[10px] text-muted-foreground hover:text-destructive cursor-pointer"
+                      className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground hover:text-destructive cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                       Clear saved cookie
@@ -275,13 +313,13 @@ export function GoodreadsSyncModal({
                       : "Paste Cookie header from goodreads.com request..."
                   }
                   autoComplete="off"
-                  className="w-full px-3.5 py-2 rounded-xl border border-border bg-background text-xs font-mono focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3.5 py-2 rounded-xl border border-[var(--sys-hairline,var(--border))] bg-background text-xs font-mono focus:outline-none focus:ring-2 focus:ring-ring"
                 />
-                <p className="mt-2 text-[11px] text-muted-foreground">
+                <p className="mt-2 text-xs text-muted-foreground">
                   Stored locally in <span className="font-mono text-foreground">0600</span> storage on mini and never returned to the browser.
                 </p>
-                <details className="mt-2.5 rounded-xl border border-border bg-secondary/40 p-3 text-[11px] text-muted-foreground">
-                  <summary className="cursor-pointer font-mono text-[11px] font-medium text-foreground select-none">
+                <details className="mt-2.5 rounded-xl bg-[var(--sys-base-wash,var(--secondary))] p-3 text-xs text-muted-foreground">
+                  <summary className="cursor-pointer font-mono text-xs font-medium text-foreground select-none">
                     Step-by-step: How to get your Goodreads User ID &amp; Session Cookie
                   </summary>
                   <ol className="mt-2.5 space-y-2 list-decimal list-inside leading-relaxed">
@@ -306,65 +344,30 @@ export function GoodreadsSyncModal({
                     </li>
                     <li>
                       <span className="font-medium text-foreground">On iPad / Mobile?</span> Use the{" "}
-                      <span className="font-medium text-foreground">Import CSV Export</span> tab instead, or paste the cookie once from your Mac — Curio&apos;s 2-hour background sync on mini will reuse it automatically until it expires.
+                      <span className="font-medium text-foreground">Import CSV Export</span> tab instead, or paste the cookie once from your Mac — Curio&apos;s scheduled sync on mini will reuse it automatically until it expires.
                     </li>
                   </ol>
                 </details>
               </div>
             </form>
-          ) : (
-            <div className="space-y-4">
-              <div className="p-3.5 rounded-2xl bg-secondary/60 border border-border text-xs space-y-1.5">
-                <p className="font-medium text-foreground">
-                  Step-by-step CSV Export (works on iPad &amp; Desktop)
-                </p>
-                <ol className="space-y-1 list-decimal list-inside text-muted-foreground leading-relaxed">
-                  <li>
-                    Open <span className="font-mono text-foreground">goodreads.com/review/import</span> while signed in.
-                  </li>
-                  <li>
-                    Click <span className="font-medium text-foreground">Export Library</span> at the top and wait a few seconds for the download link.
-                  </li>
-                  <li>
-                    Upload <span className="font-mono text-foreground">goodreads_library_export.csv</span> below — Curio imports ratings, reviews, dates, and all custom shelf tags, and merges with your owned books.
-                  </li>
-                </ol>
-              </div>
-
-              <label className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-border rounded-2xl bg-muted/20 hover:bg-muted/40 cursor-pointer transition-colors text-center">
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
-                <Upload className="w-7 h-7 text-muted-foreground mb-2" />
-                <span className="text-xs font-mono font-medium text-foreground">
-                  {fileName || "Select goodreads_library_export.csv"}
-                </span>
-                <span className="text-[11px] font-mono text-muted-foreground mt-1">
-                  Preserves Bookshelves as tags &amp; merges with owned books
-                </span>
-              </label>
-            </div>
           )}
 
           {resultMsg && (
-            <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs font-mono flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="p-3 rounded-xl bg-[var(--brand-soft)] text-foreground text-xs font-mono flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[var(--brand)]" />
               <span>{resultMsg}</span>
             </div>
           )}
 
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-mono flex items-start gap-2">
+            <div className="p-3 rounded-xl bg-destructive/10 text-destructive text-xs font-mono flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
           )}
         </div>
 
-        <div className="pt-4 border-t border-border flex items-center justify-end gap-2">
+        <div className="pt-4 border-t border-[var(--sys-hairline,var(--border))] flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
@@ -377,7 +380,7 @@ export function GoodreadsSyncModal({
               type="submit"
               form="goodreads-cookie-form"
               disabled={isSyncing || (!goodreadsUserId.trim() && !status?.goodreadsUserId)}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-foreground text-background text-xs font-mono font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >
               {isSyncing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -391,7 +394,7 @@ export function GoodreadsSyncModal({
               type="button"
               onClick={handleCsvSync}
               disabled={isSyncing || !csvText.trim()}
-              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-foreground text-background text-xs font-mono font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono font-medium hover:opacity-90 disabled:opacity-50 cursor-pointer"
             >
               {isSyncing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{isSyncing ? "Importing..." : "Import CSV"}</span>

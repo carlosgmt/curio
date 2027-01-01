@@ -19,11 +19,46 @@
   ],
   "shortcuts": [
     {
+      "name": "Wine Cellar",
+      "short_name": "Cellar",
+      "description": "Personal wine cellar, aging horizons & bottle log",
+      "url": "/curio/cellar",
+      "icons": [{ "src": "/curio/cellar-icon-192.png", "sizes": "192x192" }]
+    },
+    {
       "name": "M said — Voice Quote",
       "short_name": "M said",
       "description": "Record a Matilda quote with voice, date, age & GPS",
       "url": "/curio/m-said/capture?autostart=1",
       "icons": [{ "src": "/curio/m-said-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Books — Library",
+      "short_name": "Library",
+      "description": "Personal 3D library, reading shelves & book notes",
+      "url": "/curio/library",
+      "icons": [{ "src": "/curio/library-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Places Map",
+      "short_name": "Places",
+      "description": "Saved restaurants, cafes, architecture & travel pins",
+      "url": "/curio/?board=places&view=map",
+      "icons": [{ "src": "/curio/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Films — Cinema",
+      "short_name": "Cinema",
+      "description": "Personal cinema watchlist, ratings & Letterboxd log",
+      "url": "/curio/cinema",
+      "icons": [{ "src": "/curio/cinema-icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Music Digest",
+      "short_name": "Music",
+      "description": "Personal listening profile, discovery picks & live concerts",
+      "url": "/curio/music",
+      "icons": [{ "src": "/curio/music-icon-192.png", "sizes": "192x192" }]
     }
   ],
   "share_target": {

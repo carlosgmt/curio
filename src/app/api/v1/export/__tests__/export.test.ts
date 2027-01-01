@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as exportGet } from "../route";
-import { POST as ytMusicPost } from "../yt-music/route";
 import { GET as mymapsGet } from "../mymaps-kml/route";
 import { POST as clonePost } from "../../lists/[slug]/clone/route";
 import { db, users, smartLists, listItems, userSaves, globalEntities } from "@/db";
@@ -73,71 +72,6 @@ describe("Symmetric Data Export & External Ecosystem Connectors (Phase 7 / FR-4.
     expect(zipRes.headers.get("Content-Disposition")).toContain("curio-backup-");
     const zipBuffer = await zipRes.arrayBuffer();
     expect(zipBuffer.byteLength).toBeGreaterThan(100);
-  });
-
-  it("POST /api/v1/export/yt-music exports audio items to YouTube Music playlist payload", async () => {
-    const timestamp = Date.now();
-
-    const [user] = await db
-      .insert(users)
-      .values({
-        email: `yt-curator-${timestamp}@curio.local`,
-        username: `yt_curator_${timestamp}`,
-      })
-      .returning();
-
-    const [board] = await db
-      .insert(smartLists)
-      .values({
-        userId: user.id,
-        title: "Late Night Vinyl Sessions",
-        slug: `late-night-vinyl-${timestamp}`,
-      })
-      .returning();
-
-    const [vinylEntity] = await db
-      .insert(globalEntities)
-      .values({
-        urlHash: `hash_yt_${timestamp}`,
-        entityKey: `key_yt_${timestamp}`,
-        canonicalUrl: "https://open.spotify.com/album/30Rhn9W6s153J9t6wB4rGk",
-        coreType: "VINYL",
-        title: "A Love Supreme",
-        brandOrCreator: "John Coltrane",
-        coreStructuredData: {},
-      })
-      .returning();
-
-    const [save] = await db
-      .insert(userSaves)
-      .values({
-        userId: user.id,
-        entityId: vinylEntity.id,
-      })
-      .returning();
-
-    await db.insert(listItems).values({
-      listId: board.id,
-      saveId: save.id,
-      positionIndex: 0,
-    });
-
-    const req = new NextRequest("http://localhost:3000/api/v1/export/yt-music", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ boardId: board.id }),
-    });
-
-    const res = await ytMusicPost(req);
-    expect(res.status).toBe(200);
-
-    const data = await res.json();
-    expect(data.success).toBe(true);
-    expect(data.trackCount).toBe(1);
-    expect(data.tracks[0].title).toBe("A Love Supreme");
-    expect(data.tracks[0].artist).toBe("John Coltrane");
-    expect(data.tracks[0].searchQuery).toBe("John Coltrane - A Love Supreme");
-    expect(data.playlistUrl).toContain("https://music.youtube.com/playlist?list=");
   });
 
   it("GET /api/v1/export/mymaps-kml generates KML & GeoJSON spatial collections", async () => {

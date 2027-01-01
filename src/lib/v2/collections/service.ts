@@ -26,6 +26,7 @@ export interface CollectionRow {
   slug: string;
   description: string | null;
   default_layout: string | null;
+  is_pinned?: number;
   visibility: Visibility;
   is_paywalled: number;
   access_price_cents: number | null;
@@ -73,8 +74,11 @@ export interface CollectionMembershipSummary {
   slug: string;
   parentId: string | null;
   positionIndex: number;
+  isPinned?: boolean;
   visibility: Visibility;
   itemCount: number;
+  directItemCount?: number;
+  rolledUpItemCount?: number;
   hasQuerySpec: boolean;
   isMember: boolean;
   isManualMember: boolean;
@@ -116,6 +120,8 @@ export interface CollectionWithSections {
   } | null;
   isOwner: boolean;
   itemCount: number;
+  directItemCount?: number;
+  rolledUpItemCount?: number;
   sections: CollectionSectionGroup[];
   ancestors: Array<{ id: string; title: string; slug: string }>;
   children: CollectionChildSummary[];
@@ -143,22 +149,88 @@ export function generateUniqueCollectionSlug(
   return candidate;
 }
 
+export interface CollectionCountEntry {
+  directItemCount: number;
+  rolledUpItemCount: number;
+}
+
+export function computeOwnerCollectionCounts(
+  db: Database.Database,
+  ownerId: string
+): Map<string, CollectionCountEntry> {
+  const cols = getUserCollections(db, ownerId);
+  const directSets = new Map<string, Set<string>>();
+  const childrenByParent = new Map<string, CollectionRow[]>();
+  const staleUpdates: Array<{ id: string; count: number }> = [];
+
+  for (const col of cols) {
+    const members = resolveCollectionItemIds(db, col.id);
+    const set = new Set<string>(members.map((m) => m.itemId));
+    directSets.set(col.id, set);
+    if (col.cached_item_count !== set.size) {
+      staleUpdates.push({ id: col.id, count: set.size });
+    }
+    if (col.parent_id) {
+      const siblings = childrenByParent.get(col.parent_id) ?? [];
+      siblings.push(col);
+      childrenByParent.set(col.parent_id, siblings);
+    }
+  }
+
+  if (!db.readonly && staleUpdates.length > 0) {
+    const updateStmt = db.prepare(`UPDATE collections SET cached_item_count = ? WHERE id = ?`);
+    db.transaction(() => {
+      for (const u of staleUpdates) {
+        updateStmt.run(u.count, u.id);
+      }
+    })();
+  }
+
+  const rolledCache = new Map<string, Set<string>>();
+  const collectRolled = (colId: string, visiting: Set<string>): Set<string> => {
+    const hit = rolledCache.get(colId);
+    if (hit) return hit;
+    if (visiting.has(colId)) {
+      return new Set(directSets.get(colId) ?? []);
+    }
+    const nextVisiting = new Set(visiting);
+    nextVisiting.add(colId);
+
+    const acc = new Set<string>(directSets.get(colId) ?? []);
+    for (const child of childrenByParent.get(colId) ?? []) {
+      for (const itemId of collectRolled(child.id, nextVisiting)) {
+        acc.add(itemId);
+      }
+    }
+    rolledCache.set(colId, acc);
+    return acc;
+  };
+
+  const out = new Map<string, CollectionCountEntry>();
+  for (const col of cols) {
+    const direct = directSets.get(col.id)?.size ?? 0;
+    const rolled = collectRolled(col.id, new Set()).size;
+    out.set(col.id, {
+      directItemCount: direct,
+      rolledUpItemCount: rolled,
+    });
+  }
+  return out;
+}
+
 export function refreshCollectionItemCount(db: Database.Database, collectionId: string): number {
   const members = resolveCollectionItemIds(db, collectionId);
-  db.prepare(`UPDATE collections SET cached_item_count = ? WHERE id = ?`).run(
-    members.length,
-    collectionId
-  );
+  if (!db.readonly) {
+    db.prepare(`UPDATE collections SET cached_item_count = ? WHERE id = ?`).run(
+      members.length,
+      collectionId
+    );
+  }
   return members.length;
 }
 
 export function refreshOwnerCollectionCounts(db: Database.Database, ownerId: string): void {
-  const cols = db
-    .prepare(`SELECT id FROM collections WHERE owner_id = ?`)
-    .all(ownerId) as Array<{ id: string }>;
-  for (const col of cols) {
-    refreshCollectionItemCount(db, col.id);
-  }
+  computeOwnerCollectionCounts(db, ownerId);
 }
 
 export function createCollection(
@@ -220,6 +292,14 @@ export function updateCollection(
     .prepare(`SELECT * FROM collections WHERE id = ? AND owner_id = ?`)
     .get(collectionId, ownerId) as CollectionRow | undefined;
   if (!existing) return null;
+
+  if (
+    existing.slug === "m-said" &&
+    ((patch.visibility !== undefined && patch.visibility !== "PRIVATE") ||
+      (patch.slug !== undefined && patch.slug.trim() !== "m-said"))
+  ) {
+    throw new Error("FORBIDDEN: M said board is hard-sealed private.");
+  }
 
   if (patch.parentId !== undefined && patch.parentId !== null) {
     if (patch.parentId === collectionId) {
@@ -294,11 +374,24 @@ export function deleteCollection(
   return res.changes > 0;
 }
 
+export function ensureCollectionsIsPinnedColumn(db: Database.Database): boolean {
+  const cols = db.pragma("table_info(collections)") as Array<{ name: string }>;
+  const hasCol = cols.some((c) => c.name === "is_pinned");
+  if (hasCol) return true;
+  if (db.readonly) return false;
+  db.exec(`ALTER TABLE collections ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0`);
+  return true;
+}
+
 export function getUserCollections(db: Database.Database, ownerId: string): CollectionRow[] {
+  const hasPinned = (db.pragma("table_info(collections)") as Array<{ name: string }>).some(
+    (c) => c.name === "is_pinned"
+  );
+  const orderSql = hasPinned
+    ? `ORDER BY is_pinned DESC, position_index ASC, created_at ASC`
+    : `ORDER BY position_index ASC, created_at ASC`;
   return db
-    .prepare(
-      `SELECT * FROM collections WHERE owner_id = ? ORDER BY position_index ASC, created_at ASC`
-    )
+    .prepare(`SELECT * FROM collections WHERE owner_id = ? ${orderSql}`)
     .all(ownerId) as CollectionRow[];
 }
 
@@ -322,15 +415,50 @@ export function getCollectionTree(db: Database.Database, ownerId: string): Colle
 export function reorderCollections(
   db: Database.Database,
   ownerId: string,
-  updates: Array<{ id: string; parentId: string | null; positionIndex: number }>
+  updates: Array<{
+    id: string;
+    parentId?: string | null;
+    positionIndex: number;
+    isPinned?: boolean;
+  }>
 ): void {
-  const stmt = db.prepare(
+  const hasPinned = ensureCollectionsIsPinnedColumn(db);
+  const withParentAndPin = hasPinned
+    ? db.prepare(
+        `UPDATE collections
+         SET parent_id = ?, position_index = ?, is_pinned = ?, updated_at = datetime('now')
+         WHERE id = ? AND owner_id = ?`
+      )
+    : null;
+  const withParentOnly = db.prepare(
     `UPDATE collections SET parent_id = ?, position_index = ?, updated_at = datetime('now')
      WHERE id = ? AND owner_id = ?`
   );
+  const withPinOnly = hasPinned
+    ? db.prepare(
+        `UPDATE collections
+         SET position_index = ?, is_pinned = ?, updated_at = datetime('now')
+         WHERE id = ? AND owner_id = ?`
+      )
+    : null;
+  const posOnly = db.prepare(
+    `UPDATE collections SET position_index = ?, updated_at = datetime('now')
+     WHERE id = ? AND owner_id = ?`
+  );
+
   db.transaction(() => {
     for (const u of updates) {
-      stmt.run(u.parentId, u.positionIndex, u.id, ownerId);
+      const hasParentKey = u.parentId !== undefined;
+      const hasPinKey = typeof u.isPinned === "boolean" && hasPinned;
+      if (hasParentKey && hasPinKey && withParentAndPin) {
+        withParentAndPin.run(u.parentId ?? null, u.positionIndex, u.isPinned ? 1 : 0, u.id, ownerId);
+      } else if (hasParentKey) {
+        withParentOnly.run(u.parentId ?? null, u.positionIndex, u.id, ownerId);
+      } else if (hasPinKey && withPinOnly) {
+        withPinOnly.run(u.positionIndex, u.isPinned ? 1 : 0, u.id, ownerId);
+      } else {
+        posOnly.run(u.positionIndex, u.id, ownerId);
+      }
     }
   })();
 }
@@ -471,6 +599,7 @@ export function getItemCollectionMemberships(
   itemId: string
 ): CollectionMembershipSummary[] {
   const cols = getUserCollections(db, ownerId);
+  const countsMap = computeOwnerCollectionCounts(db, ownerId);
   const ciRows = db
     .prepare(`SELECT collection_id, membership_mode FROM collection_items WHERE item_id = ?`)
     .all(itemId) as Array<{ collection_id: string; membership_mode: string }>;
@@ -491,14 +620,21 @@ export function getItemCollectionMemberships(
       isDynamicMatched = Boolean(hit);
     }
 
+    const counts = countsMap.get(col.id);
+    const directItemCount = counts?.directItemCount ?? col.cached_item_count;
+    const rolledUpItemCount = counts?.rolledUpItemCount ?? directItemCount;
+
     return {
       id: col.id,
       title: col.title,
       slug: col.slug,
       parentId: col.parent_id,
       positionIndex: col.position_index,
+      isPinned: col.is_pinned === 1,
       visibility: col.visibility,
-      itemCount: col.cached_item_count,
+      itemCount: rolledUpItemCount,
+      directItemCount,
+      rolledUpItemCount,
       hasQuerySpec: Boolean(col.query_spec_json),
       isMember: isManualMember || (isDynamicMatched && !isExcluded),
       isManualMember,
@@ -681,8 +817,15 @@ export function getCollectionBySlugWithItems(
   }
 
   const sections = buildCollectionSections(db, collection, isOwner);
-  const itemCount = sections.reduce((acc, s) => acc + s.items.length, 0);
+  const directItemCount = sections.reduce((acc, s) => acc + s.items.length, 0);
   const ancestors = getCollectionAncestors(db, collection, isOwner);
+  const uniqueVisibleIds = new Set<string>();
+  for (const sec of sections) {
+    for (const entry of sec.items) {
+      const id = entry.item?.id ?? entry.publicItem?.id;
+      if (id) uniqueVisibleIds.add(id);
+    }
+  }
 
   const children: CollectionChildSummary[] = [];
   if (includeNestedChildren) {
@@ -696,12 +839,23 @@ export function getCollectionBySlugWithItems(
     for (const child of childRows) {
       if (!isOwner && child.visibility === "PRIVATE") continue;
       if (!isOwner && child.is_paywalled === 1) continue;
+      const childSections = buildCollectionSections(db, child, isOwner);
+      for (const sec of childSections) {
+        for (const entry of sec.items) {
+          const id = entry.item?.id ?? entry.publicItem?.id;
+          if (id) uniqueVisibleIds.add(id);
+        }
+      }
+      const childCount = childSections.reduce((acc, s) => acc + s.items.length, 0);
       children.push({
         ...child,
-        sections: buildCollectionSections(db, child, isOwner),
+        cached_item_count: childCount,
+        sections: childSections,
       });
     }
   }
+
+  const rolledUpItemCount = uniqueVisibleIds.size;
 
   return {
     collection,
@@ -715,7 +869,9 @@ export function getCollectionBySlugWithItems(
         }
       : null,
     isOwner,
-    itemCount,
+    itemCount: rolledUpItemCount,
+    directItemCount,
+    rolledUpItemCount,
     sections,
     ancestors,
     children,

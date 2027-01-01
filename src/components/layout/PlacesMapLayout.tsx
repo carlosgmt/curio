@@ -160,11 +160,17 @@ function buildMapsHref(card: CardData, coords: PlaceCoordinate): string {
 
 export interface PlacesMapLayoutProps {
   items: CardData[];
+  focusItemId?: string | null;
   onOpenObject?: (card: CardData) => void;
 }
 
-export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
+export function PlacesMapLayout({
+  items,
+  focusItemId,
+  onOpenObject,
+}: PlacesMapLayoutProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const focusedPinRef = useRef<string | null>(null);
   const [stageSize, setStageSize] = useState({ width: 960, height: 560 });
   const [isDark, setIsDark] = useState(false);
 
@@ -258,6 +264,25 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mappedSignature]);
+
+  // Auto-focus target place pin when arriving via /?board=places&view=map&item=<id>
+  useEffect(() => {
+    if (mapped.length === 0) return;
+    const urlItem =
+      focusItemId ||
+      (typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("item")?.trim() || null
+        : null);
+    if (!urlItem || focusedPinRef.current === urlItem) return;
+    const hit = mapped.find(
+      (m) => m.card.save.id === urlItem || m.card.entity?.id === urlItem
+    );
+    if (!hit) return;
+    focusedPinRef.current = urlItem;
+    setActiveCity(null);
+    setSelectedSaveId(hit.card.save.id);
+    setViewport({ lat: hit.coords.lat, lng: hit.coords.lng, zoom: 14 });
+  }, [mapped, focusItemId]);
 
   const centerTile = useMemo(
     () => latLonToTile(viewport.lat, viewport.lng, viewport.zoom),
@@ -401,7 +426,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
             }`}
           >
             <span>All Cities</span>
-            <span className="text-[10px] tabular-nums opacity-80">{mapped.length}</span>
+            <span className="text-xs tabular-nums opacity-80">{mapped.length}</span>
           </button>
           {cityBuckets.map((bucket) => {
             const active = activeCity?.toLowerCase() === bucket.city.toLowerCase();
@@ -410,14 +435,14 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
                 key={bucket.city}
                 type="button"
                 onClick={() => setActiveCity(active ? null : bucket.city)}
-                className={`inline-flex items-baseline gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer shrink-0 ${
+                className={`inline-flex items-baseline gap-1.5 px-3 py-1 rounded-[14px] text-xs font-mono transition-colors cursor-pointer shrink-0 ${
                   active
-                    ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                    : "bg-card border-border text-muted-foreground hover:text-foreground"
+                    ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                    : "bg-secondary text-muted-foreground hover:text-foreground"
                 }`}
               >
                 <span>{bucket.city}</span>
-                <span className="text-[10px] tabular-nums opacity-80">{bucket.count}</span>
+                <span className="text-xs tabular-nums opacity-80">{bucket.count}</span>
               </button>
             );
           })}
@@ -430,7 +455,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
-        className={`relative w-full h-[500px] sm:h-[580px] rounded-2xl overflow-hidden border border-[var(--gallery-hairline)] bg-secondary shadow-rest select-none touch-none ${
+        className={`relative w-full h-[500px] sm:h-[580px] rounded-2xl overflow-hidden border border-[var(--gallery-hairline)] bg-secondary select-none touch-none ${
           isDragging ? "cursor-grabbing" : "cursor-grab"
         }`}
       >
@@ -461,7 +486,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
         </div>
 
         {/* Top-Left Summary Pill */}
-        <div className="absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card/90 backdrop-blur-md border border-border text-[11px] font-mono tabular-nums text-foreground shadow-sm">
+        <div className="absolute top-3 left-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[14px] bg-card border border-border text-xs font-mono tabular-nums text-foreground">
           <Compass className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
           <span>
             {visibleMapped.length} of {items.length} places mapped
@@ -470,7 +495,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
 
         {/* Top-Right Map Controls */}
         <div className="absolute top-3 right-3 z-20 flex flex-col gap-1.5">
-          <div className="flex flex-col rounded-xl bg-card/90 backdrop-blur-md border border-border shadow-sm overflow-hidden">
+          <div className="flex flex-col rounded-xl bg-card border border-border overflow-hidden">
             <button
               type="button"
               onClick={() => handleZoomDelta(1)}
@@ -496,7 +521,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
               onClick={handleFitAll}
               aria-label="Fit all mapped places"
               title="Fit all places"
-              className="p-2 rounded-xl bg-card/90 backdrop-blur-md border border-border text-foreground hover:bg-secondary shadow-sm transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-card border border-border text-foreground hover:bg-secondary transition-colors cursor-pointer"
             >
               <Crosshair className="w-4 h-4" />
             </button>
@@ -508,7 +533,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
               onClick={handleNearMe}
               aria-label="Center map near me"
               title="Near Me"
-              className="p-2 rounded-xl bg-card/90 backdrop-blur-md border border-border text-[var(--brand)] hover:bg-secondary shadow-sm transition-colors cursor-pointer"
+              className="p-2 rounded-xl bg-card border border-border text-[var(--brand)] hover:bg-secondary transition-colors cursor-pointer"
             >
               <LocateFixed className="w-4 h-4" />
             </button>
@@ -525,7 +550,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
             }}
             className="absolute -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-none"
           >
-            <span className="block w-3.5 h-3.5 rounded-full bg-blue-500 border-2 border-white shadow-md ring-4 ring-blue-500/25" />
+            <span className="block w-3.5 h-3.5 rounded-full bg-[var(--brand)] border-2 border-card" />
           </div>
         )}
 
@@ -549,7 +574,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
                   left: `calc(50% + ${Math.round(node.dx)}px)`,
                   top: `calc(50% + ${Math.round(node.dy)}px)`,
                 }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] border-2 border-card shadow-md text-xs font-mono tabular-nums font-medium flex items-center justify-center hover:scale-110 transition-transform cursor-pointer"
+                className="absolute -translate-x-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] border-2 border-card text-xs font-mono tabular-nums font-medium flex items-center justify-center hover:scale-110 transition-transform cursor-pointer"
               >
                 {node.count}
               </button>
@@ -583,14 +608,14 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
             >
               <span className="flex flex-col items-center">
                 {isSelected && (
-                  <span className="mb-1 px-2 py-0.5 rounded-full bg-card/95 backdrop-blur-md border border-border text-[11px] font-medium text-foreground shadow-sm max-w-[180px] truncate whitespace-nowrap">
+                  <span className="mb-1 px-2 py-0.5 rounded-[10px] bg-card border border-border text-xs font-medium text-foreground max-w-[180px] truncate whitespace-nowrap">
                     {title}
                   </span>
                 )}
                 <span
-                  className={`w-7 h-7 rounded-full flex items-center justify-center border-2 border-card shadow-md transition-colors ${
+                  className={`w-7 h-7 rounded-full flex items-center justify-center border-2 border-card transition-colors ${
                     isSelected
-                      ? "bg-[var(--brand)] text-[var(--brand-foreground)] ring-2 ring-[var(--brand)]/40"
+                      ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
                       : "bg-card text-[var(--brand)] hover:bg-[var(--brand)] hover:text-[var(--brand-foreground)]"
                   }`}
                 >
@@ -604,7 +629,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
         {/* Empty Geocoded Overlay */}
         {mapped.length === 0 && (
           <div className="absolute inset-0 z-10 flex items-center justify-center p-6 pointer-events-none">
-            <div className="pointer-events-auto max-w-sm text-center px-5 py-4 rounded-2xl bg-card/95 backdrop-blur-md border border-border shadow-md space-y-1.5">
+            <div className="pointer-events-auto max-w-sm text-center px-5 py-4 rounded-2xl bg-card border border-border space-y-1.5">
               <p className="font-serif-editorial text-lg font-medium text-foreground">
                 No coordinates archived yet
               </p>
@@ -619,7 +644,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
         {selectedEntry && (
           <div
             data-testid="places-map-selected-card"
-            className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-[380px] z-30 rounded-xl bg-card/95 backdrop-blur-md border border-border shadow-lg p-3 flex items-center gap-3"
+            className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-[380px] z-30 rounded-xl bg-card border border-border p-3 flex items-center gap-3"
           >
             {selectedEntry.card.entity?.heroImageUrl && (
               <img
@@ -644,7 +669,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
                   <button
                     type="button"
                     onClick={() => onOpenObject(selectedEntry.card)}
-                    className="px-2.5 py-1 rounded-full text-[11px] font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
+                    className="px-2.5 py-1 rounded-[10px] text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
                   >
                     Inspect
                   </button>
@@ -653,7 +678,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
                   href={buildMapsHref(selectedEntry.card, selectedEntry.coords)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border border-border text-muted-foreground hover:text-foreground transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono bg-secondary text-muted-foreground hover:text-foreground transition-colors"
                 >
                   <span>Open in Maps</span>
                   <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -665,7 +690,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
 
         {/* Tile Attribution */}
         <div className="hidden sm:block absolute bottom-2 right-3 z-20 pointer-events-none">
-          <span className="text-[9px] font-mono text-muted-foreground/80 bg-card/70 px-1.5 py-0.5 rounded">
+          <span className="text-xs font-mono text-muted-foreground/80 bg-card px-1.5 py-0.5 rounded">
             © CARTO · © OpenStreetMap
           </span>
         </div>
@@ -702,7 +727,7 @@ export function PlacesMapLayout({ items, onOpenObject }: PlacesMapLayoutProps) {
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-foreground truncate">{title}</div>
                       {sub && (
-                        <div className="text-[11px] text-muted-foreground truncate">{sub}</div>
+                        <div className="text-xs text-muted-foreground truncate">{sub}</div>
                       )}
                     </div>
                     <MapPin className="w-3.5 h-3.5 text-muted-foreground shrink-0" aria-hidden="true" />

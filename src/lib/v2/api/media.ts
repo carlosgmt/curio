@@ -116,7 +116,7 @@ export function isV2PublicBoardMediaAllowed(
       `SELECT * FROM items
        WHERE archived_at IS NULL
          AND is_encrypted = 0
-         AND NOT (kind = 'note' AND subtype = 'memo')
+         AND NOT (kind = 'note' AND subtype IN ('memo', 'child_quote'))
          AND (
            coalesce(hero_image_url, '') LIKE ?
            OR coalesce(hero_image_url, '') LIKE ?

@@ -113,9 +113,16 @@ export function verifySyncSecret(candidate: string | null | undefined): boolean 
   const trimmed = candidate.trim();
   if (!trimmed) return false;
 
-  const expected = getOrCreateSyncSecret();
-  const bufA = Buffer.from(trimmed, "utf8");
-  const bufB = Buffer.from(expected, "utf8");
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+  const envSecret = process.env.CURIO_SYNC_SECRET?.trim();
+  let expected = envSecret || "";
+  if (!expected) {
+    const secretPath = getSyncSecretPath();
+    if (!fs.existsSync(secretPath)) return false;
+    expected = fs.readFileSync(secretPath, "utf8").trim();
+    if (expected.length < 16) return false;
+  }
+
+  const hashA = crypto.createHash("sha256").update(trimmed, "utf8").digest();
+  const hashB = crypto.createHash("sha256").update(expected, "utf8").digest();
+  return crypto.timingSafeEqual(hashA, hashB);
 }

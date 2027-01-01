@@ -49,10 +49,10 @@
   --color-positive: var(--positive);
   --color-caution: var(--caution);
   --color-caution-text: var(--caution-text);
-  --font-sans: "Roboto Flex", -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-heading: "Bricolage Grotesque", "Roboto Flex", ui-sans-serif, system-ui;
-  --font-serif-editorial: "Bricolage Grotesque", "Roboto Flex", ui-sans-serif, system-ui;
+  --font-sans: var(--font-roboto-flex), "Roboto Flex", -apple-system, BlinkMacSystemFont, ui-sans-serif, system-ui;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-heading: var(--font-bricolage), "Bricolage Grotesque", var(--font-roboto-flex), "Roboto Flex", ui-sans-serif, system-ui;
+  --font-serif-editorial: var(--font-bricolage), "Bricolage Grotesque", var(--font-roboto-flex), "Roboto Flex", ui-sans-serif, system-ui;
   --radius-shell: var(--radius-2xl);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -116,6 +116,17 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  html, body {
+    font-family: var(--font-roboto-flex), "Roboto Flex", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .asp-display,
+  .asp-serif,
+  .asp-editorial-serif {
+    font-family: var(--font-bricolage), "Bricolage Grotesque", var(--font-roboto-flex), "Roboto Flex", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .asp-mono {
+    font-family: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   html {
     @apply font-sans;
@@ -489,8 +500,8 @@ body.demo-idle * {
 }
 
 .press-linen-grain {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 0.75px, transparent 0),
-                    radial-gradient(rgba(0, 0, 0, 0.08) 0.75px, transparent 0);
+  background-image: radial-gradient(color-mix(in srgb, var(--background) 10%, transparent) 0.75px, transparent 0),
+                    radial-gradient(color-mix(in srgb, var(--foreground) 8%, transparent) 0.75px, transparent 0);
   background-size: 5px 5px;
   background-position: 0 0, 2.5px 2.5px;
 }
@@ -499,5 +510,156 @@ body.demo-idle * {
   .press-slot,
   .press-slab {
     transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   Curio Aspect v8.8 Planographic Zero-CLS Command Stage & Overlay Rails
+   ========================================================================== */
+.curio-stage-tray {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .curio-stage-tray {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    height: 88px;
+    position: relative;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .curio-desktop-mode-rail {
+    display: none !important;
+  }
+}
+
+.curio-stage-layer {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 16px;
+  min-width: 0;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.curio-stage-layer[data-hidden="true"] {
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition:
+    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.curio-row-stagger {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1) 24ms,
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1) 24ms;
+}
+
+.curio-stage-layer[data-hidden="true"] .curio-row-stagger {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition-delay: 0ms;
+  transition-duration: 110ms;
+}
+
+.curio-overlay-sheet {
+  position: absolute;
+  top: 100%;
+  left: 16px;
+  right: 16px;
+  margin-top: 4px;
+  z-index: 45;
+  border-radius: 16px;
+  background: var(--sys-low-wash, var(--sys-low));
+  color: var(--sys-ink);
+  transition:
+    opacity 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.curio-room-overlay-rail {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  min-height: 88px;
+  background: var(--sys-low-wash, var(--sys-low));
+  border-bottom: 1px solid var(--sys-hairline);
+  transition:
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.curio-room-overlay-rail[data-hidden="true"] {
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition:
+    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+[data-polarity="neon"] .curio-overlay-sheet,
+[data-polarity="neon"] .curio-room-overlay-rail {
+  border: 1px solid var(--sys-hairline);
+}
+
+.asp-connected-btn {
+  transition:
+    border-radius 160ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-stage-mode="browse"] .curio-desktop-mode-rail .asp-connected-btn {
+  transition-duration: 120ms;
+}
+
+.asp-connected-btn[data-active="true"] {
+  font-variation-settings: "GRAD" calc(var(--sys-grad-base, 0) + 65);
+  border-radius: 20px;
+  background: var(--p-900-wash);
+  color: var(--p-900-ink);
+}
+
+.curio-omni-icon {
+  transition: opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .curio-stage-layer,
+  .curio-stage-layer[data-hidden="true"],
+  .curio-row-stagger,
+  .curio-stage-layer[data-hidden="true"] .curio-row-stagger,
+  .curio-overlay-sheet,
+  .curio-room-overlay-rail,
+  .curio-room-overlay-rail[data-hidden="true"] {
+    transform: none !important;
+    transition-duration: 110ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  .asp-connected-btn,
+  [data-stage-mode="browse"] .curio-desktop-mode-rail .asp-connected-btn,
+  .asp-omnibox,
+  .curio-omni-icon {
+    transform: none !important;
+    transition:
+      opacity 110ms ease,
+      background-color 110ms ease,
+      color 110ms ease !important;
   }
 }

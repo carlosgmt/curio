@@ -3,27 +3,29 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft,
   Bookmark,
   Check,
   Copy,
-  DollarSign,
   ExternalLink,
   Globe,
-  Layers,
   Loader2,
   Lock,
   LogOut,
+  Mic,
+  Puzzle,
   RefreshCw,
+  Share2,
   Shield,
   Sparkles,
 } from "lucide-react";
-import { AspectSettingsPanel, AspectThemeContext } from "@/aspect/react";
-import { compileTheme, type HarmonyMode } from "@/aspect/core-math";
-import { CurioLogo } from "@/components/layout/CurioLogo";
-import { AffiliateSettingsModal } from "@/components/commerce/AffiliateSettingsModal";
+import { AspectSettingsPanel } from "@/aspect/react";
+import { type HarmonyMode } from "@/aspect/core-math";
 import { ClipperModal } from "@/components/clip/ClipperModal";
-import { TypesSettingsModal } from "@/components/types/TypesSettingsModal";
+import { CurioAppShell } from "@/components/navigation/CurioAppShell";
+import {
+  CurioCommandStage,
+  type CurioStageMode,
+} from "@/components/navigation/CurioCommandStage";
 import { apiFetch, getApiUrl } from "@/lib/apiClient";
 import {
   applyAspectAppearance,
@@ -33,7 +35,6 @@ import {
   readAspectAppearance,
   type PolarityPreference,
 } from "@/lib/theme/appearance";
-import { useResolvedPolarity } from "@/lib/theme/useResolvedPolarity";
 import {
   DEFAULT_MCP_SCOPES,
   MCP_DOMAIN_DEFS,
@@ -42,18 +43,21 @@ import {
 } from "@/lib/mcp/scopeDefs";
 import type { SmartList } from "@/db";
 
-type BoardSummary = SmartList & { itemCount: number };
+type BoardSummary = SmartList & {
+  itemCount: number;
+  rolledUpItemCount?: number;
+};
 
 interface UserProfileState {
   id: string;
   username: string;
   displayName?: string | null;
   customDomain?: string | null;
-  isPro?: boolean;
 }
 
 interface SourceConnectionRow {
   id: string;
+  group: "local" | "external";
   name: string;
   description: string;
   configured: boolean;
@@ -62,6 +66,9 @@ interface SourceConnectionRow {
   lastSyncedAt?: string | null;
   lastError?: string | null;
   externalHref?: string;
+  externalLabel?: string;
+  internalHref?: string;
+  internalLabel?: string;
   syncEndpoint?: string;
   supportsOrganize?: boolean;
 }
@@ -79,6 +86,9 @@ function formatTimestamp(iso: string | null | undefined): string {
 }
 
 export default function SettingsPage() {
+  const [stageMode, setStageMode] = useState<CurioStageMode>("browse");
+  const [filterQuery, setFilterQuery] = useState("");
+
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<UserProfileState | null>(null);
   const [displayName, setDisplayName] = useState("");
@@ -89,17 +99,6 @@ export default function SettingsPage() {
   const [polarity, setPolarity] = useState<PolarityPreference>("auto");
   const [seedHex, setSeedHex] = useState<string>(DEFAULT_SEED_HEX);
   const [harmony, setHarmony] = useState<HarmonyMode>(DEFAULT_HARMONY);
-  const resolvedPolarity = useResolvedPolarity();
-  const aspectThemeValue = useMemo(
-    () => ({
-      seedHex,
-      polarity,
-      resolvedPolarity,
-      harmony,
-      theme: compileTheme({ seedHex, polarity: resolvedPolarity, harmony }),
-    }),
-    [seedHex, polarity, resolvedPolarity, harmony]
-  );
 
   const [boards, setBoards] = useState<BoardSummary[]>([]);
   const [togglingBoardId, setTogglingBoardId] = useState<string | null>(null);
@@ -122,9 +121,7 @@ export default function SettingsPage() {
     }>
   >([]);
 
-  const [isTypesOpen, setIsTypesOpen] = useState(false);
   const [isClipperOpen, setIsClipperOpen] = useState(false);
-  const [isAffiliateOpen, setIsAffiliateOpen] = useState(false);
 
   const [hygiene, setHygiene] = useState<{
     totalSaves: number;
@@ -177,15 +174,22 @@ export default function SettingsPage() {
         apiFetch("/api/v1/places/geocode"),
       ]);
 
+      let loadedHygiene: {
+        totalSaves: number;
+        missingImages: number;
+        placesTotal: number;
+        placesMissingCoords: number;
+      } | null = null;
       if (hygieneRes.ok) {
         const h = await hygieneRes.json().catch(() => null);
         if (h) {
-          setHygiene({
+          loadedHygiene = {
             totalSaves: h.totalSaves ?? 0,
             missingImages: h.missingImages ?? 0,
             placesTotal: h.placesTotal ?? 0,
             placesMissingCoords: h.placesMissingCoords ?? 0,
-          });
+          };
+          setHygiene(loadedHygiene);
         }
       }
 
@@ -201,7 +205,7 @@ export default function SettingsPage() {
         if (Array.isArray(d.recentAudit)) setMcpAudit(d.recentAudit);
       }
 
-      const parseJson = async (res: Response): Promise<Record<string, any>> =>
+      const parseJson = async (res: Response): Promise<Record<string, unknown>> =>
         res.ok ? res.json().catch(() => ({})) : {};
 
       const [closet, purchase, chef, ig, musicDigest, gr, lb, fa] = await Promise.all([
@@ -215,41 +219,71 @@ export default function SettingsPage() {
         parseJson(faRes),
       ]);
 
+      const mdConnector = (musicDigest.connectorStatus ?? {}) as Record<string, unknown>;
+      const mdSources = (musicDigest.sourcesStatus ?? {}) as Record<
+        string,
+        Record<string, unknown>
+      >;
+      const mappedPlaces = loadedHygiene
+        ? Math.max(0, loadedHygiene.placesTotal - loadedHygiene.placesMissingCoords)
+        : 0;
+
       setSources([
         {
           id: "closet",
+          group: "local",
           name: "Closet",
-          description: "Garments, footwear, background-free cutouts, and daily wear logs.",
+          description: "Garments, footwear, background-free studio cutouts, and daily wear logs.",
           configured: Boolean(closet.baseUrl || closet.enabled !== false),
-          statusLabel: closet.lastSyncedAt ? "Live" : "Ready",
-          lastSyncedAt: closet.lastSyncedAt || null,
+          statusLabel: closet.lastSyncedAt ? "Live · Scheduled" : "Ready",
+          lastSyncedAt: (closet.lastSyncedAt as string) || null,
           externalHref: "/closet/",
+          externalLabel: "Open Closet",
           syncEndpoint: "/api/v1/sync/closet",
         },
         {
           id: "purchase-hub",
+          group: "local",
           name: "Purchase Hub (My Stuff)",
-          description: "Owned products, orders, receipts, and manual documentation.",
+          description: "Owned products, orders, warranties, and product manuals.",
           configured: Boolean(purchase.baseUrl || purchase.enabled !== false),
-          statusLabel: purchase.lastSyncedAt ? "Live" : "Ready",
-          lastSyncedAt: purchase.lastSyncedAt || null,
+          statusLabel: purchase.lastSyncedAt ? "Live · Scheduled" : "Ready",
+          lastSyncedAt: (purchase.lastSyncedAt as string) || null,
           externalHref: "/my-stuff/",
+          externalLabel: "Open My Stuff",
           syncEndpoint: "/api/v1/sync/purchase-hub",
         },
         {
           id: "chef",
+          group: "local",
           name: "Chef UI (Recipes)",
           description: "Culinary recipes, pantry notes, and cookbooks.",
           configured: Boolean(chef.baseUrl || chef.enabled !== false),
-          statusLabel: chef.lastSyncedAt ? "Live" : "Ready",
-          lastSyncedAt: chef.lastSyncedAt || null,
+          statusLabel: chef.lastSyncedAt ? "Live · Scheduled" : "Ready",
+          lastSyncedAt: (chef.lastSyncedAt as string) || null,
           externalHref: "/chef/",
+          externalLabel: "Open Chef",
           syncEndpoint: "/api/v1/sync/chef",
         },
         {
+          id: "timeline-geocoder",
+          group: "local",
+          name: "Timeline Place Geocoder",
+          description:
+            "Enriches saved Curio places against your local Timeline (:8730) coordinate history before Nominatim fallback.",
+          configured: true,
+          statusLabel: loadedHygiene
+            ? `${mappedPlaces} of ${loadedHygiene.placesTotal} places mapped`
+            : "Local Bridge",
+          externalHref: "/timeline/",
+          externalLabel: "Open Timeline",
+        },
+        {
           id: "instagram",
+          group: "external",
           name: "Instagram Saves",
-          description: "Saved posts, Reels, locations, and topic-organized sub-boards.",
+          description:
+            "Locally archived saved posts, Reels, locations, and Gemma-organized topic sub-boards.",
           configured: Boolean(ig.configured),
           needsAttention: ig.authStatus === "expired" || ig.authStatus === "challenge",
           statusLabel:
@@ -259,74 +293,85 @@ export default function SettingsPage() {
               ? "Challenge Needed"
               : ig.configured
               ? ig.instagramUsername
-                ? `@${ig.instagramUsername}`
+                ? `@${String(ig.instagramUsername)}`
                 : "Connected"
               : "Not Configured",
-          lastSyncedAt: ig.lastSyncedAt || null,
-          lastError: ig.lastError || null,
+          lastSyncedAt: (ig.lastSyncedAt as string) || null,
+          lastError: (ig.lastError as string) || null,
           syncEndpoint: "/api/v1/sync/instagram",
           supportsOrganize: true,
         },
         {
           id: "goodreads",
-          name: "Goodreads",
-          description: "Reading shelf statuses, ratings, reviews, and book metadata.",
-          configured: Boolean(gr.configured || gr.goodreadsUserId),
+          group: "external",
+          name: "Goodreads (CSV Import)",
+          description:
+            "Reading shelf statuses, ratings, reviews, and hardcover spine metadata via Goodreads library CSV export.",
+          configured: Boolean(gr.configured || gr.goodreadsUserId || gr.lastSyncedAt),
           needsAttention: gr.authStatus === "expired",
           statusLabel: gr.goodreadsUserId
-            ? `User ${gr.goodreadsUserId}`
-            : gr.configured
-            ? "Connected"
-            : "Not Configured",
-          lastSyncedAt: gr.lastSyncedAt || null,
-          lastError: gr.lastError || null,
+            ? `User ${String(gr.goodreadsUserId)}`
+            : gr.lastSyncedAt
+            ? "CSV Imported"
+            : "CSV Ready",
+          lastSyncedAt: (gr.lastSyncedAt as string) || null,
+          lastError: (gr.lastError as string) || null,
+          internalHref: "/library",
+          internalLabel: "Import CSV in Library",
         },
         {
           id: "letterboxd",
+          group: "external",
           name: "Letterboxd",
           description: "Watched films, diary logs, star ratings, and watchlist.",
           configured: Boolean(lb.configured),
           statusLabel: lb.letterboxdUsername
-            ? `@${lb.letterboxdUsername}`
+            ? `@${String(lb.letterboxdUsername)}`
             : "Not Configured",
-          lastSyncedAt: lb.lastSyncedAt || null,
-          lastError: lb.lastError || null,
+          lastSyncedAt: (lb.lastSyncedAt as string) || null,
+          lastError: (lb.lastError as string) || null,
+          internalHref: "/cinema",
+          internalLabel: "Open Cinema",
         },
         {
           id: "filmaffinity",
+          group: "external",
           name: "FilmAffinity",
           description: "FilmAffinity ratings and saved film lists.",
           configured: Boolean(fa.configured),
           statusLabel: fa.filmaffinityUserId
-            ? `User ${fa.filmaffinityUserId}`
+            ? `User ${String(fa.filmaffinityUserId)}`
             : "Not Configured",
-          lastSyncedAt: fa.lastSyncedAt || null,
-          lastError: fa.lastError || null,
+          lastSyncedAt: (fa.lastSyncedAt as string) || null,
+          lastError: (fa.lastError as string) || null,
+          internalHref: "/cinema",
+          internalLabel: "Open Cinema",
         },
         {
           id: "music-digest",
+          group: "external",
           name: "Music Connectors (Spotify, YT Music, Discovery & CH Concerts)",
           description:
-            "Host-isolated music ingestion feeding your private Music Digest board (kids audio excluded).",
+            "Host-isolated music ingestion feeding your private Music Digest room (kids audio excluded).",
           configured: Boolean(
             musicDigest.lastSyncedAt ||
-              (musicDigest.connectorStatus?.status &&
-                musicDigest.connectorStatus.status !== "unconfigured")
+              (mdConnector.status && mdConnector.status !== "unconfigured")
           ),
-          needsAttention: musicDigest.connectorStatus?.status === "expired",
+          needsAttention: mdConnector.status === "expired",
           statusLabel:
-            musicDigest.connectorStatus?.status === "expired"
+            mdConnector.status === "expired"
               ? "Auth Expired"
               : [
-                  musicDigest.sourcesStatus?.spotify?.status === "ok" ? "Spotify: OK" : "Spotify: Off",
-                  musicDigest.sourcesStatus?.youtube_music?.status === "ok" ? "YTM: OK" : "YTM: Off",
+                  mdSources.spotify?.status === "ok" ? "Spotify: OK" : "Spotify: Off",
+                  mdSources.youtube_music?.status === "ok" ? "YTM: OK" : "YTM: Off",
                 ].join(" · "),
           lastSyncedAt:
-            musicDigest.lastSyncedAt ||
-            musicDigest.connectorStatus?.lastSyncedAt ||
+            (musicDigest.lastSyncedAt as string) ||
+            (mdConnector.lastSyncedAt as string) ||
             null,
-          lastError: musicDigest.connectorStatus?.lastError || null,
-          externalHref: "/curio/settings/music",
+          lastError: (mdConnector.lastError as string) || null,
+          internalHref: "/settings/music",
+          internalLabel: "Configure Music",
         },
       ]);
     } finally {
@@ -358,6 +403,8 @@ export default function SettingsPage() {
     applyAspectAppearance({ polarity, seedHex, harmony: nextHarmony });
   };
 
+  const normalizedFilter = filterQuery.trim().toLowerCase();
+
   const orderedBoards = useMemo(() => {
     const roots = boards.filter((b) => !b.parentId);
     const childrenByParent = new Map<string, BoardSummary[]>();
@@ -377,8 +424,48 @@ export default function SettingsPage() {
         flattened.push({ board: child, depth: 1 });
       }
     }
-    return flattened;
-  }, [boards]);
+    if (!normalizedFilter) return flattened;
+    return flattened.filter(
+      ({ board }) =>
+        board.title.toLowerCase().includes(normalizedFilter) ||
+        board.slug.toLowerCase().includes(normalizedFilter)
+    );
+  }, [boards, normalizedFilter]);
+
+  const localBridges = useMemo(
+    () =>
+      sources.filter(
+        (s) =>
+          s.group === "local" &&
+          (!normalizedFilter ||
+            s.name.toLowerCase().includes(normalizedFilter) ||
+            s.description.toLowerCase().includes(normalizedFilter))
+      ),
+    [sources, normalizedFilter]
+  );
+
+  const externalFeeds = useMemo(
+    () =>
+      sources.filter(
+        (s) =>
+          s.group === "external" &&
+          (!normalizedFilter ||
+            s.name.toLowerCase().includes(normalizedFilter) ||
+            s.description.toLowerCase().includes(normalizedFilter))
+      ),
+    [sources, normalizedFilter]
+  );
+
+  const filteredMcpDefs = useMemo(
+    () =>
+      MCP_DOMAIN_DEFS.filter(
+        (d) =>
+          !normalizedFilter ||
+          d.label.toLowerCase().includes(normalizedFilter) ||
+          d.description.toLowerCase().includes(normalizedFilter)
+      ),
+    [normalizedFilter]
+  );
 
   const publicCount = boards.filter((b) => b.visibility === "PUBLIC").length;
   const privateCount = boards.length - publicCount;
@@ -546,53 +633,173 @@ export default function SettingsPage() {
     }
   };
 
-  return (
-    <main className="min-h-screen bg-background text-foreground py-8 sm:py-12 px-4 sm:px-6 lg:px-8 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(3rem,env(safe-area-inset-bottom))]">
-      <div className="max-w-4xl mx-auto space-y-12">
-        {/* Masthead */}
-        <header className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-border">
-          <div className="space-y-2">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-[var(--brand)] transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Back to Archive</span>
-            </Link>
-            <div className="flex items-center gap-3">
-              <CurioLogo variant="compact" size={26} />
-              <h1 className="font-serif-editorial text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-foreground">
-                Settings
-              </h1>
-            </div>
-            <p className="text-sm text-muted-foreground max-w-xl">
-              Configure Curio’s reading atmosphere, published board visibility, live sync connectors, and agent scopes.
-            </p>
+  const renderSourceRow = (src: SourceConnectionRow) => {
+    const isBusy = syncingSourceId === src.id;
+    const notice = sourceNotices[src.id];
+    const isTimelineBridge = src.id === "timeline-geocoder";
+
+    return (
+      <div
+        key={src.id}
+        data-testid={`settings-source-${src.id}`}
+        className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      >
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                src.needsAttention
+                  ? "bg-[var(--caution)]"
+                  : src.configured
+                  ? "bg-[var(--brand)]"
+                  : "bg-muted-foreground/40"
+              }`}
+              aria-hidden="true"
+            />
+            <span className="text-sm font-medium text-foreground">{src.name}</span>
+            <span className="text-xs font-mono text-muted-foreground tabular-nums">
+              · {src.statusLabel}
+            </span>
           </div>
-          {user && (
-            <div className="text-right font-mono text-xs text-muted-foreground">
-              <div className="text-foreground font-medium">@{user.username}</div>
-              <div>{user.isPro ? "PRO ARCHIVE" : "PERSONAL ARCHIVE"}</div>
-            </div>
+          <p className="text-xs text-muted-foreground">{src.description}</p>
+          <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-muted-foreground/85 tabular-nums">
+            {!isTimelineBridge && (
+              <span>Last synced: {formatTimestamp(src.lastSyncedAt)}</span>
+            )}
+            {isTimelineBridge && geocodeNotice && (
+              <span className="text-[var(--brand)] font-medium">{geocodeNotice}</span>
+            )}
+            {notice && (
+              <span className="text-[var(--brand)] font-medium">{notice}</span>
+            )}
+            {src.lastError && !notice && (
+              <span className="text-destructive truncate max-w-md">{src.lastError}</span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isTimelineBridge && hygiene && hygiene.placesMissingCoords > 0 && (
+            <button
+              type="button"
+              disabled={isGeocoding}
+              onClick={() => void handleGeocodePlaces()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] text-xs font-mono bg-[var(--brand-soft)] text-[var(--brand)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`w-3 h-3 ${isGeocoding ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              <span>
+                {isGeocoding
+                  ? "Geocoding..."
+                  : `Geocode ${Math.min(15, hygiene.placesMissingCoords)} Places`}
+              </span>
+            </button>
           )}
-        </header>
 
-        {/* Section 1: Appearance (always works, even before auth check settles) */}
-        <section aria-labelledby="settings-appearance" className="space-y-6">
-          <div className="pb-2 border-b border-border">
-            <h2
-              id="settings-appearance"
-              className="font-serif-editorial text-2xl font-bold text-foreground"
+          {src.supportsOrganize && (
+            <button
+              type="button"
+              disabled={syncingSourceId === "instagram-organize"}
+              onClick={() => void handleOrganizeInstagramTopics()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] text-xs font-mono bg-secondary text-foreground hover:bg-card transition-colors cursor-pointer disabled:opacity-50"
             >
-              Appearance
-            </h2>
-            <p className="text-xs text-muted-foreground mt-1">
-              Choose paper, warm basalt, or OLED Neon polarity, seed pigment, and OKLCH harmony.
-            </p>
-          </div>
+              <Sparkles className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
+              <span>
+                {syncingSourceId === "instagram-organize"
+                  ? "Organizing..."
+                  : "Organize Topics"}
+              </span>
+            </button>
+          )}
 
-          <div className="rounded-xl bg-card border border-border p-4 sm:p-5">
-            <AspectThemeContext.Provider value={aspectThemeValue}>
+          {src.syncEndpoint && (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => void handleSyncSource(src)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`w-3 h-3 ${isBusy ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              <span>{isBusy ? "Syncing..." : "Sync Now"}</span>
+            </button>
+          )}
+
+          {src.internalHref && (
+            <Link
+              href={src.internalHref}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[12px] text-xs font-mono bg-secondary text-foreground hover:bg-card transition-colors"
+            >
+              <span>{src.internalLabel || "Open"}</span>
+            </Link>
+          )}
+
+          {src.externalHref && (
+            <a
+              href={src.externalHref}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[12px] text-xs font-mono bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <span>{src.externalLabel || "Open App"}</span>
+              <ExternalLink className="w-3 h-3" aria-hidden="true" />
+            </a>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <CurioAppShell lists={boards}>
+      <div className="min-h-screen bg-background text-foreground pb-[max(3rem,env(safe-area-inset-bottom))]">
+        <CurioCommandStage
+          room="settings"
+          mode={stageMode}
+          onModeChange={setStageMode}
+          searchQuery={filterQuery}
+          onSearchQueryChange={setFilterQuery}
+          onItemCaptured={() => void loadAll()}
+        />
+
+        <main className="max-w-4xl mx-auto py-8 sm:py-10 px-4 sm:px-6 lg:px-8 space-y-12">
+          {/* Masthead */}
+          <header className="flex flex-wrap items-end justify-between gap-4 pb-6 border-b border-border">
+            <div className="space-y-1.5">
+              <h1 className="font-serif-editorial text-3xl sm:text-4xl font-extrabold tracking-[-0.025em] text-foreground">
+                Settings &amp; Connections
+              </h1>
+              <p className="text-sm text-muted-foreground max-w-xl">
+                Configure Curio’s planographic atmosphere, local ecosystem bridges, capture surfaces, published boards, and HTTP-scoped agent access.
+              </p>
+            </div>
+            {user && (
+              <div className="text-right font-mono text-xs text-muted-foreground">
+                <div className="text-foreground font-medium">@{user.username}</div>
+                <div>Sovereign Archive</div>
+              </div>
+            )}
+          </header>
+
+          {/* Section 1: Appearance */}
+          <section aria-labelledby="settings-appearance" className="space-y-5">
+            <div className="pb-2 border-b border-border">
+              <h2
+                id="settings-appearance"
+                className="font-serif-editorial text-2xl font-bold text-foreground"
+              >
+                Appearance
+              </h2>
+              <p className="text-xs text-muted-foreground mt-1">
+                Choose Warm Limestone, Warm Basalt, or OLED Neon polarity, seed pigment, and OKLCH harmony.
+              </p>
+            </div>
+
+            <div className="rounded-2xl bg-card p-4 sm:p-5">
               <AspectSettingsPanel
                 polarity={polarity}
                 onPolarityChange={handlePolarityChange}
@@ -602,477 +809,502 @@ export default function SettingsPage() {
                 onHarmonyChange={handleHarmonyChange}
                 seedPresets={CURIO_SEED_PRESETS}
               />
-            </AspectThemeContext.Provider>
-          </div>
-        </section>
+            </div>
+          </section>
 
-        {loading ? (
-          <div className="py-12 flex items-center gap-2 text-xs font-mono text-muted-foreground">
-            <Loader2 className="w-4 h-4 animate-spin text-[var(--brand)]" />
-            <span>Loading boards, connections, and agent scopes...</span>
-          </div>
-        ) : !user ? (
-          <div className="p-6 rounded-xl bg-card border border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          {loading ? (
+            <div className="py-12 flex items-center gap-2 text-xs font-mono text-muted-foreground">
+              <Loader2 className="w-4 h-4 animate-spin text-[var(--brand)]" />
+              <span>Loading bridges, capture surfaces, boards, and agent scopes...</span>
+            </div>
+          ) : !user ? (
+            <div className="p-6 rounded-2xl bg-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h2 className="font-serif-editorial text-xl font-bold text-foreground">Sign in required</h2>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Sign in from your Curio archive to manage published boards, sync connections, and MCP scopes.
-                </p>
-              </div>
-            <Link
-              href="/"
-              className="inline-flex items-center justify-center px-4 py-2 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] shrink-0"
-            >
-              Open Curio →
-            </Link>
-          </div>
-        ) : (
-          <>
-            {/* Section 2: Published & Shared Boards */}
-            <section aria-labelledby="settings-boards" className="space-y-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-border">
-                <div>
-                  <h2
-                    id="settings-boards"
-                    className="font-serif-editorial text-2xl font-bold text-foreground"
-                  >
-                    Published Boards
-                  </h2>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Control which curated boards are public links versus strictly local-only private vaults.
-                  </p>
-                </div>
-                <span className="text-xs font-mono tabular-nums text-muted-foreground">
-                  {publicCount} public · {privateCount} private
-                </span>
-              </div>
-
-              <div className="divide-y divide-border border-b border-border">
-                {orderedBoards.map(({ board, depth }) => {
-                  const isPublic = board.visibility === "PUBLIC";
-                  const isBusy = togglingBoardId === board.id;
-                  return (
-                    <div
-                      key={board.id}
-                      data-testid={`settings-board-${board.slug}`}
-                      className={`py-3 flex flex-wrap items-center justify-between gap-3 ${
-                        depth > 0 ? "pl-5 bg-muted/20" : ""
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`text-sm ${
-                              depth === 0
-                                ? "font-serif-editorial text-base font-medium text-foreground"
-                                : "font-medium text-foreground"
-                            }`}
-                          >
-                            {depth > 0 ? `↳ ${board.title}` : board.title}
-                          </span>
-                          <span className="text-xs font-mono tabular-nums text-muted-foreground">
-                            {board.itemCount}
-                          </span>
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-mono ${
-                              isPublic
-                                ? "bg-[var(--brand-soft)] text-[var(--brand)]"
-                                : "bg-secondary text-muted-foreground"
-                            }`}
-                          >
-                            {isPublic ? (
-                              <Globe className="w-2.5 h-2.5" aria-hidden="true" />
-                            ) : (
-                              <Lock className="w-2.5 h-2.5" aria-hidden="true" />
-                            )}
-                            <span>{isPublic ? "Public" : "Private"}</span>
-                          </span>
-                        </div>
-                        <div className="text-xs font-mono text-muted-foreground mt-0.5 truncate">
-                          /list/{board.slug}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        {isPublic && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyPublicUrl(board.slug)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                            >
-                              {copiedSlug === board.slug ? (
-                                <>
-                                  <Check className="w-3 h-3 text-[var(--brand)]" />
-                                  <span>Copied</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Copy className="w-3 h-3" />
-                                  <span>Copy Link</span>
-                                </>
-                              )}
-                            </button>
-                            <a
-                              href={getApiUrl(`/list/${board.slug}`)}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-muted-foreground hover:text-foreground transition-colors"
-                            >
-                              <span>Open</span>
-                              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                            </a>
-                          </>
-                        )}
-
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleToggleBoardVisibility(board)}
-                          className={`px-3 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer disabled:opacity-50 ${
-                            isPublic
-                              ? "border-border bg-card text-foreground hover:border-foreground/40"
-                              : "border-[var(--brand)]/40 bg-[var(--brand-soft)] text-[var(--brand)] hover:border-[var(--brand)]"
-                          }`}
-                        >
-                          {isBusy
-                            ? "Updating..."
-                            : isPublic
-                            ? "Make Private"
-                            : "Make Public"}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Section 3: Live Connections & Sync Sources */}
-            <section aria-labelledby="settings-connections" className="space-y-4">
-              <div className="pb-2 border-b border-border">
-                <h2
-                  id="settings-connections"
-                  className="font-serif-editorial text-2xl font-bold text-foreground"
-                >
-                  Live Connections &amp; Sync Sources
+                <h2 className="font-serif-editorial text-xl font-bold text-foreground">
+                  Sign in required
                 </h2>
                 <p className="text-xs text-muted-foreground mt-1">
-                  Connected apps and external feeds streaming into your archive.
+                  Sign in from your Curio archive to manage bridges, published boards, and MCP scopes.
                 </p>
               </div>
-
-              <div className="divide-y divide-border border-b border-border">
-                {sources.map((src) => {
-                  const isBusy = syncingSourceId === src.id;
-                  const notice = sourceNotices[src.id];
-                  return (
-                    <div
-                      key={src.id}
-                      data-testid={`settings-source-${src.id}`}
-                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              <Link
+                href="/"
+                className="inline-flex items-center justify-center px-4 py-2 rounded-[12px] text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] shrink-0"
+              >
+                Open Curio →
+              </Link>
+            </div>
+          ) : (
+            <>
+              {/* Connections Group 1: Local Ecosystem Bridges */}
+              <section aria-labelledby="settings-local-bridges" className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-border">
+                  <div>
+                    <h2
+                      id="settings-local-bridges"
+                      className="font-serif-editorial text-2xl font-bold text-foreground"
                     >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              src.needsAttention
-                                ? "bg-amber-500"
-                                : src.configured
-                                ? "bg-[var(--brand)]"
-                                : "bg-muted-foreground/40"
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <span className="text-sm font-medium text-foreground">{src.name}</span>
-                          <span className="text-xs font-mono text-muted-foreground">
-                            · {src.statusLabel}
-                          </span>
-                        </div>
-                        <p className="text-xs text-muted-foreground">{src.description}</p>
-                        <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-muted-foreground/85 tabular-nums">
-                          <span>Last synced: {formatTimestamp(src.lastSyncedAt)}</span>
-                          {notice && (
-                            <span className="text-[var(--brand)] font-medium">{notice}</span>
-                          )}
-                          {src.lastError && !notice && (
-                            <span className="text-destructive truncate max-w-md">{src.lastError}</span>
-                          )}
-                        </div>
-                      </div>
+                      Local Ecosystem Bridges
+                    </h2>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Scheduled Tailnet sibling mini-apps syncing inventory, wardrobe cutouts, recipes, and place coordinates into Curio.
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono text-muted-foreground tabular-nums">
+                    Headless cron · vectorized embed drain
+                  </span>
+                </div>
 
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {src.supportsOrganize && (
-                          <button
-                            type="button"
-                            disabled={syncingSourceId === "instagram-organize"}
-                            onClick={() => void handleOrganizeInstagramTopics()}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors cursor-pointer disabled:opacity-50"
-                          >
-                            <Sparkles className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
-                            <span>
-                              {syncingSourceId === "instagram-organize"
-                                ? "Organizing..."
-                                : "Organize Topics"}
-                            </span>
-                          </button>
-                        )}
+                <div className="divide-y divide-border border-b border-border">
+                  {localBridges.map(renderSourceRow)}
+                </div>
+              </section>
 
-                        {src.syncEndpoint && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleSyncSource(src)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
-                          >
-                            <RefreshCw
-                              className={`w-3 h-3 ${isBusy ? "animate-spin" : ""}`}
-                              aria-hidden="true"
-                            />
-                            <span>{isBusy ? "Syncing..." : "Sync Now"}</span>
-                          </button>
-                        )}
-
-                        {src.externalHref && (
-                          <a
-                            href={src.externalHref}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-mono border border-border bg-card text-muted-foreground hover:text-foreground transition-colors"
-                          >
-                            <span>Open App</span>
-                            <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Section 4: Modular MCP Agent Access */}
-            <section aria-labelledby="settings-mcp" className="space-y-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-border">
-                <div>
+              {/* Connections Group 2: Scheduled External Feeds */}
+              <section aria-labelledby="settings-external-feeds" className="space-y-4">
+                <div className="pb-2 border-b border-border">
                   <h2
-                    id="settings-mcp"
+                    id="settings-external-feeds"
                     className="font-serif-editorial text-2xl font-bold text-foreground"
                   >
-                    Modular MCP Agent Access
+                    Scheduled External Feeds
                   </h2>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Decide which archive domains AI agents can read through Curio’s local MCP server.
+                    Cultural feeds archived locally with WAL checkpoints so remote CDN links never expire.
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--mcp-scope)] tabular-nums">
-                  <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>
-                    {MCP_DOMAIN_DEFS.filter((d) => mcpScopes[d.id]).length} of{" "}
-                    {MCP_DOMAIN_DEFS.length} scopes active
-                  </span>
-                </span>
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {MCP_DOMAIN_DEFS.map((domain) => {
-                  const enabled = Boolean(mcpScopes[domain.id]);
-                  const isBusy = savingMcpId === domain.id;
-                  return (
-                    <button
-                      key={domain.id}
-                      type="button"
-                      role="switch"
-                      aria-checked={enabled}
-                      disabled={isBusy}
-                      onClick={() => void handleToggleMcp(domain.id, !enabled)}
-                      className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left transition-colors duration-150 cursor-pointer ${
-                        enabled
-                          ? "border-[var(--mcp-scope)]/45 bg-[var(--mcp-scope-soft)]"
-                          : "border-border bg-card hover:border-foreground/30"
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-xs font-medium text-foreground">{domain.label}</div>
-                        <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-                          {domain.description}
-                        </div>
+                <div className="divide-y divide-border border-b border-border">
+                  {externalFeeds.map(renderSourceRow)}
+                </div>
+              </section>
+
+              {/* Connections Group 3: Capture Surfaces */}
+              <section aria-labelledby="settings-capture-surfaces" className="space-y-4">
+                <div className="pb-2 border-b border-border">
+                  <h2
+                    id="settings-capture-surfaces"
+                    className="font-serif-editorial text-2xl font-bold text-foreground"
+                  >
+                    Capture Surfaces
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Fast entry points routing links, screenshots, and spoken quotes directly into the right room.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-4 rounded-2xl bg-card flex flex-col justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                        <Puzzle className="w-4 h-4 text-[var(--brand)] shrink-0" aria-hidden="true" />
+                        <span>Tailnet Chrome Extension</span>
                       </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-xs font-mono shrink-0 ${
+                      <p className="text-xs text-muted-foreground">
+                        1-click browser capture pointed at <span className="font-mono">mini.orca-banjo.ts.net/curio</span> with direct room deep-link confirmation.
+                      </p>
+                    </div>
+                    <div className="text-xs font-mono text-muted-foreground">
+                      Load unpacked from <span className="text-foreground">~/Git/curio/extension</span>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-card flex flex-col justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                        <Bookmark className="w-4 h-4 text-[var(--brand)] shrink-0" aria-hidden="true" />
+                        <span>Universal Web Clipper</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Zero-scrape DOM bookmarklet routing garments to Closet, recipes to Chef, gear to My Stuff, and books or films to Curio rooms.
+                      </p>
+                    </div>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => setIsClipperOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] text-xs font-mono bg-secondary text-foreground hover:opacity-90 transition-opacity cursor-pointer"
+                      >
+                        <Bookmark className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
+                        <span>Install Bookmarklet</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-card flex flex-col justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                        <Share2 className="w-4 h-4 text-[var(--brand)] shrink-0" aria-hidden="true" />
+                        <span>iOS &amp; Android PWA Share Target</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Install Curio to your phone home screen to share URLs, photos, and quick shortcuts (Wine Cellar, M said, Library, Places Map).
+                      </p>
+                    </div>
+                    <div className="text-xs font-mono text-muted-foreground">
+                      Endpoint: <span className="text-foreground">/curio/api/v1/share-target</span>
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-card flex flex-col justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                        <Mic className="w-4 h-4 text-[var(--brand)] shrink-0" aria-hidden="true" />
+                        <span>Voice M said Notebook</span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Dedicated mobile voice &amp; text capture writing hard-sealed <span className="font-mono">child_quote</span> entries into the 3D Moleskine notebook.
+                      </p>
+                    </div>
+                    <div>
+                      <Link
+                        href="/m-said/capture"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] text-xs font-mono bg-secondary text-foreground hover:opacity-90 transition-opacity"
+                      >
+                        <Mic className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
+                        <span>Open M said Capture →</span>
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Connections Group 4: MCP & Agent Access */}
+              <section aria-labelledby="settings-mcp" className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-border">
+                  <div>
+                    <h2
+                      id="settings-mcp"
+                      className="font-serif-editorial text-2xl font-bold text-foreground"
+                    >
+                      MCP &amp; Agent Access
+                    </h2>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      HTTP-proxied <span className="font-mono">curio-mcp</span> and scoped <span className="font-mono">Agent Gateway</span> boundaries. <span className="font-mono">M said</span> quotes and encrypted private memos stay hard-sealed at all times.
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--mcp-scope)] tabular-nums">
+                    <Shield className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>
+                      {MCP_DOMAIN_DEFS.filter((d) => mcpScopes[d.id]).length} of{" "}
+                      {MCP_DOMAIN_DEFS.length} scopes active
+                    </span>
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {filteredMcpDefs.map((domain) => {
+                    const enabled = Boolean(mcpScopes[domain.id]);
+                    const isBusy = savingMcpId === domain.id;
+                    return (
+                      <button
+                        key={domain.id}
+                        type="button"
+                        role="switch"
+                        aria-checked={enabled}
+                        disabled={isBusy}
+                        onClick={() => void handleToggleMcp(domain.id, !enabled)}
+                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl text-left transition-colors duration-150 cursor-pointer ${
                           enabled
-                            ? "bg-[var(--mcp-scope)] text-[var(--mcp-scope-foreground)]"
-                            : "bg-secondary text-muted-foreground"
+                            ? "bg-[var(--mcp-scope-soft)]"
+                            : "bg-card hover:bg-secondary"
                         }`}
                       >
-                        {enabled ? "Scoped" : "Locked"}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {(mcpUpdatedAt || mcpAudit.length > 0) && (
-                <div
-                  data-testid="settings-mcp-audit"
-                  className="pt-3 border-t border-border/60 space-y-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-muted-foreground">
-                    <span>Recent MCP Activity</span>
-                    {mcpUpdatedAt && (
-                      <span className="tabular-nums">
-                        Policy updated: {formatTimestamp(mcpUpdatedAt)}
-                      </span>
-                    )}
-                  </div>
-                  {mcpAudit.length > 0 && (
-                    <div className="divide-y divide-border/60">
-                      {mcpAudit.slice(0, 5).map((ev) => (
-                        <div
-                          key={ev.id}
-                          className="py-1.5 flex items-center justify-between gap-2 text-xs font-mono"
-                        >
-                          <span className="text-foreground truncate">
-                            {ev.toolName}
-                            {ev.summary ? ` · ${ev.summary}` : ""}
-                          </span>
-                          <span className="text-muted-foreground tabular-nums shrink-0">
-                            {formatTimestamp(ev.createdAt)}
-                          </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-foreground">
+                            {domain.label}
+                          </div>
+                          <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
+                            {domain.description}
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-mono shrink-0 ${
+                            enabled
+                              ? "bg-[var(--mcp-scope)] text-[var(--mcp-scope-foreground)]"
+                              : "bg-secondary text-muted-foreground"
+                          }`}
+                        >
+                          {enabled ? "Scoped" : "Locked"}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
-            </section>
 
-            {/* Section 5: Account & Archive Tools */}
-            <section aria-labelledby="settings-account" className="space-y-6">
-              <div className="pb-2 border-b border-border">
-                <h2
-                  id="settings-account"
-                  className="font-serif-editorial text-2xl font-bold text-foreground"
-                >
-                  Account &amp; Archive Tools
-                </h2>
-              </div>
-
-              <form onSubmit={handleSaveProfile} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="space-y-1.5">
-                  <span className="text-xs font-medium text-foreground block">Display Name</span>
-                  <input
-                    type="text"
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Your display name"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border bg-card text-sm text-foreground focus:outline-none focus:border-[var(--brand)] focus:ring-1 focus:ring-[var(--brand)]/25"
-                  />
-                </label>
-
-                <label className="space-y-1.5">
-                  <span className="text-xs font-medium text-foreground block">Custom Domain</span>
-                  <input
-                    type="text"
-                    value={customDomain}
-                    onChange={(e) => setCustomDomain(e.target.value)}
-                    placeholder="archive.example.com"
-                    className="w-full px-3.5 py-2 rounded-xl border border-border bg-card text-sm font-mono text-foreground focus:outline-none focus:border-[var(--brand)] focus:ring-1 focus:ring-[var(--brand)]/25"
-                  />
-                </label>
-
-                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs font-mono text-[var(--brand)]">
-                    {profileNotice || ""}
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={savingProfile}
-                    className="px-4 py-2 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+                {(mcpUpdatedAt || mcpAudit.length > 0) && (
+                  <div
+                    data-testid="settings-mcp-audit"
+                    className="pt-3 border-t border-border/60 space-y-2"
                   >
-                    {savingProfile ? "Saving..." : "Save Profile"}
-                  </button>
-                </div>
-              </form>
-
-              {hygiene && (
-                <div
-                  data-testid="settings-archive-hygiene"
-                  className="pt-4 border-t border-border/60 flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div className="space-y-0.5">
-                    <div className="text-xs font-medium text-foreground">Archive Hygiene</div>
-                    <div className="text-xs font-mono tabular-nums text-muted-foreground">
-                      {hygiene.placesMissingCoords} of {hygiene.placesTotal} places unmapped ·{" "}
-                      {hygiene.missingImages} of {hygiene.totalSaves} saves missing photos
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-muted-foreground">
+                      <span>Recent MCP Activity</span>
+                      {mcpUpdatedAt && (
+                        <span className="tabular-nums">
+                          Policy updated: {formatTimestamp(mcpUpdatedAt)}
+                        </span>
+                      )}
                     </div>
-                    {geocodeNotice && (
-                      <div className="text-xs font-mono text-[var(--brand)]">{geocodeNotice}</div>
+                    {mcpAudit.length > 0 && (
+                      <div className="divide-y divide-border/60">
+                        {mcpAudit.slice(0, 6).map((ev) => (
+                          <div
+                            key={ev.id}
+                            className="py-1.5 flex items-center justify-between gap-2 text-xs font-mono"
+                          >
+                            <span className="text-foreground truncate">
+                              {ev.toolName}
+                              {ev.summary ? ` · ${ev.summary}` : ""}
+                            </span>
+                            <span className="text-muted-foreground tabular-nums shrink-0">
+                              {formatTimestamp(ev.createdAt)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
-                  {hygiene.placesMissingCoords > 0 && (
-                    <button
-                      type="button"
-                      disabled={isGeocoding}
-                      onClick={() => void handleGeocodePlaces()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono border border-[var(--brand)]/40 bg-[var(--brand-soft)] text-[var(--brand)] hover:border-[var(--brand)] transition-colors cursor-pointer disabled:opacity-50"
+                )}
+              </section>
+
+              {/* Section 5: Published Boards */}
+              <section aria-labelledby="settings-boards" className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2 border-b border-border">
+                  <div>
+                    <h2
+                      id="settings-boards"
+                      className="font-serif-editorial text-2xl font-bold text-foreground"
                     >
-                      <RefreshCw className={`w-3 h-3 ${isGeocoding ? "animate-spin" : ""}`} />
-                      <span>
-                        {isGeocoding
-                          ? "Geocoding..."
-                          : `Geocode Places (${Math.min(15, hygiene.placesMissingCoords)})`}
-                      </span>
+                      Published Boards
+                    </h2>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Control which curated boards serve read-only public links versus strictly local-only private vaults.
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono tabular-nums text-muted-foreground">
+                    {publicCount} public · {privateCount} private
+                  </span>
+                </div>
+
+                <div className="divide-y divide-border border-b border-border">
+                  {orderedBoards.map(({ board, depth }) => {
+                    const isPublic = board.visibility === "PUBLIC";
+                    const isBusy = togglingBoardId === board.id;
+                    const displayCount =
+                      board.rolledUpItemCount !== undefined
+                        ? board.rolledUpItemCount
+                        : board.itemCount;
+                    return (
+                      <div
+                        key={board.id}
+                        data-testid={`settings-board-${board.slug}`}
+                        className={`py-3 flex flex-wrap items-center justify-between gap-3 ${
+                          depth > 0 ? "pl-5 bg-card/50" : ""
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`text-sm ${
+                                depth === 0
+                                  ? "font-serif-editorial text-base font-bold text-foreground"
+                                  : "font-medium text-foreground"
+                              }`}
+                            >
+                              {depth > 0 ? `↳ ${board.title}` : board.title}
+                            </span>
+                            <span className="text-xs font-mono tabular-nums text-muted-foreground">
+                              {displayCount}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-mono ${
+                                isPublic
+                                  ? "bg-[var(--brand-soft)] text-[var(--brand)]"
+                                  : "bg-secondary text-muted-foreground"
+                              }`}
+                            >
+                              {isPublic ? (
+                                <Globe className="w-3 h-3" aria-hidden="true" />
+                              ) : (
+                                <Lock className="w-3 h-3" aria-hidden="true" />
+                              )}
+                              <span>{isPublic ? "Public" : "Private"}</span>
+                            </span>
+                          </div>
+                          <div className="text-xs font-mono text-muted-foreground mt-0.5 truncate">
+                            /list/{board.slug}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isPublic && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyPublicUrl(board.slug)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                              >
+                                {copiedSlug === board.slug ? (
+                                  <>
+                                    <Check className="w-3 h-3 text-[var(--brand)]" />
+                                    <span>Copied</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3 h-3" />
+                                    <span>Copy Link</span>
+                                  </>
+                                )}
+                              </button>
+                              <a
+                                href={getApiUrl(`/list/${board.slug}`)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] text-xs font-mono bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                              >
+                                <span>Open</span>
+                                <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                              </a>
+                            </>
+                          )}
+
+                          {board.slug === "m-said" ? (
+                            <span className="px-3 py-1 rounded-[10px] text-xs font-mono bg-secondary text-muted-foreground">
+                              Hard-sealed
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleToggleBoardVisibility(board)}
+                              className={`px-3 py-1 rounded-[10px] text-xs font-mono transition-colors cursor-pointer disabled:opacity-50 ${
+                                isPublic
+                                  ? "bg-secondary text-foreground hover:bg-card"
+                                  : "bg-[var(--brand-soft)] text-[var(--brand)] hover:opacity-90"
+                              }`}
+                            >
+                              {isBusy
+                                ? "Updating..."
+                                : isPublic
+                                ? "Make Private"
+                                : "Make Public"}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Section 6: Account & Archive Hygiene */}
+              <section aria-labelledby="settings-account" className="space-y-6">
+                <div className="pb-2 border-b border-border">
+                  <h2
+                    id="settings-account"
+                    className="font-serif-editorial text-2xl font-bold text-foreground"
+                  >
+                    Account &amp; Archive Hygiene
+                  </h2>
+                </div>
+
+                <form onSubmit={handleSaveProfile} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-medium text-foreground block">
+                      Display Name
+                    </span>
+                    <input
+                      type="text"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="Your display name"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-secondary text-sm text-foreground focus:outline-none focus:bg-card focus:ring-2 focus:ring-[var(--brand)]"
+                    />
+                  </label>
+
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-medium text-foreground block">
+                      Custom Domain
+                    </span>
+                    <input
+                      type="text"
+                      value={customDomain}
+                      onChange={(e) => setCustomDomain(e.target.value)}
+                      placeholder="archive.example.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-secondary text-sm font-mono text-foreground focus:outline-none focus:bg-card focus:ring-2 focus:ring-[var(--brand)]"
+                    />
+                  </label>
+
+                  <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs font-mono text-[var(--brand)]">
+                      {profileNotice || ""}
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={savingProfile}
+                      className="px-4 py-2 rounded-[12px] text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+                    >
+                      {savingProfile ? "Saving..." : "Save Profile"}
                     </button>
-                  )}
-                </div>
-              )}
+                  </div>
+                </form>
 
-              <div className="pt-4 border-t border-border/60 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
+                {hygiene && (
+                  <div
+                    data-testid="settings-archive-hygiene"
+                    className="pt-4 border-t border-border/60 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="text-xs font-medium text-foreground">
+                        Archive Hygiene
+                      </div>
+                      <div className="text-xs font-mono tabular-nums text-muted-foreground">
+                        {hygiene.placesMissingCoords} of {hygiene.placesTotal} places unmapped ·{" "}
+                        {hygiene.missingImages} of {hygiene.totalSaves} saves missing photos
+                      </div>
+                      {geocodeNotice && (
+                        <div className="text-xs font-mono text-[var(--brand)]">
+                          {geocodeNotice}
+                        </div>
+                      )}
+                    </div>
+                    {hygiene.placesMissingCoords > 0 && (
+                      <button
+                        type="button"
+                        disabled={isGeocoding}
+                        onClick={() => void handleGeocodePlaces()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[12px] text-xs font-mono bg-[var(--brand-soft)] text-[var(--brand)] hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`w-3 h-3 ${isGeocoding ? "animate-spin" : ""}`}
+                        />
+                        <span>
+                          {isGeocoding
+                            ? "Geocoding..."
+                            : `Geocode Places (${Math.min(15, hygiene.placesMissingCoords)})`}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="pt-4 border-t border-border/60 flex flex-wrap items-center justify-end gap-3">
                   <button
                     type="button"
-                    onClick={() => setIsTypesOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/40 transition-colors cursor-pointer"
+                    onClick={() => void handleLogout()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[12px] text-xs font-mono bg-secondary text-destructive hover:opacity-90 transition-opacity cursor-pointer"
                   >
-                    <Layers className="w-3.5 h-3.5 text-[var(--brand)]" />
-                    <span>Types &amp; Schemas</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsClipperOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/40 transition-colors cursor-pointer"
-                  >
-                    <Bookmark className="w-3.5 h-3.5 text-[var(--brand)]" />
-                    <span>Web Clipper</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsAffiliateOpen(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/40 transition-colors cursor-pointer"
-                  >
-                    <DollarSign className="w-3.5 h-3.5 text-[var(--brand)]" />
-                    <span>Affiliate Tags</span>
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Log Out</span>
                   </button>
                 </div>
+              </section>
+            </>
+          )}
+        </main>
 
-                <button
-                  type="button"
-                  onClick={() => void handleLogout()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono border border-destructive/30 text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Log Out</span>
-                </button>
-              </div>
-            </section>
-          </>
-        )}
+        <ClipperModal isOpen={isClipperOpen} onClose={() => setIsClipperOpen(false)} />
       </div>
-
-      <TypesSettingsModal isOpen={isTypesOpen} onClose={() => setIsTypesOpen(false)} />
-      <ClipperModal isOpen={isClipperOpen} onClose={() => setIsClipperOpen(false)} />
-      <AffiliateSettingsModal isOpen={isAffiliateOpen} onClose={() => setIsAffiliateOpen(false)} />
-    </main>
+    </CurioAppShell>
   );
 }

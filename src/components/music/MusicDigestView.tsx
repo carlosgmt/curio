@@ -24,7 +24,10 @@ import {
   type StreamStackItem,
 } from "@/aspect/react";
 import { apiFetch } from "@/lib/apiClient";
-import { CurioLogo } from "@/components/layout/CurioLogo";
+import { CurioAppShell } from "@/components/navigation/CurioAppShell";
+import { CurioCommandStage } from "@/components/navigation/CurioCommandStage";
+import type { RoomFacetChip } from "@/components/navigation/SearchFilterRail";
+import { PwaInstallAction } from "@/components/pwa/PwaInstallAction";
 import { useResolvedPolarity } from "@/lib/theme/useResolvedPolarity";
 
 const ALBUM_STAGE_SEEDS = ["#C88E3E", "#235161", "#38503B"] as const;
@@ -166,6 +169,7 @@ export function MusicDigestView() {
   const [albumIdx, setAlbumIdx] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showDismissed, setShowDismissed] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     setAlbumIdx(0);
@@ -248,20 +252,35 @@ export function MusicDigestView() {
     return periods[period] ?? periods["all"] ?? {};
   }, [data, period]);
 
+  const musicQueryLower = searchQuery.trim().toLowerCase();
+
   const visibleDiscovery = useMemo(() => {
     const picks = data?.discoveryPicks ?? [];
-    return showDismissed ? picks : picks.filter((p) => p.status !== "dismissed");
-  }, [data, showDismissed]);
+    const base = showDismissed ? picks : picks.filter((p) => p.status !== "dismissed");
+    if (!musicQueryLower) return base;
+    return base.filter((p) =>
+      `${p.artist_name} ${p.title} ${(p.genres ?? []).join(" ")} ${p.reason ?? ""}`
+        .toLowerCase()
+        .includes(musicQueryLower)
+    );
+  }, [data, showDismissed, musicQueryLower]);
 
   const visibleConcerts = useMemo(() => {
     const concerts = data?.concerts ?? [];
     const filtered = showDismissed
       ? concerts
       : concerts.filter((c) => c.status !== "dismissed");
-    return [...filtered].sort((a, b) =>
+    const searched = musicQueryLower
+      ? filtered.filter((c) =>
+          `${c.artist_name} ${c.title} ${c.venue} ${c.city} ${c.country}`
+            .toLowerCase()
+            .includes(musicQueryLower)
+        )
+      : filtered;
+    return [...searched].sort((a, b) =>
       (a.event_date || "9999-99-99").localeCompare(b.event_date || "9999-99-99")
     );
-  }, [data, showDismissed]);
+  }, [data, showDismissed, musicQueryLower]);
 
   const activeDiscoveryCount = (data?.discoveryPicks ?? []).filter(
     (p) => p.status !== "dismissed"
@@ -273,7 +292,15 @@ export function MusicDigestView() {
   const polarity = useResolvedPolarity();
   const isAuthExpired = data?.connectorStatus?.status === "expired";
 
-  const topAlbums = activePeriodBucket.top_albums ?? [];
+  const topAlbums = useMemo(() => {
+    const raw = activePeriodBucket.top_albums ?? [];
+    if (!musicQueryLower) return raw;
+    return raw.filter((a) =>
+      `${a.title} ${a.artist} ${(a.genres ?? []).join(" ")}`
+        .toLowerCase()
+        .includes(musicQueryLower)
+    );
+  }, [activePeriodBucket.top_albums, musicQueryLower]);
   const albumCarouselItems = useMemo<ArtifactCarouselItem[]>(() => {
     return topAlbums.slice(0, 6).map((album, idx) => {
       const sw = SLEEVE_PALETTE[idx % SLEEVE_PALETTE.length];
@@ -308,7 +335,25 @@ export function MusicDigestView() {
     });
   }, [topAlbums, polarity]);
 
-  const topArtists = activePeriodBucket.top_artists ?? [];
+  const topArtists = useMemo(() => {
+    const raw = activePeriodBucket.top_artists ?? [];
+    if (!musicQueryLower) return raw;
+    return raw.filter((a) =>
+      `${a.name} ${(a.genres ?? []).join(" ")}`
+        .toLowerCase()
+        .includes(musicQueryLower)
+    );
+  }, [activePeriodBucket.top_artists, musicQueryLower]);
+
+  const topTracks = useMemo(() => {
+    const raw = activePeriodBucket.top_tracks ?? [];
+    if (!musicQueryLower) return raw;
+    return raw.filter((t) =>
+      `${t.title} ${t.artist} ${t.album ?? ""}`
+        .toLowerCase()
+        .includes(musicQueryLower)
+    );
+  }, [activePeriodBucket.top_tracks, musicQueryLower]);
   const topArtistRampItems = useMemo<StreamStackItem[]>(() => {
     return topArtists.slice(0, 6).map((artist, idx) => ({
       id: `artist-${artist.name}-${idx}`,
@@ -320,7 +365,7 @@ export function MusicDigestView() {
             fontWeight: 700,
             padding: "2px 8px",
             borderRadius: 8,
-            background: "rgba(255,255,255,0.14)",
+            background: "color-mix(in oklch, currentColor 14%, transparent)",
           }}
         >
           {String(idx + 1).padStart(2, "0")}
@@ -337,46 +382,65 @@ export function MusicDigestView() {
     }));
   }, [topArtists]);
 
-  return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-[var(--brand-soft)] selection:text-foreground">
-      <header className="sticky top-0 z-30 border-b border-border bg-background">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground hover:text-foreground transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] rounded"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Archive</span>
-            </Link>
-            <span className="text-border" aria-hidden="true">
-              /
-            </span>
-            <CurioLogo size={24} />
-            <span className="text-sm font-medium text-foreground truncate">
-              Music Digest
-            </span>
-          </div>
+  const musicRoomFacets: RoomFacetChip[] = [
+    {
+      id: "digest",
+      label: "Taste Digest",
+      active: tab === "digest",
+      onToggle: () => setTab("digest"),
+    },
+    {
+      id: "discovery",
+      label: "Discovery",
+      count: activeDiscoveryCount,
+      active: tab === "discovery",
+      onToggle: () => setTab("discovery"),
+    },
+    {
+      id: "concerts",
+      label: "Concerts (CH)",
+      count: activeConcertCount,
+      active: tab === "concerts",
+      onToggle: () => setTab("concerts"),
+    },
+  ];
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="hidden sm:inline text-xs font-mono tabular-nums text-muted-foreground">
+  return (
+    <CurioAppShell>
+    <div className="min-h-screen bg-background text-foreground selection:bg-[var(--brand-soft)] selection:text-foreground">
+      <CurioCommandStage
+        room="music"
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        searchResultCount={
+          tab === "digest"
+            ? topArtists.length + topAlbums.length + topTracks.length
+            : tab === "discovery"
+            ? visibleDiscovery.length
+            : visibleConcerts.length
+        }
+        roomFacets={musicRoomFacets}
+        trailingActionsSlot={
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="hidden lg:inline text-xs font-mono tabular-nums text-muted-foreground">
               Synced {formatDateDisplay(data?.lastSyncedAt || data?.updatedAt)}
             </span>
+            <PwaInstallAction appName="Music Digest" shortcutName="Music" compact />
             <button
               type="button"
               onClick={() => void loadDigest()}
               disabled={loading}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors duration-150 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[12px] bg-secondary text-xs font-mono text-foreground disabled:opacity-50"
             >
               <RefreshCw
-                className={`w-3 h-3 ${loading ? "animate-spin" : ""}`}
+                className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
                 aria-hidden="true"
               />
-              <span>Refresh</span>
+              <span className="hidden sm:inline">Refresh</span>
             </button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
         <section className="space-y-2 pb-6 border-b border-border">
@@ -669,16 +733,16 @@ export function MusicDigestView() {
                         Top Tracks
                       </h2>
                       <span className="text-xs font-mono tabular-nums text-muted-foreground">
-                        {(activePeriodBucket.top_tracks ?? []).length}
+                        {topTracks.length}
                       </span>
                     </div>
-                    {(activePeriodBucket.top_tracks?.length ?? 0) === 0 ? (
+                    {topTracks.length === 0 ? (
                       <p className="text-sm text-muted-foreground py-4">
                         No clean tracks recorded for this period yet.
                       </p>
                     ) : (
                       <ol className="divide-y divide-border border-b border-border">
-                        {(activePeriodBucket.top_tracks ?? [])
+                        {topTracks
                           .slice(0, 50)
                           .map((track, idx) => (
                             <li
@@ -997,5 +1061,6 @@ export function MusicDigestView() {
         )}
       </main>
     </div>
+    </CurioAppShell>
   );
 }

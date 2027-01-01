@@ -1,0 +1,20 @@
+{
+  "id": "/curio/cinema",
+  "name": "Curio Cinema",
+  "short_name": "Films",
+  "description": "Personal cinema watchlist, ratings & Letterboxd log",
+  "start_url": "/curio/cinema",
+  "scope": "/curio/cinema",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FAF9F6",
+  "theme_color": "#1B2432",
+  "categories": ["entertainment", "lifestyle"],
+  "icons": [
+    { "src": "/curio/cinema-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/curio/cinema-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/curio/cinema-icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/curio/cinema-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/curio/cinema-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

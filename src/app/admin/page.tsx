@@ -3,8 +3,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { AdminHeader } from "@/components/admin/AdminHeader";
 import { AdminKpiCards } from "@/components/admin/AdminKpiCards";
-import { GlobalCacheExplorer } from "@/components/admin/GlobalCacheExplorer";
-import { TriageQueue } from "@/components/admin/TriageQueue";
 import { ArchetypeDistribution } from "@/components/admin/ArchetypeDistribution";
 import { apiFetch } from "@/lib/apiClient";
 import type { CurioTelemetry } from "@/lib/system/telemetry";
@@ -32,7 +30,7 @@ export default function AdminDashboardPage() {
       } else {
         console.error("Telemetry error:", await res.text());
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Telemetry fetch error:", err);
     } finally {
       setIsLoading(false);
@@ -40,14 +38,13 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
-    fetchTelemetry();
+    void fetchTelemetry();
   }, [fetchTelemetry]);
 
-  // Polling loop
   useEffect(() => {
     if (!isPolling) return;
     const interval = setInterval(() => {
-      fetchTelemetry();
+      void fetchTelemetry();
     }, 10000);
     return () => clearInterval(interval);
   }, [isPolling, fetchTelemetry]);
@@ -64,26 +61,19 @@ export default function AdminDashboardPage() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
         {authError ? (
-          <div className="p-8 rounded-xl border border-destructive/30 bg-destructive/10 text-center space-y-3">
+          <div className="p-8 rounded-2xl bg-card text-center space-y-3">
             <ShieldAlert className="w-10 h-10 text-destructive mx-auto" />
-            <h2 className="text-xl font-serif font-medium text-foreground">Operator Access Required</h2>
+            <h2 className="text-xl font-serif-editorial font-bold text-foreground">
+              Operator Access Required
+            </h2>
             <p className="text-sm text-muted-foreground font-mono max-w-md mx-auto">
               {authError} Log in with an administrator account or provide the operator token.
             </p>
           </div>
         ) : (
           <>
-            {/* KPI Overview Cards */}
             <AdminKpiCards telemetry={telemetry} />
-
-            {/* Taste Graph Archetype Distribution */}
             <ArchetypeDistribution telemetry={telemetry} />
-
-            {/* Ingestion Triage & Problem Console */}
-            <TriageQueue />
-
-            {/* Global Cache Explorer */}
-            <GlobalCacheExplorer />
           </>
         )}
       </main>

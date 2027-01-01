@@ -17,6 +17,7 @@ import {
   Repeat,
   RotateCcw,
   Search,
+  Share2,
   ShoppingBag,
   Star,
   Wine,
@@ -43,10 +44,18 @@ import {
 } from "./FilmAffinitySyncModal";
 import { FilmDetailModal } from "./FilmDetailModal";
 import { FilmInspectorDrawer } from "./FilmInspectorDrawer";
+import { PwaInstallAction } from "@/components/pwa/PwaInstallAction";
 import { CardLightboxModal } from "@/components/lightbox/CardLightboxModal";
 import { BoardExhibitionModal } from "@/components/lists/BoardExhibitionModal";
 import { AuthModal } from "@/components/auth/AuthModal";
-import { CurioMark } from "@/components/layout/CurioLogo";
+import { CurioAppShell } from "@/components/navigation/CurioAppShell";
+import {
+  CurioShareModal,
+  buildCurioShareTargetFromCard,
+  type CurioShareTarget,
+} from "@/components/share/CurioShareModal";
+import { CurioCommandStage } from "@/components/navigation/CurioCommandStage";
+import type { RoomFacetChip } from "@/components/navigation/SearchFilterRail";
 import { HairlineTickRuler } from "@/components/ui/HairlineTickRuler";
 
 const VirtualPosterWall3D = dynamic(
@@ -106,10 +115,12 @@ export function PersonalCinemaView() {
     "standard" | "press"
   >("standard");
   const [isExhibitionOpen, setIsExhibitionOpen] = useState(false);
+  const [shareTarget, setShareTarget] = useState<CurioShareTarget | null>(null);
   const [mobileBarHidden, setMobileBarHidden] = useState(false);
   const lastScrollYRef = useRef(0);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const focusedQueryFilmRef = useRef<string | null>(null);
 
   useEffect(() => {
     const onScroll = () => {
@@ -158,12 +169,93 @@ export function PersonalCinemaView() {
     void loadCinema();
   }, [loadCinema]);
 
+  // Auto-focus target film poster when arriving via /curio/cinema?film=<id>
+  useEffect(() => {
+    if (films.length === 0 || typeof window === "undefined") return;
+    const targetId = new URLSearchParams(window.location.search).get("film")?.trim();
+    if (!targetId || focusedQueryFilmRef.current === targetId) return;
+    const hit = films.find((f) => f.saveId === targetId || f.entityId === targetId);
+    if (!hit) return;
+    focusedQueryFilmRef.current = targetId;
+    if (
+      (shelfScope === "owned" && !hit.isOwned) ||
+      (shelfScope === "watched" && hit.watchStatus !== "WATCHED") ||
+      (shelfScope === "watchlist" && hit.watchStatus !== "WATCHLIST")
+    ) {
+      setShelfScope("all");
+    }
+    setSelectedSaveId(hit.saveId);
+  }, [films, shelfScope]);
+
+  const hasActiveCinemaFilter =
+    searchQuery.trim().length > 0 ||
+    statusFilter !== "ALL" ||
+    ownedOnlyFilter ||
+    Boolean(directorFilter) ||
+    Boolean(genreFilter) ||
+    Boolean(tagFilter);
+
+  const filteredCatalog = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const dirNorm = directorFilter?.trim().toLowerCase() || null;
+    const genreNorm = genreFilter?.trim().toLowerCase() || null;
+    const list = films.filter((f) => {
+      if (statusFilter !== "ALL" && f.watchStatus !== statusFilter) return false;
+      if (ownedOnlyFilter && !f.isOwned) return false;
+      if (
+        dirNorm &&
+        f.director.toLowerCase() !== dirNorm &&
+        !f.director.toLowerCase().includes(dirNorm)
+      ) {
+        return false;
+      }
+      if (genreNorm && !f.genres.some((g) => g.toLowerCase() === genreNorm)) {
+        return false;
+      }
+      if (
+        tagFilter &&
+        !f.tags.some((t) => t.toLowerCase() === tagFilter.toLowerCase())
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay = `${f.title} ${f.director} ${f.genres.join(" ")} ${f.personalNotes || ""} ${f.tags.join(
+          " "
+        )}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      if (sortBy === "rating") return (b.rating ?? 0) - (a.rating ?? 0);
+      if (sortBy === "title") return a.title.localeCompare(b.title);
+      if (sortBy === "year") return (b.releaseYear ?? 0) - (a.releaseYear ?? 0);
+      if (sortBy === "dateWatched") {
+        return (b.dateWatched || "").localeCompare(a.dateWatched || "");
+      }
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+    return sorted;
+  }, [films, statusFilter, ownedOnlyFilter, directorFilter, genreFilter, tagFilter, searchQuery, sortBy]);
+
+  // Couple 3D Cinema posters directly to active searchQuery + facets for live first-viewport filtering
   const shelfFilms = useMemo(() => {
+    if (hasActiveCinemaFilter) return filteredCatalog;
     if (shelfScope === "watched") return films.filter((f) => f.watchStatus === "WATCHED");
     if (shelfScope === "watchlist") return films.filter((f) => f.watchStatus === "WATCHLIST");
     if (shelfScope === "owned") return films.filter((f) => f.isOwned);
     return films;
-  }, [films, shelfScope]);
+  }, [films, filteredCatalog, hasActiveCinemaFilter, shelfScope]);
+
+  // Auto-select matches[0] in the right-hand Inspector when search/facets filter the 3D stage
+  useEffect(() => {
+    if (!hasActiveCinemaFilter || shelfFilms.length === 0) return;
+    if (!selectedSaveId || !shelfFilms.some((f) => f.saveId === selectedSaveId)) {
+      setSelectedSaveId(shelfFilms[0].saveId);
+    }
+  }, [hasActiveCinemaFilter, shelfFilms, selectedSaveId]);
 
   const activeShelfIdx = useMemo(() => {
     if (shelfFilms.length === 0) return -1;
@@ -268,51 +360,6 @@ export function PersonalCinemaView() {
       })),
     [shelfFilms, palettesBySaveId]
   );
-
-  const filteredCatalog = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const dirNorm = directorFilter?.trim().toLowerCase() || null;
-    const genreNorm = genreFilter?.trim().toLowerCase() || null;
-    const list = films.filter((f) => {
-      if (statusFilter !== "ALL" && f.watchStatus !== statusFilter) return false;
-      if (ownedOnlyFilter && !f.isOwned) return false;
-      if (
-        dirNorm &&
-        f.director.toLowerCase() !== dirNorm &&
-        !f.director.toLowerCase().includes(dirNorm)
-      ) {
-        return false;
-      }
-      if (genreNorm && !f.genres.some((g) => g.toLowerCase() === genreNorm)) {
-        return false;
-      }
-      if (
-        tagFilter &&
-        !f.tags.some((t) => t.toLowerCase() === tagFilter.toLowerCase())
-      ) {
-        return false;
-      }
-      if (q) {
-        const hay = `${f.title} ${f.director} ${f.genres.join(" ")} ${f.personalNotes || ""} ${f.tags.join(
-          " "
-        )}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    const sorted = [...list];
-    sorted.sort((a, b) => {
-      if (sortBy === "rating") return (b.rating ?? 0) - (a.rating ?? 0);
-      if (sortBy === "title") return a.title.localeCompare(b.title);
-      if (sortBy === "year") return (b.releaseYear ?? 0) - (a.releaseYear ?? 0);
-      if (sortBy === "dateWatched") {
-        return (b.dateWatched || "").localeCompare(a.dateWatched || "");
-      }
-      return b.createdAt.localeCompare(a.createdAt);
-    });
-    return sorted;
-  }, [films, statusFilter, ownedOnlyFilter, directorFilter, genreFilter, tagFilter, searchQuery, sortBy]);
 
   const handleQuickLetterboxdSync = async () => {
     if (!lbStatus?.configured) {
@@ -423,113 +470,67 @@ export function PersonalCinemaView() {
     (f) => f.card
   );
 
+  const cinemaRoomFacets: RoomFacetChip[] = [
+    {
+      id: "ALL",
+      label: "All Films",
+      count: stats?.total ?? films.length,
+      active: statusFilter === "ALL" && !ownedOnlyFilter,
+      onToggle: () => {
+        setStatusFilter("ALL");
+        setOwnedOnlyFilter(false);
+      },
+    },
+    {
+      id: "WATCHED",
+      label: "Watched",
+      count: stats?.watchedCount ?? 0,
+      active: statusFilter === "WATCHED",
+      onToggle: () => setStatusFilter((s) => (s === "WATCHED" ? "ALL" : "WATCHED")),
+    },
+    {
+      id: "WATCHLIST",
+      label: "Watchlist",
+      count: stats?.watchlistCount ?? 0,
+      active: statusFilter === "WATCHLIST",
+      onToggle: () =>
+        setStatusFilter((s) => (s === "WATCHLIST" ? "ALL" : "WATCHLIST")),
+    },
+    {
+      id: "OWNED",
+      label: "Owned",
+      count: stats?.ownedCount ?? 0,
+      active: ownedOnlyFilter,
+      onToggle: () => setOwnedOnlyFilter((v) => !v),
+    },
+  ];
+
   return (
+    <CurioAppShell>
     <main className="min-h-screen bg-background text-foreground pb-16">
-      {/* < 48px Auto-Hiding Mobile Sticky Header */}
-      <div
-        className={`md:hidden sticky top-0 z-30 h-11 px-3 flex items-center justify-between gap-2 bg-background border-b border-border transition-transform duration-150 ${
-          mobileBarHidden ? "-translate-y-full focus-within:translate-y-0" : "translate-y-0"
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <Link
-            href="/"
-            aria-label="Back to Curio"
-            className="inline-flex items-center gap-1.5 text-foreground hover:opacity-80 transition-opacity shrink-0"
-          >
-            <CurioMark size={18} variant="compact" />
-          </Link>
-          <span className="truncate font-serif text-sm text-foreground">
-            Cinema
-          </span>
-          <span className="font-mono text-xs tabular-nums text-muted-foreground shrink-0">
-            · {stats?.total ?? films.length}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsLogModalOpen(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground cursor-pointer"
-          >
-            <Plus className="w-3 h-3" />
-            <span>Log</span>
-          </button>
-          {exhibitionItems.length > 0 && (
+      <CurioCommandStage
+        room="cinema"
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        searchResultCount={shelfFilms.length}
+        roomFacets={cinemaRoomFacets}
+        onItemCaptured={() => {
+          void loadCinema();
+        }}
+        trailingActionsSlot={
+          <div className="flex items-center gap-1.5 shrink-0">
+            <PwaInstallAction appName="Cinema" shortcutName="Cinema" compact />
             <button
               type="button"
-              data-testid="mobile-open-exhibition-btn"
-              onClick={() => setIsExhibitionOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
-            >
-              <Maximize2 className="w-3 h-3" />
-              <span>Immerse</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Top Editorial Navigation Bar (Desktop) */}
-      <header className="hidden md:block border-b border-border bg-background sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Curio</span>
-            </Link>
-            <Link
-              href="/library"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>Library</span>
-            </Link>
-            <Link
-              href="/cellar"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
-            >
-              <Wine className="w-3.5 h-3.5 text-[var(--brand)]" />
-              <span>Cellar</span>
-            </Link>
-            <div className="min-w-0">
-              <h1 className="font-serif-editorial text-2xl sm:text-3xl font-extrabold leading-none tracking-tight text-foreground">
-                Personal Cinema
-              </h1>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsSyncModalOpen(true)}
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-xs uppercase tracking-wider border cursor-pointer transition-colors ${
-                lbStatus?.configured
-                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
-                  : "bg-secondary border-border text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <span>
-                {lbStatus?.configured
-                  ? `Letterboxd · @${lbStatus.letterboxdUsername}`
-                  : "Connect Letterboxd"}
-              </span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleQuickLetterboxdSync}
+              onClick={() => void handleQuickLetterboxdSync()}
               disabled={isQuickSyncing}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-foreground hover:border-foreground/40 transition-colors cursor-pointer disabled:opacity-50"
+              className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[12px] bg-secondary text-xs font-mono text-foreground disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isQuickSyncing ? "animate-spin" : ""}`}
               />
-              <span>{isQuickSyncing ? "Syncing..." : "Sync Letterboxd"}</span>
+              <span>{isQuickSyncing ? "Syncing..." : "Letterboxd"}</span>
             </button>
-
             <button
               type="button"
               onClick={() => {
@@ -541,47 +542,35 @@ export function PersonalCinemaView() {
                   .catch(() => {});
                 setIsFaModalOpen(true);
               }}
-              className="px-3 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-              title="FilmAffinity Connector"
+              className="hidden xl:inline-flex items-center px-2.5 py-1.5 rounded-[12px] bg-secondary text-xs font-mono text-muted-foreground hover:text-foreground"
             >
               FilmAffinity
             </button>
-
-            <button
-              type="button"
-              onClick={() => setIsSyncModalOpen(true)}
-              className="px-3 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-              title="Letterboxd RSS & CSV Settings"
-            >
-              Settings
-            </button>
-
             {exhibitionItems.length > 0 && (
               <button
                 type="button"
                 data-testid="open-exhibition-btn"
                 onClick={() => setIsExhibitionOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-foreground hover:border-foreground/40 transition-colors cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[12px] bg-secondary text-xs font-mono text-foreground"
               >
                 <Maximize2 className="w-3.5 h-3.5 text-[var(--brand)]" />
                 <span>Immerse</span>
               </button>
             )}
-
             <button
               type="button"
               data-testid="log-film-btn"
               onClick={() => setIsLogModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-foreground text-background text-xs font-mono font-medium hover:opacity-90 transition-opacity cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[12px] bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Log Film</span>
+              <span className="hidden sm:inline">Log Film</span>
             </button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 space-y-8">
         {bannerNotice && (
           <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border border-border bg-card text-xs font-mono">
             <span>{bannerNotice}</span>
@@ -595,12 +584,12 @@ export function PersonalCinemaView() {
           </div>
         )}
 
-        {/* 3D Edition Shelf Hero + Live Film Inspector */}
+        {/* 3D Edition Shelf Hero + Live Film Inspector (lg: split for iPad Pro M4 11" 1194px) */}
         <section
           ref={stageRef}
           tabIndex={0}
           onKeyDown={handleShelfKeyDown}
-          className="rounded-2xl border border-border/80 overflow-hidden grid grid-cols-1 xl:grid-cols-[1.55fr_420px] outline-none"
+          className="rounded-2xl border border-border/80 overflow-hidden grid grid-cols-1 lg:grid-cols-[1.45fr_360px] xl:grid-cols-[1.55fr_420px] outline-none"
         >
           {/* Left: 3D Edition Stage */}
           <div
@@ -807,7 +796,7 @@ export function PersonalCinemaView() {
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div
-                      className="font-mono text-[10px] uppercase tracking-[0.12em] truncate"
+                      className="font-mono text-xs uppercase tracking-[0.12em] truncate"
                       style={{ color: activePalette.accent }}
                     >
                       {activeFilm.director &&
@@ -834,7 +823,24 @@ export function PersonalCinemaView() {
                       {activeFilm.title}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums shrink-0">
+                  <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const t = buildCurioShareTargetFromCard(activeFilm.card);
+                        if (t) setShareTarget(t);
+                      }}
+                      aria-label="Share film"
+                      className="h-7 px-2.5 inline-flex items-center gap-1 rounded-full border cursor-pointer"
+                      style={{
+                        borderColor: activePalette.rule,
+                        backgroundColor: activePalette.surface,
+                        color: activePalette.ink,
+                      }}
+                    >
+                      <Share2 className="w-3 h-3" />
+                      <span>Share</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setActiveShelfByIndex(activeShelfIdx - 1)}
@@ -924,7 +930,7 @@ export function PersonalCinemaView() {
               },
             ].map((metric) => (
               <div key={metric.label} className="py-3.5 px-4">
-                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                <div className="font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground">
                   {metric.label}
                 </div>
                 <div className="font-mono text-xl sm:text-2xl tabular-nums font-medium text-foreground mt-0.5">
@@ -1062,7 +1068,7 @@ export function PersonalCinemaView() {
               <button
                 type="button"
                 onClick={() => setGenreFilter(null)}
-                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer ${
                   genreFilter === null
                     ? "bg-foreground text-background border-foreground"
                     : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -1077,7 +1083,7 @@ export function PersonalCinemaView() {
                   onClick={() =>
                     setGenreFilter((cur) => (cur === g.genre ? null : g.genre))
                   }
-                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer ${
                     genreFilter?.toLowerCase() === g.genre.toLowerCase()
                       ? "bg-foreground text-background border-foreground"
                       : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -1096,7 +1102,7 @@ export function PersonalCinemaView() {
               <button
                 type="button"
                 onClick={() => setTagFilter(null)}
-                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer ${
                   tagFilter === null
                     ? "bg-foreground text-background border-foreground"
                     : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -1111,7 +1117,7 @@ export function PersonalCinemaView() {
                   onClick={() =>
                     setTagFilter((cur) => (cur === t.tag ? null : t.tag))
                   }
-                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer ${
+                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer ${
                     tagFilter?.toLowerCase() === t.tag.toLowerCase()
                       ? "bg-foreground text-background border-foreground"
                       : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -1312,18 +1318,18 @@ export function PersonalCinemaView() {
                     {film.tags.slice(0, 3).map((t) => (
                       <span
                         key={t}
-                        className="px-2 py-0.5 rounded-full bg-secondary font-mono text-[10px]"
+                        className="px-2 py-0.5 rounded-full bg-secondary font-mono text-xs"
                       >
                         #{t}
                       </span>
                     ))}
                   </div>
-                  <div className="text-right font-mono text-[11px] tabular-nums shrink-0 space-y-0.5">
+                  <div className="text-right font-mono text-xs tabular-nums shrink-0 space-y-0.5">
                     <div>
                       {film.rating ? `${film.rating} ★` : film.watchStatus}
                     </div>
                     {film.dateWatched && (
-                      <div className="text-[10px] text-muted-foreground">
+                      <div className="text-xs text-muted-foreground">
                         {film.dateWatched}
                       </div>
                     )}
@@ -1418,6 +1424,12 @@ export function PersonalCinemaView() {
           setLightboxCard(card);
         }}
       />
+
+      <CurioShareModal
+        target={shareTarget}
+        onClose={() => setShareTarget(null)}
+      />
     </main>
+    </CurioAppShell>
   );
 }

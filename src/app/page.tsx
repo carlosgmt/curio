@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Omnibox } from "@/components/shapeshift/Omnibox";
 import { PolymorphicCard, type CardData } from "@/components/cards/PolymorphicCard";
 import { ImporterModal } from "@/components/importers/ImporterModal";
 import { PairingModal } from "@/components/connections/PairingModal";
@@ -17,13 +16,27 @@ import { BoardFilterSheet } from "@/components/lists/BoardFilterSheet";
 import { BoardExhibitionModal } from "@/components/lists/BoardExhibitionModal";
 import { CardLightboxModal } from "@/components/lightbox/CardLightboxModal";
 import { TypeBuilderModal } from "@/components/shapeshift/TypeBuilderModal";
-import { TypesSettingsModal } from "@/components/types/TypesSettingsModal";
 import { AuthModal } from "@/components/auth/AuthModal";
 import { OnboardingModal } from "@/components/onboarding/OnboardingModal";
 import { UserNav } from "@/components/layout/UserNav";
-import { CurioLogo, CurioMark } from "@/components/layout/CurioLogo";
+import { CurioLogo } from "@/components/layout/CurioLogo";
 import { McpVaultSheet } from "@/components/mcp/McpVaultSheet";
-import { CommandPalette } from "@/components/navigation/CommandPalette";
+import { CurioAppShell } from "@/components/navigation/CurioAppShell";
+import {
+  CurioCommandStage,
+  type CurioStageMode,
+} from "@/components/navigation/CurioCommandStage";
+import type { ExperiencePortalId, ExperiencePortalSpec } from "@/components/navigation/ExperiencesDock";
+import {
+  DEFAULT_CURIO_SEARCH_FILTERS,
+  type CurioSearchFilterState,
+} from "@/components/navigation/SearchFilterRail";
+import { PwaInstallAction } from "@/components/pwa/PwaInstallAction";
+import {
+  CurioShareModal,
+  type CurioShareTarget,
+} from "@/components/share/CurioShareModal";
+import type { V2VaultFacetCounts } from "@/lib/v2/api/search";
 import { CurioLandingVitrine } from "@/components/landing/CurioLandingVitrine";
 import { PullToRefresh } from "@/components/pwa/PullToRefresh";
 import { QuoteCaptureWidget } from "@/components/quotes/QuoteCaptureWidget";
@@ -51,6 +64,7 @@ import {
 import {
   buildCurioUrlSearch,
   parseCurioUrlState,
+  resolveDedicatedRoomRedirect,
   type CurioUrlViewMode,
 } from "@/lib/navigation/urlState";
 import {
@@ -94,6 +108,7 @@ import {
   Lock,
   Heart,
   Settings,
+  Share2,
   CheckSquare,
   ChevronDown,
   Calendar,
@@ -173,7 +188,6 @@ export default function Home() {
   const [authTab, setAuthTab] = useState<"login" | "register">("login");
   const [isOnboardingOpen, setIsOnboardingOpen] = useState(false);
   const [dismissedOnboarding, setDismissedOnboarding] = useState(true);
-  const [isTypesModalOpen, setIsTypesModalOpen] = useState(false);
   const [wishOnly, setWishOnly] = useState(false);
   const [layoutEngine, setLayoutEngine] = useState<LayoutEngineType>("masonry");
   const [mSaidViewMode, setMSaidViewMode] = useState<"moleskine" | "carousel" | "timeline" | "grid">("moleskine");
@@ -243,6 +257,7 @@ export default function Home() {
   const [openFilmSaveId, setOpenFilmSaveId] = useState<string | null>(null);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [isExhibitionOpen, setIsExhibitionOpen] = useState(false);
+  const [shareTarget, setShareTarget] = useState<CurioShareTarget | null>(null);
   const [mobileBarHidden, setMobileBarHidden] = useState(false);
   const lastScrollYRef = useRef(0);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
@@ -302,8 +317,17 @@ export default function Home() {
   const [selectedSaveIds, setSelectedSaveIds] = useState<Set<string>>(() => new Set());
   const lastSelectedSaveIdRef = useRef<string | null>(null);
   const visibleSelectOrderRef = useRef<string[]>([]);
-  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isMobileBoardIndexOpen, setIsMobileBoardIndexOpen] = useState(false);
+  const [stageMode, setStageMode] = useState<CurioStageMode>("browse");
+  const [stageSearchQuery, setStageSearchQuery] = useState("");
+  const [stageSearchFilters, setStageSearchFilters] = useState<CurioSearchFilterState>(
+    DEFAULT_CURIO_SEARCH_FILTERS
+  );
+  const [stageSearchCards, setStageSearchCards] = useState<CardData[]>([]);
+  const [stageSearchTotal, setStageSearchTotal] = useState<number | null>(null);
+  const [isStageSearching, setIsStageSearching] = useState(false);
+  const [vaultFacetCounts, setVaultFacetCounts] = useState<V2VaultFacetCounts | null>(null);
+  const hasBootstrappedVaultFacetsRef = useRef(false);
   const [lightboxHopHistory, setLightboxHopHistory] = useState<
     Array<{ id: string; title: string }>
   >([]);
@@ -1076,15 +1100,41 @@ export default function Home() {
     [items, activeListDetails]
   );
 
-  // Hydrate board, view, wishlist, and open item from URL on mount + sync browser Back/Forward
+  const selectBoardOrRedirect = useCallback(
+    (slug: string | null) => {
+      const roomTarget = resolveDedicatedRoomRedirect(slug);
+      if (roomTarget) {
+        router.push(roomTarget);
+        return;
+      }
+      setWishOnly(false);
+      setActiveListSlug(slug);
+    },
+    [router]
+  );
+
+  // Hydrate board, view, wishlist, stage mode/query, and open item from URL on mount + sync browser Back/Forward
   useEffect(() => {
     if (!prefsHydrated || urlHydratedRef.current || typeof window === "undefined") return;
     const parsed = parseCurioUrlState(window.location.search);
+    const roomRedirect = resolveDedicatedRoomRedirect(parsed.board);
+    if (roomRedirect) {
+      urlHydratedRef.current = true;
+      router.replace(roomRedirect);
+      return;
+    }
     lastPushedUrlSigRef.current = {
       board: parsed.board,
       wishlist: parsed.wishlist,
       item: parsed.item,
     };
+    if (parsed.mode) {
+      setStageMode(parsed.mode);
+    }
+    if (parsed.q) {
+      setStageSearchQuery(parsed.q);
+      if (!parsed.mode) setStageMode("search");
+    }
     if (parsed.board) {
       setWishOnly(false);
       setActiveListSlug(parsed.board);
@@ -1105,6 +1155,7 @@ export default function Home() {
     }
   }, [
     prefsHydrated,
+    router,
     handleMapViewChange,
     handleMediaViewChange,
     handleStreamViewChange,
@@ -1145,6 +1196,8 @@ export default function Home() {
       wishlist: wishOnly,
       view: activeUrlViewMode,
       item: itemId,
+      mode: stageMode !== "browse" ? stageMode : null,
+      q: stageSearchQuery.trim() || null,
     });
     if (nextSearch === window.location.search) return;
 
@@ -1165,18 +1218,34 @@ export default function Home() {
     } else {
       window.history.replaceState(null, "", nextUrl);
     }
-  }, [user, activeListSlug, wishOnly, activeUrlViewMode, selectedCard?.save.id]);
+  }, [
+    user,
+    activeListSlug,
+    wishOnly,
+    activeUrlViewMode,
+    selectedCard?.save.id,
+    stageMode,
+    stageSearchQuery,
+  ]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onPopState = () => {
       isApplyingPopstateRef.current = true;
       const parsed = parseCurioUrlState(window.location.search);
+      const roomRedirect = resolveDedicatedRoomRedirect(parsed.board);
+      if (roomRedirect) {
+        router.replace(roomRedirect);
+        isApplyingPopstateRef.current = false;
+        return;
+      }
       lastPushedUrlSigRef.current = {
         board: parsed.board,
         wishlist: parsed.wishlist,
         item: parsed.item,
       };
+      setStageMode(parsed.mode ?? (parsed.q ? "search" : "browse"));
+      setStageSearchQuery(parsed.q ?? "");
       if (parsed.board) {
         setWishOnly(false);
         setActiveListSlug(parsed.board);
@@ -1208,18 +1277,116 @@ export default function Home() {
     return () => window.removeEventListener("popstate", onPopState);
   }, [handleMapViewChange, handleMediaViewChange, handleSelectExistingSave]);
 
-  // Global Cmd+K / Ctrl+K shortcut for Command Palette
+  const hasStageSearchCriteria = useMemo(() => {
+    const f = stageSearchFilters;
+    return (
+      stageSearchQuery.trim().length > 0 ||
+      f.scope !== "all" ||
+      f.stance !== "all" ||
+      f.missingPhoto ||
+      f.memosOnly ||
+      Boolean(f.consumptionState) ||
+      f.minRating !== null ||
+      f.sort !== "relevance"
+    );
+  }, [stageSearchQuery, stageSearchFilters]);
+
+  const isVaultSearchActive = hasStageSearchCriteria;
+
+  // Hydrated full-vault search (includeCards=1 across all 1,776 items + server facetCounts)
   useEffect(() => {
     if (!user) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setIsCommandPaletteOpen((prev) => !prev);
+    if (!isVaultSearchActive) {
+      if (hasBootstrappedVaultFacetsRef.current || vaultFacetCounts !== null) {
+        return;
       }
+      hasBootstrappedVaultFacetsRef.current = true;
+    }
+
+    let cancelled = false;
+    const searchingVault = isVaultSearchActive;
+    const delayMs = stageSearchQuery.trim().length > 0 ? 150 : 0;
+    const timer = setTimeout(async () => {
+      if (cancelled || typeof window === "undefined") return;
+      if (searchingVault) setIsStageSearching(true);
+      try {
+        const sp = new URLSearchParams();
+        sp.set("includeCards", "1");
+        sp.set("limit", searchingVault ? "120" : "1");
+        if (stageSearchQuery.trim()) sp.set("q", stageSearchQuery.trim());
+        if (stageSearchFilters.sort !== "relevance") {
+          sp.set("sort", stageSearchFilters.sort);
+        }
+
+        const f = stageSearchFilters;
+        if (f.memosOnly) {
+          sp.set("memos", "1");
+        } else {
+          if (f.scope === "cellar") sp.set("kind", "wine");
+          else if (f.scope === "books") sp.set("kind", "book");
+          else if (f.scope === "cinema") sp.set("kind", "film");
+          else if (f.scope === "places") sp.set("kind", "place");
+          else if (f.scope === "closet") sp.set("kind", "garment,outfit");
+          else if (f.scope === "my-stuff") {
+            sp.set("stance", "owned");
+            sp.set("excludeCloset", "1");
+          } else if (f.scope === "board" && activeBoardContext?.id) {
+            sp.set("collectionId", activeBoardContext.id);
+          } else {
+            if (!showCloset) sp.set("excludeCloset", "1");
+            else if (!showWearLogs) sp.set("excludeWearLogs", "1");
+            if (!showMyStuff) sp.set("excludeMyStuff", "1");
+          }
+
+          if (f.stance !== "all" && f.scope !== "my-stuff") {
+            sp.set("stance", f.stance);
+          }
+          if (f.missingPhoto) sp.set("missingPhoto", "1");
+          if (f.consumptionState) sp.set("consumptionState", f.consumptionState);
+          if (f.minRating !== null) sp.set("minRating", String(f.minRating));
+        }
+
+        const res = await apiFetch(`/api/v1/search?${sp.toString()}`);
+        if (!res.ok || cancelled || typeof window === "undefined") return;
+        const data = await res.json();
+        if (cancelled || typeof window === "undefined") return;
+        if (data?.facetCounts) {
+          setVaultFacetCounts(data.facetCounts as V2VaultFacetCounts);
+        }
+        if (searchingVault) {
+          setStageSearchCards(Array.isArray(data?.cards) ? data.cards : []);
+          setStageSearchTotal(
+            typeof data?.totalDirectMatches === "number"
+              ? data.totalDirectMatches
+              : Array.isArray(data?.cards)
+              ? data.cards.length
+              : 0
+          );
+        }
+      } catch {
+        // Non-fatal fallback
+      } finally {
+        if (searchingVault && !cancelled && typeof window !== "undefined") {
+          setIsStageSearching(false);
+        }
+      }
+    }, delayMs);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [user]);
+  }, [
+    user,
+    isVaultSearchActive,
+    stageSearchQuery,
+    stageSearchFilters,
+    showCloset,
+    showWearLogs,
+    showMyStuff,
+    activeBoardContext?.id,
+    vaultFacetCounts,
+  ]);
 
   const removeConnectionInPlace = useCallback((connectionId: string) => {
     setItems((prev) =>
@@ -1831,14 +1998,37 @@ export default function Home() {
     return null;
   }, [openFilmSaveId, openFilmIdx, orderedFilmViews, filmsBoardData, items]);
 
+  const portalCounts = useMemo<Partial<Record<ExperiencePortalId, number>>>(() => {
+    const bySlug = new Map(lists.map((l) => [l.slug.toLowerCase(), l.itemCount]));
+    return {
+      cellar:
+        vaultFacetCounts?.byKind?.wine ??
+        bySlug.get("cellar") ??
+        bySlug.get("wine-cellar"),
+      library: vaultFacetCounts?.byKind?.book ?? bySlug.get("books"),
+      cinema: vaultFacetCounts?.byKind?.film ?? bySlug.get("films"),
+      music:
+        vaultFacetCounts?.byKind?.music ??
+        bySlug.get("music") ??
+        bySlug.get("music-digest"),
+      places: vaultFacetCounts?.byKind?.place ?? bySlug.get("places"),
+      "m-said": bySlug.get("m-said"),
+    };
+  }, [vaultFacetCounts, lists]);
+
+  const activeListMeta = useMemo(
+    () => (activeListSlug ? lists.find((l) => l.slug === activeListSlug) ?? null : null),
+    [lists, activeListSlug]
+  );
+
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-[#fafaf9] dark:bg-[#0c0a09] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-10 h-10 rounded-2xl bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 flex items-center justify-center font-serif font-black text-xl shadow-md animate-pulse">
+      <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-10 h-10 rounded-2xl bg-[var(--brand)] text-[var(--brand-foreground)] flex items-center justify-center font-serif-editorial font-bold text-xl animate-pulse">
           C
         </div>
-        <p className="mt-3 text-xs font-mono uppercase tracking-widest text-neutral-400">
-          Loading Curio Taste Graph...
+        <p className="mt-3 text-xs font-mono uppercase tracking-widest text-muted-foreground">
+          Loading Curio...
         </p>
       </div>
     );
@@ -1943,16 +2133,179 @@ export default function Home() {
   const hiddenWearLogCount = !wishOnly && !showWearLogs ? wearLogCount ?? 0 : 0;
   const hiddenClosetCount = !wishOnly && !showCloset ? closetCount ?? 0 : 0;
 
-  const exhibitionItems: CardData[] =
-    activeListSlug !== null && activeListDetails
-      ? displayedBoardSections.flatMap((sec) => sec.items as unknown as CardData[])
-      : visibleItems;
+  const exhibitionItems: CardData[] = isVaultSearchActive
+    ? stageSearchCards
+    : activeListSlug !== null && activeListDetails
+    ? displayedBoardSections.flatMap((sec) => sec.items as unknown as CardData[])
+    : visibleItems;
   visibleSelectOrderRef.current = exhibitionItems.map((it) => it.save.id);
-  const hiddenMyStuffCount = !wishOnly && !showMyStuff ? myStuffCount ?? 0 : 0;
+
+  const activeBoardRolledUpCount =
+    activeListMeta?.itemCount ??
+    activeListDetails?.itemCount ??
+    undefined;
+
+  const activePortalId: ExperiencePortalId | null =
+    activeListSlug === "m-said"
+      ? "m-said"
+      : isPlacesDescendant
+      ? "places"
+      : null;
+
+  const triggerGlobalCommandPalette = () => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })
+      );
+    }
+  };
+
+  const row2TrailingControls = (
+    <div className="flex items-center gap-1.5 font-mono text-xs">
+      {activeListSlug === null && !wishOnly && (
+        <div
+          data-testid="stream-timeline-toggle"
+          className="inline-flex items-center gap-1"
+        >
+          {(["stream", "timeline"] as const).map((m) => {
+            const active = streamViewMode === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleStreamViewChange(m)}
+                className={`px-2 py-0.5 transition-all duration-150 ${
+                  active
+                    ? "rounded-[16px] bg-[var(--brand)] text-[var(--brand-foreground)]"
+                    : "rounded-[8px] text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {m === "timeline" ? "Timeline" : "Stream"}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {activeListSlug && supportsMapToggle(activeListSlug, isPlacesDescendant) && (
+        <div
+          data-testid="places-cards-map-toggle"
+          className="inline-flex items-center gap-1"
+        >
+          {(["cards", "map"] as const).map((m) => {
+            const active = (mapViewByBoard[activeListSlug] ?? "cards") === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleMapViewChange(activeListSlug, m)}
+                className={`px-2 py-0.5 transition-all duration-150 ${
+                  active
+                    ? "rounded-[16px] bg-[var(--brand)] text-[var(--brand-foreground)]"
+                    : "rounded-[8px] text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {m === "map" ? "Map" : "Cards"}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {activeListSlug === "m-said" && (
+        <div className="inline-flex items-center gap-1">
+          {(
+            [
+              { id: "moleskine", label: "Moleskine" },
+              { id: "carousel", label: "Deck" },
+              { id: "timeline", label: "Timeline" },
+              { id: "grid", label: "Grid" },
+            ] as const
+          ).map((v) => {
+            const active = mSaidViewMode === v.id;
+            return (
+              <button
+                key={v.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setAndPersistMSaidView(v.id)}
+                className={`px-2 py-0.5 transition-all duration-150 ${
+                  active
+                    ? "rounded-[16px] bg-[var(--brand)] text-[var(--brand-foreground)]"
+                    : "rounded-[8px] text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {v.label}
+              </button>
+            );
+          })}
+          <Link
+            href="/m-said/capture"
+            className="px-2 py-0.5 rounded-[8px] bg-secondary text-foreground hover:opacity-90"
+          >
+            Voice →
+          </Link>
+        </div>
+      )}
+
+      <button
+        type="button"
+        data-testid="toggle-select-mode"
+        aria-pressed={isSelectMode}
+        onClick={() => {
+          setIsSelectMode((v) => !v);
+          setSelectedSaveIds(new Set());
+        }}
+        className={`px-2 py-0.5 transition-all duration-150 ${
+          isSelectMode
+            ? "rounded-[16px] bg-[var(--brand)] text-[var(--brand-foreground)]"
+            : "rounded-[8px] text-muted-foreground hover:text-foreground"
+        }`}
+      >
+        {isSelectMode ? "Done" : "Select"}
+      </button>
+    </div>
+  );
 
   return (
+    <CurioAppShell
+      lists={lists}
+      activeListSlug={activeListSlug}
+      isPlacesBoard={supportsMapToggle(activeListSlug, isPlacesDescendant)}
+      isMapViewActive={layoutEngine === "map"}
+      onSelectList={selectBoardOrRedirect}
+      onToggleWishlist={() => {
+        setActiveListSlug(null);
+        setWishOnly(true);
+      }}
+      onSelectSave={(saveId) => {
+        setLightboxHopHistory([]);
+        void handleSelectExistingSave(saveId);
+      }}
+      onCreateBoard={() => {
+        setEditingBoard(null);
+        setCreateListParentId(activeListDetails?.list.id || null);
+        setIsCreateListOpen(true);
+      }}
+      onSyncAll={() => void triggerAllSourcesSync()}
+      onToggleMapView={
+        activeListSlug && supportsMapToggle(activeListSlug, isPlacesDescendant)
+          ? () =>
+              handleMapViewChange(
+                activeListSlug,
+                (mapViewByBoard[activeListSlug] ?? "cards") === "map" ? "cards" : "map"
+              )
+          : undefined
+      }
+      onOpenExhibition={
+        exhibitionItems.length > 0 ? () => setIsExhibitionOpen(true) : undefined
+      }
+      onOpenSettings={() => router.push("/settings")}
+    >
     <PullToRefresh
-      disabled={Boolean(selectedCard) || Boolean(openBookView) || Boolean(openFilmView) || isImporterOpen || isPairingOpen || isCreateListOpen || isTypeBuilderOpen || isTypesModalOpen || isAuthOpen || isOnboardingOpen || isLogBookOpen || isGoodreadsSyncOpen || isLogFilmOpen || isLetterboxdSyncOpen || isFilmAffinitySyncOpen || isInstagramSyncOpen}
+      disabled={Boolean(selectedCard) || Boolean(openBookView) || Boolean(openFilmView) || isImporterOpen || isPairingOpen || isCreateListOpen || isTypeBuilderOpen || isAuthOpen || isOnboardingOpen || isLogBookOpen || isGoodreadsSyncOpen || isLogFilmOpen || isLetterboxdSyncOpen || isFilmAffinitySyncOpen || isInstagramSyncOpen}
       onRefresh={() =>
         Promise.all([
           fetchItems({ reset: true, wishlist: wishOnly }),
@@ -1965,171 +2318,183 @@ export default function Home() {
         ])
       }
     >
-    <main className="min-h-screen bg-background text-foreground py-8 sm:py-12 px-4 sm:px-6 lg:px-8 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
-      {/* < 48px Auto-Hiding Mobile Sticky Gallery Bar */}
-      <div
-        className={`md:hidden sticky top-0 z-30 -mx-4 px-4 h-11 mb-3 flex items-center justify-between gap-2 bg-background border-b border-border transition-transform duration-150 ${
-          mobileBarHidden ? "-translate-y-full focus-within:translate-y-0" : "translate-y-0"
-        }`}
-      >
-        <button
-          type="button"
-          data-testid="mobile-board-index-trigger"
-          onClick={() => setIsMobileBoardIndexOpen(true)}
-          className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
-          aria-label="Open board directory"
-        >
-          {activeListDetails || wishOnly ? (
-            <>
-              <CurioMark size={18} variant="compact" />
-              <span className="truncate font-serif text-sm text-foreground">
-                {activeListDetails ? activeListDetails.list.title : "Wishlist"}
-              </span>
-            </>
-          ) : (
-            <CurioLogo variant="compact" />
-          )}
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground shrink-0">
-            · {activeListDetails ? activeListDetails.itemCount : wishOnly ? visibleItems.length : displayedStreamTotal}
-          </span>
-          <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
-        </button>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsMobileFilterOpen(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border border-border bg-card text-foreground cursor-pointer"
-          >
-            {(wishOnly || boardWishOnly || showCloset || showMyStuff || showWearLogs || hasActiveFacetFilter) && (
-              <span className="w-1.5 h-1.5 rounded-full bg-[var(--brand)]" aria-hidden="true" />
-            )}
-            <SlidersHorizontal className="w-3 h-3" />
-            <span>Filter</span>
-          </button>
-          <UserNav
-            user={user}
-            onOpenAuth={(tab = "login") => {
-              setAuthTab(tab);
-              setIsAuthOpen(true);
-            }}
-            onOpenOnboarding={() => setIsOnboardingOpen(true)}
-            onOpenImporter={() => setIsImporterOpen(true)}
-            onOpenTypesSettings={() => setIsTypesModalOpen(true)}
-            onLogout={async () => {
-              await apiFetch("/api/v1/auth/logout", { method: "POST" });
-              if (typeof window !== "undefined") {
-                localStorage.removeItem("curio_token");
-              }
-              setUser(null);
-              setItems([]);
-              setLists([]);
-            }}
-          />
-        </div>
-      </div>
-
-      {/* Single Compact Masthead: Desktop Logo + Omnibox (only row on mobile) + MCP Vault + Global Controls */}
-      <header className="max-w-6xl mx-auto mb-4 md:mb-6 flex items-center justify-between gap-4">
-        <button
-          type="button"
-          onClick={() => {
+    <div className="min-h-screen bg-background text-foreground pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <CurioCommandStage
+        room="home"
+        mode={stageMode}
+        onModeChange={setStageMode}
+        searchQuery={stageSearchQuery}
+        onSearchQueryChange={setStageSearchQuery}
+        searchFilters={stageSearchFilters}
+        onSearchFiltersChange={setStageSearchFilters}
+        facetCounts={vaultFacetCounts}
+        portalCounts={portalCounts}
+        activePortalId={activePortalId}
+        onSelectPortal={(portal: ExperiencePortalSpec) => {
+          if (portal.id === "places") {
             setWishOnly(false);
-            setActiveListSlug(null);
-          }}
-          className="hidden md:inline-flex shrink-0 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] rounded-lg"
-          title="Return to Curio Stream"
-        >
-          <CurioLogo variant="full" size={26} />
-        </button>
-
-        <div className="w-full md:flex-1 md:max-w-xl">
-          <Omnibox
-            onCaptured={handleCaptured}
-            onOptimisticStart={handleOptimisticStart}
-            onOptimisticSettle={handleOptimisticSettle}
-            onSelectExistingSave={handleSelectExistingSave}
-            activeBoardContext={activeBoardContext}
-            onOpenTypeBuilder={() => setIsTypeBuilderOpen(true)}
-          />
-        </div>
-
-        <div className="hidden md:flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            data-testid="command-palette-trigger"
-            onClick={() => setIsCommandPaletteOpen(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-muted-foreground hover:text-foreground hover:border-[var(--brand)]/50 transition-colors duration-150 cursor-pointer"
-            title="Jump to board, item, or action (⌘K)"
-          >
-            <Search className="w-3 h-3 text-[var(--brand)]" aria-hidden="true" />
-            <span>⌘K</span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="mcp-vault-trigger"
-            onClick={() => setIsMcpSheetOpen(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-mono border border-[var(--mcp-scope)]/40 bg-[var(--mcp-scope-soft)] text-[var(--mcp-scope)] hover:border-[var(--mcp-scope)]/70 transition-colors duration-150 cursor-pointer tabular-nums"
-            title="Configure Modular MCP Agent Access Scopes"
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-[var(--mcp-scope)]" aria-hidden="true" />
-            <Lock className="w-3 h-3" aria-hidden="true" />
-            <span>MCP · {MCP_DOMAIN_DEFS.filter((d) => mcpScopes[d.id]).length} Scopes</span>
-          </button>
-
-          {user && (
+            setActiveListSlug("places");
+            handleMapViewChange("places", "map");
+            setStageMode("browse");
+            return true;
+          }
+          if (portal.id === "m-said") {
+            setWishOnly(false);
+            setActiveListSlug("m-said");
+            setStageMode("browse");
+            return true;
+          }
+          return false;
+        }}
+        activeBoardContext={activeBoardContext}
+        activeBoardCount={activeBoardRolledUpCount}
+        mobileBoardLabel={
+          activeListDetails
+            ? activeListDetails.list.title
+            : wishOnly
+            ? "Wishlist"
+            : "Curio"
+        }
+        mobileBoardCount={
+          activeListSlug
+            ? activeBoardRolledUpCount
+            : wishOnly
+            ? displayedWishlistCount
+            : vaultFacetCounts?.total ?? displayedTotalSaves
+        }
+        onOpenMobileDirectory={() => setIsMobileBoardIndexOpen(true)}
+        searchResultCount={
+          isVaultSearchActive ? stageSearchTotal : vaultFacetCounts?.total ?? null
+        }
+        isSearching={isStageSearching}
+        showCloset={showCloset}
+        onToggleCloset={handleToggleCloset}
+        closetCount={closetCount}
+        showMyStuff={showMyStuff}
+        onToggleMyStuff={handleToggleMyStuff}
+        myStuffCount={myStuffCount}
+        showWearLogs={showWearLogs}
+        onToggleWearLogs={handleToggleWearLogs}
+        wearLogCount={wearLogCount}
+        onSelectExistingSave={handleSelectExistingSave}
+        onOpenPlacesMap={() => {
+          setStageMode("browse");
+          setWishOnly(false);
+          setActiveListSlug("places");
+          handleMapViewChange("places", "map");
+        }}
+        onItemCaptured={({ response }) => {
+          handleCaptured(response);
+          if (!response || !("save" in response)) {
+            void fetchItems({ reset: true, wishlist: wishOnly });
+            void fetchLists();
+            if (activeListSlug) void refreshActiveBoard(activeListSlug);
+          }
+        }}
+        trailingActionsSlot={
+          <div className="flex items-center gap-1.5 shrink-0">
+            <PwaInstallAction appName="Curio" compact />
             <button
               type="button"
-              data-testid="sync-all-sources-btn"
-              onClick={triggerAllSourcesSync}
-              disabled={isSyncingAll}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-muted-foreground hover:text-foreground transition-colors duration-150 cursor-pointer disabled:opacity-50"
-              title="Sync Closet, Purchase Hub, and external feeds"
+              onClick={() => setIsMobileFilterOpen(true)}
+              aria-label="Filter & Tools"
+              className="md:hidden p-2 rounded-[12px] bg-secondary text-muted-foreground hover:text-foreground"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingAll ? "animate-spin" : ""}`} aria-hidden="true" />
-              <span>{isSyncingAll ? "Syncing..." : "Sync"}</span>
+              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
             </button>
-          )}
-
-          {exhibitionItems.length > 0 && (
-            <button
-              type="button"
-              data-testid="open-exhibition-btn"
-              onClick={() => setIsExhibitionOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-mono bg-card border border-border text-muted-foreground hover:text-foreground transition-colors duration-150 cursor-pointer"
-              title="Open full-screen horizontal Exhibition Deck"
-            >
-              <Maximize2 className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
-              <span>Immerse</span>
-            </button>
-          )}
-
-          <UserNav
-            user={user}
-            onOpenAuth={(tab = "login") => {
-              setAuthTab(tab);
-              setIsAuthOpen(true);
+            <div className="hidden md:flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="mcp-vault-trigger"
+                onClick={() => setIsMcpSheetOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[12px] text-xs font-mono bg-[var(--mcp-scope-soft)] text-[var(--mcp-scope)] tabular-nums"
+                title="Configure Modular MCP Agent Access Scopes"
+              >
+                <Lock className="w-3 h-3" aria-hidden="true" />
+                <span>MCP · {MCP_DOMAIN_DEFS.filter((d) => mcpScopes[d.id]).length}</span>
+              </button>
+              <UserNav
+                user={user}
+                onOpenAuth={(tab = "login") => {
+                  setAuthTab(tab);
+                  setIsAuthOpen(true);
+                }}
+                onOpenOnboarding={() => setIsOnboardingOpen(true)}
+                onOpenImporter={() => setIsImporterOpen(true)}
+                onLogout={async () => {
+                  await apiFetch("/api/v1/auth/logout", { method: "POST" });
+                  if (typeof window !== "undefined") {
+                    localStorage.removeItem("curio_token");
+                  }
+                  setUser(null);
+                  setItems([]);
+                  setLists([]);
+                }}
+              />
+            </div>
+          </div>
+        }
+        browseRow2Slot={
+          <ListTabsBar
+            inlineInStage
+            lists={lists}
+            activeListSlug={activeListSlug}
+            totalAllSavesCount={vaultFacetCounts?.total ?? displayedTotalSaves}
+            onSelectList={selectBoardOrRedirect}
+            wishlistActive={wishOnly}
+            wishlistCount={displayedWishlistCount}
+            onToggleWishlist={() => {
+              setActiveListSlug(null);
+              setWishOnly((v) => !v);
             }}
-            onOpenOnboarding={() => setIsOnboardingOpen(true)}
-            onOpenImporter={() => setIsImporterOpen(true)}
-            onOpenTypesSettings={() => setIsTypesModalOpen(true)}
-            onLogout={async () => {
-              await apiFetch("/api/v1/auth/logout", { method: "POST" });
-              if (typeof window !== "undefined") {
-                localStorage.removeItem("curio_token");
-              }
-              setUser(null);
-              setItems([]);
-              setLists([]);
+            onCreateListClick={() => {
+              setEditingBoard(null);
+              setCreateListParentId(activeListDetails?.list.id || null);
+              setIsCreateListOpen(true);
             }}
+            trailingControls={row2TrailingControls}
           />
-        </div>
-      </header>
+        }
+      />
+
+      <main className="py-5 sm:py-7 px-4 sm:px-6 lg:px-8 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+        {/* Mobile M said view switches + Voice Capture CTA (<768px) */}
+        {activeListSlug === "m-said" && !isVaultSearchActive && (
+          <div className="md:hidden max-w-6xl mx-auto mb-4 flex items-center justify-between gap-2 overflow-x-auto whitespace-nowrap no-scrollbar">
+            <div className="asp-connected-group">
+              {(
+                [
+                  { id: "moleskine", label: "Moleskine" },
+                  { id: "carousel", label: "Deck" },
+                  { id: "timeline", label: "Timeline" },
+                  { id: "grid", label: "Grid" },
+                ] as const
+              ).map((v) => {
+                const active = mSaidViewMode === v.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setAndPersistMSaidView(v.id)}
+                    className={`asp-connected-btn${active ? " active" : ""}`}
+                  >
+                    {v.label}
+                  </button>
+                );
+              })}
+            </div>
+            <Link
+              href="/m-said/capture"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[12px] bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono shrink-0"
+            >
+              <span>Voice Capture →</span>
+            </Link>
+          </div>
+        )}
 
       {/* Optional Onboarding / Bring in your collections Banner */}
       {user && !user.onboardingCompleted && !dismissedOnboarding && (
-        <div className="max-w-6xl mx-auto mb-8 p-4 rounded-xl bg-card border border-[var(--brand)]/25 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-rest">
+        <div className="max-w-6xl mx-auto mb-6 p-4 rounded-xl bg-card flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-[var(--brand-soft)] flex items-center justify-center shrink-0">
               <Sparkles className="w-4 h-4 text-[var(--brand)]" />
@@ -2138,7 +2503,7 @@ export default function Home() {
               <h3 className="text-xs font-semibold text-foreground">
                 Bring in your collections
               </h3>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Seed your taste graph with starter boards or import from Letterboxd, Goodreads, and bookmarks.
               </p>
             </div>
@@ -2147,7 +2512,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setIsOnboardingOpen(true)}
-              className="px-3.5 py-1.5 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono hover:opacity-90 transition-opacity cursor-pointer"
+              className="px-3.5 py-1.5 rounded-[12px] bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono hover:opacity-90 transition-opacity cursor-pointer"
             >
               Get Started →
             </button>
@@ -2163,204 +2528,37 @@ export default function Home() {
         </div>
       )}
 
-      {/* 3-Level Navigation Hierarchy: Level A (Root Tabs) · Level B (Sub-Boards) · Level C (Contextual Filters) */}
       <div className="max-w-6xl mx-auto">
-        {/* Level A: Top-Level Boards + Stream & Wishlist */}
-        <ListTabsBar
-          lists={lists}
-          activeListSlug={activeListSlug}
-          totalAllSavesCount={displayedStreamTotal}
-          onSelectList={(slug) => {
-            setWishOnly(false);
-            setActiveListSlug(slug);
-          }}
-          wishlistActive={wishOnly}
-          wishlistCount={displayedWishlistCount}
-          onToggleWishlist={() => {
-            setActiveListSlug(null);
-            setWishOnly((v) => !v);
-          }}
-          onCreateListClick={() => {
-            setEditingBoard(null);
-            setCreateListParentId(activeListDetails?.list.id || null);
-            setIsCreateListOpen(true);
-          }}
-        />
-
-        {/* Level C (Stream / Wishlist): Desktop inline stream filters & status (mobile uses Filter sheet) */}
-        {activeListSlug === null && (
-          <div className="hidden md:flex flex-wrap items-center justify-between gap-2 pb-3 mb-5 border-b border-border/70">
-            <p className="text-xs text-muted-foreground font-mono tabular-nums">
-              {wishOnly
-                ? `${visibleItems.length} of ${displayedWishlistCount} wishlisted saves`
-                : hiddenClosetCount === 0 &&
-                  hiddenMyStuffCount === 0 &&
-                  hiddenWearLogCount > 0
-                ? `${displayedStreamTotal} saves · ${hiddenWearLogCount} ${
-                    hiddenWearLogCount === 1 ? "wear log" : "wear logs"
-                  } tucked in Outfits`
-                : (() => {
-                    const tucked: string[] = [];
-                    if (hiddenClosetCount > 0) tucked.push(`${hiddenClosetCount} Closet`);
-                    if (hiddenMyStuffCount > 0) tucked.push(`${hiddenMyStuffCount} My Stuff`);
-                    if (hiddenWearLogCount > 0) tucked.push(`${hiddenWearLogCount} wear logs`);
-                    return tucked.length > 0
-                      ? `${displayedStreamTotal} saves · Tucked: ${tucked.join(" · ")}`
-                      : `${displayedStreamTotal} saves`;
-                  })()}
-            </p>
-
-            {!wishOnly && (
-              <div className="flex flex-wrap items-center gap-2">
-                {((closetCount ?? 0) > 0 || showCloset) && (
-                  <button
-                    type="button"
-                    data-testid="toggle-closet-stream"
-                    aria-pressed={showCloset}
-                    onClick={handleToggleCloset}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors duration-150 cursor-pointer ${
-                      showCloset
-                        ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                        : "bg-card border-border text-muted-foreground hover:text-foreground"
-                    }`}
-                    title={showCloset ? "Hide Closet garments from Stream" : "Include Closet garments in Stream"}
-                  >
-                    <Shirt className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Closet{typeof closetCount === "number" ? ` (${closetCount})` : ""}</span>
-                  </button>
-                )}
-                {((myStuffCount ?? 0) > 0 || showMyStuff) && (
-                  <button
-                    type="button"
-                    data-testid="toggle-mystuff-stream"
-                    aria-pressed={showMyStuff}
-                    onClick={handleToggleMyStuff}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors duration-150 cursor-pointer ${
-                      showMyStuff
-                        ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                        : "bg-card border-border text-muted-foreground hover:text-foreground"
-                    }`}
-                    title={showMyStuff ? "Hide My Stuff items from Stream" : "Include My Stuff items in Stream"}
-                  >
-                    <Package className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>My Stuff{typeof myStuffCount === "number" ? ` (${myStuffCount})` : ""}</span>
-                  </button>
-                )}
-                {((wearLogCount ?? 0) > 0 || showWearLogs) && (
-                  <button
-                    type="button"
-                    data-testid="toggle-wear-logs"
-                    aria-pressed={showWearLogs}
-                    onClick={handleToggleWearLogs}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors duration-150 cursor-pointer ${
-                      showWearLogs
-                        ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                        : "bg-card border-border text-muted-foreground hover:text-foreground"
-                    }`}
-                    title={
-                      showWearLogs
-                        ? "Tuck daily wear logs out of Stream"
-                        : "Include daily wear logs in Stream"
-                    }
-                  >
-                    <Shirt className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Wear logs{typeof wearLogCount === "number" ? ` (${wearLogCount})` : ""}</span>
-                  </button>
-                )}
+        {isVaultSearchActive ? (
+          <section data-testid="vault-hydrated-search-results" className="space-y-4">
+            {isStageSearching && stageSearchCards.length === 0 ? (
+              <div className="py-16 text-center text-xs font-mono text-muted-foreground">
+                Searching full archive...
+              </div>
+            ) : stageSearchCards.length === 0 ? (
+              <div className="py-16 px-6 rounded-2xl bg-card text-center space-y-3">
+                <p className="text-sm font-medium text-foreground">
+                  No matching items in the selected scope.
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Switch scope to All or reset active facets in the search rail above.
+                </p>
                 <button
                   type="button"
-                  data-testid="toggle-select-mode"
-                  aria-pressed={isSelectMode}
                   onClick={() => {
-                    setIsSelectMode((v) => !v);
-                    setSelectedSaveIds(new Set());
+                    setStageSearchQuery("");
+                    setStageSearchFilters(DEFAULT_CURIO_SEARCH_FILTERS);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono border transition-colors duration-150 cursor-pointer ${
-                    isSelectMode
-                      ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
-                      : "bg-card border-border text-muted-foreground hover:text-foreground"
-                  }`}
+                  className="px-3.5 py-1.5 rounded-[12px] bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono"
                 >
-                  <CheckSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{isSelectMode ? "Done Selecting" : "Select"}</span>
+                  Reset Search &amp; Facets
                 </button>
-
-                <BoardSearchSortBar
-                  query={boardSearchQuery}
-                  sortBy={boardSortBy}
-                  missingImageOnly={boardMissingImgOnly}
-                  stance={filterStance}
-                  kind={filterKind}
-                  tag={filterTag}
-                  source={filterSource}
-                  facets={streamFilterFacets}
-                  defaultSortLabel="Newest"
-                  placeholder="Filter stream..."
-                  onQueryChange={setBoardSearchQuery}
-                  onSortChange={setBoardSortBy}
-                  onToggleMissingImageOnly={() => setBoardMissingImgOnly((v) => !v)}
-                  onStanceChange={setFilterStance}
-                  onKindChange={setFilterKind}
-                  onTagChange={setFilterTag}
-                  onSourceChange={setFilterSource}
-                  onReset={resetFacetedFilters}
-                />
-
-                <div
-                  data-testid="stream-timeline-toggle"
-                  className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono"
-                >
-                  {(["stream", "timeline"] as const).map((mode) => {
-                    const active = streamViewMode === mode;
-                    return (
-                      <button
-                        key={mode}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => handleStreamViewChange(mode)}
-                        className={`px-3 py-1 rounded-full transition-colors duration-150 cursor-pointer ${
-                          active
-                            ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {mode === "timeline" ? "Timeline" : "Stream"}
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
+            ) : (
+              <MasonryLayout items={stageSearchCards} renderItem={renderFeedCard} />
             )}
-
-            {wishOnly && (
-              <div className="flex flex-wrap items-center gap-2">
-                <BoardSearchSortBar
-                  query={boardSearchQuery}
-                  sortBy={boardSortBy}
-                  missingImageOnly={boardMissingImgOnly}
-                  stance={filterStance}
-                  kind={filterKind}
-                  tag={filterTag}
-                  source={filterSource}
-                  facets={streamFilterFacets}
-                  defaultSortLabel="Newest"
-                  placeholder="Filter wishlist..."
-                  onQueryChange={setBoardSearchQuery}
-                  onSortChange={setBoardSortBy}
-                  onToggleMissingImageOnly={() => setBoardMissingImgOnly((v) => !v)}
-                  onStanceChange={setFilterStance}
-                  onKindChange={setFilterKind}
-                  onTagChange={setFilterTag}
-                  onSourceChange={setFilterSource}
-                  onReset={resetFacetedFilters}
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Content View: Board View vs Taste Stream Feed */}
-        {activeListSlug !== null ? (
+          </section>
+        ) : activeListSlug !== null ? (
           <div>
             {/* Level B: Sub-Boards Bar + Board Controls + 3-State Exposure Cue */}
             {(() => {
@@ -2399,7 +2597,7 @@ export default function Home() {
                       onClick={() =>
                         void handleToggleMcpDomain(boardMcpDomain, !isBoardMcpExposed)
                       }
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono border transition-colors cursor-pointer disabled:opacity-50 ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono border transition-colors cursor-pointer disabled:opacity-50 ${
                         isBoardMcpExposed
                           ? "border-[var(--mcp-scope)]/45 bg-[var(--mcp-scope-soft)] text-[var(--mcp-scope)] hover:border-[var(--mcp-scope)]/70"
                           : "border-border bg-card text-muted-foreground hover:text-foreground"
@@ -2421,43 +2619,59 @@ export default function Home() {
                   )}
 
                   {activeListSlug === "books" && (
-                    <button
-                      type="button"
-                      onClick={() => setIsLogBookOpen(true)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>Log Read Book</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsLogBookOpen(true)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Log Read Book</span>
+                      </button>
+                      <a
+                        href="/curio/library"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors"
+                      >
+                        <span>Open Library →</span>
+                      </a>
+                    </>
                   )}
 
                   {activeListSlug === "films" && (
-                    <button
-                      type="button"
-                      onClick={() => setIsLogFilmOpen(true)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>Log Film</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsLogFilmOpen(true)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Log Film</span>
+                      </button>
+                      <a
+                        href="/curio/cinema"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors"
+                      >
+                        <span>Open Cinema →</span>
+                      </a>
+                    </>
                   )}
 
                   {(activeListSlug === "music" || activeListSlug === "music-digest") && (
-                    <Link
-                      href="/music"
+                    <a
+                      href="/curio/music"
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors"
                     >
                       <span>Music Digest →</span>
-                    </Link>
+                    </a>
                   )}
 
                   {(activeListSlug === "cellar" || activeListSlug === "wine-cellar") && (
-                    <Link
-                      href="/cellar"
+                    <a
+                      href="/curio/cellar"
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors"
                     >
                       <span>Open Cellar →</span>
-                    </Link>
+                    </a>
                   )}
 
                   {activeListSlug === "m-said" && (
@@ -2517,6 +2731,39 @@ export default function Home() {
                     </>
                   )}
 
+                  {activeListSlug !== "m-said" && (
+                    <button
+                      type="button"
+                      data-testid="share-board-btn"
+                      onClick={() => {
+                        const leadHero =
+                          activeListDetails.sections
+                            ?.flatMap((sec) => sec.items)
+                            .find(
+                              (it) =>
+                                !it.save.isPrivateMemo &&
+                                Boolean(it.entity?.heroImageUrl)
+                            )?.entity?.heroImageUrl || null;
+                        setShareTarget({
+                          app: "curio_board",
+                          ref: activeListDetails.list.slug,
+                          title: activeListDetails.list.title,
+                          subtitle:
+                            typeof activeBoardRolledUpCount === "number"
+                              ? `${activeBoardRolledUpCount} curated items`
+                              : null,
+                          kicker: "CURATED BOARD",
+                          summary: activeListDetails.list.description || null,
+                          imageUrl: leadHero,
+                        });
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-card border border-border hover:text-foreground text-muted-foreground transition-colors cursor-pointer"
+                    >
+                      <Share2 className="w-3 h-3" aria-hidden="true" />
+                      <span>Share</span>
+                    </button>
+                  )}
+
                   {hasMenuActions && (
                     <div className="relative">
                       <button
@@ -2530,7 +2777,7 @@ export default function Home() {
                       </button>
 
                       {showBoardActionsMenu && (
-                        <div className="absolute right-0 top-full mt-1.5 z-40 w-56 rounded-xl bg-popover border border-border p-1.5 shadow-float flex flex-col gap-0.5 text-left text-xs font-mono">
+                        <div className="absolute right-0 top-full mt-1.5 z-40 w-56 rounded-xl bg-popover border border-border p-1.5 flex flex-col gap-0.5 text-left text-xs font-mono">
                           {(activeListSlug === "closet" ||
                             activeListSlug === "wardrobe" ||
                             activeListSlug === "outfits" ||
@@ -3158,7 +3405,7 @@ export default function Home() {
                           onClick={() => setBookSubFilter(f.id)}
                           className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
                             active
-                              ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)] shadow-xs"
+                              ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
                               : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-foreground/30"
                           }`}
                         >
@@ -3256,7 +3503,7 @@ export default function Home() {
                         <button
                           type="button"
                           onClick={() => setBookTagFilter(null)}
-                          className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                          className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
                             bookTagFilter === null
                               ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
                               : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -3271,7 +3518,7 @@ export default function Home() {
                             onClick={() =>
                               setBookTagFilter((cur) => (cur === t.tag ? null : t.tag))
                             }
-                            className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                            className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
                               bookTagFilter?.toLowerCase() === t.tag.toLowerCase()
                                 ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
                                 : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -3297,7 +3544,7 @@ export default function Home() {
                         },
                       ].map((m) => (
                         <div key={m.label} className="py-2.5 px-3.5">
-                          <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                          <div className="font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground">
                             {m.label}
                           </div>
                           <div className="font-mono text-base sm:text-lg tabular-nums font-medium text-foreground">
@@ -3350,7 +3597,7 @@ export default function Home() {
                           onClick={() => setFilmSubFilter(f.id)}
                           className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
                             active
-                              ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)] shadow-xs"
+                              ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
                               : "bg-card border-border text-muted-foreground hover:text-foreground hover:border-foreground/30"
                           }`}
                         >
@@ -3454,7 +3701,7 @@ export default function Home() {
                         <button
                           type="button"
                           onClick={() => setFilmGenreFilter(null)}
-                          className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                          className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
                             filmGenreFilter === null
                               ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
                               : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -3469,7 +3716,7 @@ export default function Home() {
                             onClick={() =>
                               setFilmGenreFilter((cur) => (cur === g.genre ? null : g.genre))
                             }
-                            className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                            className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
                               filmGenreFilter?.toLowerCase() === g.genre.toLowerCase()
                                 ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
                                 : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -3487,7 +3734,7 @@ export default function Home() {
                         <button
                           type="button"
                           onClick={() => setFilmTagFilter(null)}
-                          className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                          className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
                             filmTagFilter === null
                               ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
                               : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -3502,7 +3749,7 @@ export default function Home() {
                             onClick={() =>
                               setFilmTagFilter((cur) => (cur === t.tag ? null : t.tag))
                             }
-                            className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono border transition cursor-pointer ${
+                            className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border transition cursor-pointer ${
                               filmTagFilter?.toLowerCase() === t.tag.toLowerCase()
                                 ? "bg-[var(--brand)] text-[var(--brand-foreground)] border-[var(--brand)]"
                                 : "bg-card border-border text-muted-foreground hover:text-foreground"
@@ -3528,7 +3775,7 @@ export default function Home() {
                         },
                       ].map((m) => (
                         <div key={m.label} className="py-2.5 px-3.5">
-                          <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+                          <div className="font-mono text-xs uppercase tracking-[0.12em] text-muted-foreground">
                             {m.label}
                           </div>
                           <div className="font-mono text-base sm:text-lg tabular-nums font-medium text-foreground">
@@ -3552,7 +3799,7 @@ export default function Home() {
                       onClick={() => setGarmentCategoryFilter(cat.id)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-mono uppercase tracking-wider transition ${
                         garmentCategoryFilter === cat.id
-                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] shadow-xs font-bold"
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] font-bold"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -3568,7 +3815,7 @@ export default function Home() {
                       onClick={() => setGarmentSeasonFilter(season.id)}
                       className={`px-3 py-1.5 rounded-xl text-xs font-mono uppercase tracking-wider transition ${
                         garmentSeasonFilter === season.id
-                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] shadow-xs font-bold"
+                          ? "bg-[var(--brand)] text-[var(--brand-foreground)] font-bold"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
@@ -3894,7 +4141,7 @@ export default function Home() {
                             <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>On This Day</span>
                           </span>
-                          <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                          <span className="text-xs font-mono tabular-nums text-muted-foreground">
                             {onThisDayMemories.length} {onThisDayMemories.length === 1 ? "memory" : "memories"}
                           </span>
                         </div>
@@ -3916,7 +4163,7 @@ export default function Home() {
                                   />
                                 )}
                                 <div className="min-w-0 flex-1">
-                                  <div className="text-[10px] font-mono tabular-nums text-[var(--brand)]">
+                                  <div className="text-xs font-mono tabular-nums text-[var(--brand)]">
                                     {yearsAgo} {yearsAgo === 1 ? "year" : "years"} ago ·{" "}
                                     {eventDate.toLocaleDateString(undefined, {
                                       month: "short",
@@ -3964,12 +4211,19 @@ export default function Home() {
                         fetchItems({ reset: false, wishlist: wishOnly, cursor: nextCursor })
                       }
                       disabled={loadingMore}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-semibold bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 hover:border-neutral-400 text-neutral-700 dark:text-neutral-200 shadow-xs transition cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-semibold bg-card text-foreground hover:bg-secondary transition-colors cursor-pointer disabled:opacity-50"
                     >
                       {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                       <span>{loadingMore ? "Loading more..." : "Load more saves"}</span>
                     </button>
                   </div>
+                )}
+
+                {activeListSlug === null && !wishOnly && hiddenWearLogCount > 0 && (
+                  <p className="mt-8 text-center text-xs font-mono tabular-nums text-muted-foreground">
+                    {hiddenWearLogCount}{" "}
+                    {hiddenWearLogCount === 1 ? "wear log" : "wear logs"} tucked in Outfits
+                  </p>
                 )}
               </div>
             )}
@@ -4214,7 +4468,7 @@ export default function Home() {
             card={selectedCard}
             isOpen={Boolean(selectedCard)}
             initialPresentation={lightboxPresentation}
-            suppressEscape={isPairingOpen || isCommandPaletteOpen}
+            suppressEscape={isPairingOpen}
             creatorAffiliateTags={user?.affiliateTags}
             hasPrev={canStepPrev}
             hasNext={canStepNext}
@@ -4339,16 +4593,6 @@ export default function Home() {
         }}
       />
 
-      {/* Types & Schemas Settings Modal */}
-      <TypesSettingsModal
-        isOpen={isTypesModalOpen}
-        onClose={() => setIsTypesModalOpen(false)}
-        onOpenTypeBuilder={() => {
-          setIsTypesModalOpen(false);
-          setIsTypeBuilderOpen(true);
-        }}
-      />
-
       {/* Floating Dismissable Prompt: Create List for New Type */}
       {newTypePrompt && (
         <div className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] left-4 right-4 sm:left-auto sm:right-6 z-50 sm:max-w-sm p-4 rounded-3xl bg-card border border-border animate-in slide-in-from-bottom-5 duration-300">
@@ -4386,7 +4630,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => handleCreateListForPrompt(newTypePrompt)}
-              className="px-3 py-1.5 rounded-xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 text-xs font-semibold hover:bg-neutral-800 dark:hover:bg-neutral-200 transition active:scale-95 cursor-pointer shadow-xs"
+              className="px-3 py-1.5 rounded-xl bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
             >
               Create &ldquo;{newTypePrompt.listTitle}&rdquo; List
             </button>
@@ -4407,7 +4651,7 @@ export default function Home() {
         <div className="space-y-4">
           {activeListSlug && supportsMapToggle(activeListSlug, isPlacesDescendant) && (
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+              <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
                 Place View
               </span>
               <div className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono">
@@ -4434,7 +4678,7 @@ export default function Home() {
 
           {activeListSlug && supportsMediaStageToggle(activeListSlug) && (
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+              <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
                 Media Display
               </span>
               <div className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono">
@@ -4469,7 +4713,7 @@ export default function Home() {
 
           {(activeListSlug === null || (activeListSlug !== "books" && activeListSlug !== "films")) && (
             <div className="pb-3 border-b border-border space-y-2">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground block">
+              <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground block">
                 Filter &amp; Sort
               </span>
               <BoardSearchSortBar
@@ -4498,7 +4742,7 @@ export default function Home() {
 
           {activeListSlug === null && (
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+              <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
                 Stream Lens
               </span>
               <div className="inline-flex items-center p-0.5 rounded-full bg-card border border-border text-xs font-mono">
@@ -4521,7 +4765,7 @@ export default function Home() {
           )}
 
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+            <span className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
               Bulk Curation
             </span>
             <button
@@ -4768,7 +5012,7 @@ export default function Home() {
             type="button"
             onClick={() => {
               setIsMobileFilterOpen(false);
-              setIsCommandPaletteOpen(true);
+              triggerGlobalCommandPalette();
             }}
             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-mono bg-card border border-border text-foreground hover:border-[var(--brand)]/40 transition-colors cursor-pointer"
           >
@@ -4798,46 +5042,6 @@ export default function Home() {
         saving={isSavingMcp}
         onToggleDomain={handleToggleMcpDomain}
         onClose={() => setIsMcpSheetOpen(false)}
-      />
-
-      <CommandPalette
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        lists={lists}
-        activeListSlug={activeListSlug}
-        isPlacesBoard={supportsMapToggle(activeListSlug, isPlacesDescendant)}
-        isMapViewActive={layoutEngine === "map"}
-        onSelectList={(slug) => {
-          setWishOnly(false);
-          setActiveListSlug(slug);
-        }}
-        onToggleWishlist={() => {
-          setActiveListSlug(null);
-          setWishOnly(true);
-        }}
-        onSelectSave={(saveId) => {
-          setLightboxHopHistory([]);
-          void handleSelectExistingSave(saveId);
-        }}
-        onCreateBoard={() => {
-          setEditingBoard(null);
-          setCreateListParentId(activeListDetails?.list.id || null);
-          setIsCreateListOpen(true);
-        }}
-        onSyncAll={() => void triggerAllSourcesSync()}
-        onToggleMapView={
-          activeListSlug && supportsMapToggle(activeListSlug, isPlacesDescendant)
-            ? () =>
-                handleMapViewChange(
-                  activeListSlug,
-                  (mapViewByBoard[activeListSlug] ?? "cards") === "map" ? "cards" : "map"
-                )
-            : undefined
-        }
-        onOpenExhibition={
-          exhibitionItems.length > 0 ? () => setIsExhibitionOpen(true) : undefined
-        }
-        onOpenSettings={() => router.push("/settings")}
       />
 
       <BulkSelectionBar
@@ -4873,12 +5077,10 @@ export default function Home() {
         lists={lists}
         activeListSlug={activeListSlug}
         wishlistActive={wishOnly}
-        totalAllSavesCount={displayedStreamTotal}
+        totalAllSavesCount={vaultFacetCounts?.total ?? displayedTotalSaves}
         wishlistCount={displayedWishlistCount}
-        onSelectList={(slug) => {
-          setWishOnly(false);
-          setActiveListSlug(slug);
-        }}
+        portalCounts={portalCounts}
+        onSelectList={selectBoardOrRedirect}
         onToggleWishlist={() => {
           setActiveListSlug(null);
           setWishOnly(true);
@@ -4888,26 +5090,8 @@ export default function Home() {
           setCreateListParentId(activeListDetails?.list.id || null);
           setIsCreateListOpen(true);
         }}
-        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+        onOpenCommandPalette={triggerGlobalCommandPalette}
       />
-
-      {mobileBarHidden &&
-        !isSelectMode &&
-        !selectedCard &&
-        !isCommandPaletteOpen &&
-        !isMobileBoardIndexOpen &&
-        !isMobileFilterOpen && (
-          <button
-            type="button"
-            data-testid="mobile-thumb-quick-jump"
-            onClick={() => setIsCommandPaletteOpen(true)}
-            aria-label="Quick Jump and Search"
-            className="md:hidden fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-4 z-30 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] shadow-[var(--shadow-float)] text-xs font-mono cursor-pointer"
-          >
-            <Search className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Jump</span>
-          </button>
-        )}
 
       {/* Immersive Mobile & Desktop Scroll-Snap Exhibition Deck */}
       <BoardExhibitionModal
@@ -4925,7 +5109,14 @@ export default function Home() {
           );
         }}
       />
-    </main>
+
+      <CurioShareModal
+        target={shareTarget}
+        onClose={() => setShareTarget(null)}
+      />
+      </main>
+    </div>
     </PullToRefresh>
+    </CurioAppShell>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef, useId } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef, useId } from "react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
   CURATED_CLOTH_PALETTES,
@@ -11,6 +12,11 @@ import {
   resolveSameOriginImageUrl,
 } from "@/lib/press/archetypes";
 import { extractPaletteFromImageUrl } from "@/lib/press/palette";
+import {
+  CurioShareModal,
+  buildCurioShareTargetFromCard,
+  type CurioShareTarget,
+} from "@/components/share/CurioShareModal";
 
 const Hero3DInspector = dynamic(() => import("./Hero3DInspector"), {
   ssr: false,
@@ -95,6 +101,7 @@ import { AddToListPopover } from "../lists/AddToListPopover";
 import type { ConnectedItem } from "@/lib/connections/service";
 import { partitionConnections } from "@/lib/connections/classify";
 import type { UserAffiliateTags } from "@/lib/commerce/affiliate";
+import { resolveExperienceDeepLink } from "@/lib/commerce/utilityDeepLinks";
 
 export interface CardLightboxModalProps {
   card: CardData | null;
@@ -382,6 +389,59 @@ export function CardLightboxModal({
     purchaseHubSynced: boolean;
     purchaseHubError?: string;
   } | null>(null);
+  const [relatedVaultItems, setRelatedVaultItems] = useState<
+    Array<{
+      targetSaveId: string;
+      targetTitle: string;
+      targetBrandOrCreator?: string | null;
+      targetHeroImageUrl?: string | null;
+      cosineSimilarity?: number;
+    }>
+  >([]);
+
+  const experienceLink = useMemo(
+    () =>
+      card
+        ? resolveExperienceDeepLink(card.entity, {
+            saveId: card.save.id,
+            userCustomValues:
+              (card.save.userCustomValues as Record<string, unknown> | null) ?? null,
+          })
+        : null,
+    [card]
+  );
+
+  useEffect(() => {
+    if (!isOpen || readOnly || !card || card.save.isPrivateMemo) {
+      setRelatedVaultItems([]);
+      return;
+    }
+    let cancelled = false;
+    apiFetch(
+      `/api/v1/graph/serendipity?saveId=${encodeURIComponent(card.save.id)}&limit=5`
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (Array.isArray(data?.recommendations)) {
+          setRelatedVaultItems(
+            data.recommendations.filter(
+              (r: Record<string, unknown>) =>
+                typeof r.targetSaveId === "string" &&
+                typeof r.targetTitle === "string"
+            )
+          );
+        } else {
+          setRelatedVaultItems([]);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRelatedVaultItems([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, readOnly, card?.save.id, card?.save.isPrivateMemo]);
 
   const loadBoardMemberships = useCallback(
     (targetCard: CardData) => {
@@ -433,6 +493,7 @@ export function CardLightboxModal({
 
   const headingId = useId();
   const initializedKeyRef = useRef<string | null>(null);
+  const [shareTarget, setShareTarget] = useState<CurioShareTarget | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -621,7 +682,7 @@ export function CardLightboxModal({
   // ESC + ArrowLeft / ArrowRight keyboard listener
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen || suppressEscape || isAddToListOpen) return;
+      if (!isOpen || suppressEscape || isAddToListOpen || Boolean(shareTarget)) return;
       if (e.key === "Escape") {
         onClose();
         return;
@@ -652,6 +713,7 @@ export function CardLightboxModal({
     onClose,
     suppressEscape,
     isAddToListOpen,
+    shareTarget,
     isEditingDetails,
     hasPrev,
     hasNext,
@@ -1126,7 +1188,7 @@ export function CardLightboxModal({
       {/* Prominent Active Type Badge + Edit Type Toggle */}
       <div className="mb-4 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 shadow-xs">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[var(--brand)] text-[var(--brand-foreground)]">
             <span aria-hidden="true">{currentArchetypeOption.icon}</span>
             <span>{currentArchetypeOption.label}</span>
           </div>
@@ -1136,7 +1198,7 @@ export function CardLightboxModal({
               type="button"
               data-testid="edit-type-toggle"
               onClick={() => setIsEditingType((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 bg-white/80 dark:bg-neutral-900/80 border border-neutral-200 dark:border-neutral-800 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono font-medium text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 bg-white/80 dark:bg-neutral-900/80 border border-neutral-200 dark:border-neutral-800 transition cursor-pointer"
             >
               <Pencil className="w-3 h-3" aria-hidden="true" />
               <span>{isEditingType ? "Done" : "Edit Type"}</span>
@@ -1156,9 +1218,9 @@ export function CardLightboxModal({
                   setHasChangedArchetype(true);
                   setIsEditingType(false);
                 }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition cursor-pointer ${
                   activeArchetype === arch.id
-                    ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 shadow-2xs"
+                    ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
                     : "bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:text-neutral-900"
                 }`}
               >
@@ -1210,25 +1272,25 @@ export function CardLightboxModal({
           className="p-3.5 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950/60 space-y-3 text-xs"
         >
           <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] uppercase tracking-wider font-bold text-neutral-500">
+            <span className="font-mono text-xs uppercase tracking-wider font-bold text-neutral-500">
               Bought it → Promote to My Stuff
             </span>
             <button
               type="button"
               onClick={() => setIsMarkBoughtOpen(false)}
-              className="text-[11px] text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 cursor-pointer"
+              className="text-xs text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 cursor-pointer"
             >
               Close
             </button>
           </div>
           {markBoughtError && (
-            <p className="text-[11px] text-rose-600 dark:text-rose-400 font-medium">
+            <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">
               {markBoughtError}
             </p>
           )}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <div>
-              <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 mb-1">
+              <label className="block text-xs font-mono uppercase tracking-wider text-neutral-400 mb-1">
                 Price
               </label>
               <input
@@ -1243,7 +1305,7 @@ export function CardLightboxModal({
               />
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 mb-1">
+              <label className="block text-xs font-mono uppercase tracking-wider text-neutral-400 mb-1">
                 Currency
               </label>
               <input
@@ -1255,7 +1317,7 @@ export function CardLightboxModal({
               />
             </div>
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 mb-1">
+              <label className="block text-xs font-mono uppercase tracking-wider text-neutral-400 mb-1">
                 Order Date
               </label>
               <input
@@ -1268,7 +1330,7 @@ export function CardLightboxModal({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 mb-1">
+              <label className="block text-xs font-mono uppercase tracking-wider text-neutral-400 mb-1">
                 Retailer / Merchant
               </label>
               <input
@@ -1281,7 +1343,7 @@ export function CardLightboxModal({
               />
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 mb-1">
+              <label className="block text-xs font-mono uppercase tracking-wider text-neutral-400 mb-1">
                 Category
               </label>
               <select
@@ -1300,7 +1362,7 @@ export function CardLightboxModal({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 mb-1">
+              <label className="block text-xs font-mono uppercase tracking-wider text-neutral-400 mb-1">
                 Owner
               </label>
               <select
@@ -1313,7 +1375,7 @@ export function CardLightboxModal({
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 mb-1">
+              <label className="block text-xs font-mono uppercase tracking-wider text-neutral-400 mb-1">
                 Room / Location (optional)
               </label>
               <input
@@ -1356,13 +1418,13 @@ export function CardLightboxModal({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           {readOnly ? (
-            <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">
+            <span className="block text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold">
               Curated Item
             </span>
           ) : (
             <label
               htmlFor={titleInputId}
-              className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold"
+              className="block text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold"
             >
               Curator Title
             </label>
@@ -1372,7 +1434,7 @@ export function CardLightboxModal({
               type="button"
               data-testid="edit-card-details-toggle"
               onClick={() => setIsEditingDetails((prev) => !prev)}
-              className="inline-flex items-center gap-1 text-[11px] font-mono text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 transition cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-mono text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 transition cursor-pointer"
             >
               <Pencil className="w-3 h-3" aria-hidden="true" />
               <span>{isEditingDetails ? "Hide Details" : "Edit Card Details"}</span>
@@ -1408,7 +1470,7 @@ export function CardLightboxModal({
         {!readOnly && isEditingDetails && (
           <div className="grid grid-cols-1 gap-2.5 p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-950/60 border border-neutral-200 dark:border-neutral-800 text-xs">
             <div>
-              <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 mb-1">
+              <label className="block text-xs font-mono uppercase tracking-wider text-neutral-400 mb-1">
                 Creator / Director / Author / Artist / Location
               </label>
               <input
@@ -1420,7 +1482,7 @@ export function CardLightboxModal({
               />
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 mb-1">
+              <label className="block text-xs font-mono uppercase tracking-wider text-neutral-400 mb-1">
                 Cover / Poster Image URL
               </label>
               <input
@@ -1428,11 +1490,11 @@ export function CardLightboxModal({
                 value={heroImageUrl}
                 onChange={(e) => setHeroImageUrl(e.target.value)}
                 placeholder="https://..."
-                className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 font-mono text-[11px] focus:outline-none"
+                className="w-full px-2.5 py-1.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 font-mono text-xs focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 mb-1">
+              <label className="block text-xs font-mono uppercase tracking-wider text-neutral-400 mb-1">
                 Summary / Description
               </label>
               <textarea
@@ -1477,7 +1539,7 @@ export function CardLightboxModal({
         <div>
           {readOnly ? (
             <>
-              <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold mb-1">
+              <span className="block text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold mb-1">
                 Curator Notes
               </span>
               <p className="text-xs font-serif leading-relaxed p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-950/60 border border-neutral-200 dark:border-neutral-800 text-neutral-800 dark:text-neutral-200">
@@ -1488,7 +1550,7 @@ export function CardLightboxModal({
             <>
               <label
                 htmlFor={notesInputId}
-                className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold mb-1"
+                className="block text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold mb-1"
               >
                 Personal Reflections & Tasting Notes
               </label>
@@ -1508,7 +1570,7 @@ export function CardLightboxModal({
       {/* Curated Board Memberships */}
       {(!readOnly || memberBoards.length > 0) && (
         <div>
-          <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold mb-2">
+          <span className="block text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold mb-2">
             Curated Board Memberships
           </span>
 
@@ -1516,7 +1578,7 @@ export function CardLightboxModal({
             {memberBoards.map((board) => (
               <span
                 key={board.id}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900 shadow-2xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-[var(--brand)] text-[var(--brand-foreground)]"
               >
                 <BookmarkCheck className="w-3 h-3" aria-hidden="true" />
                 <span>{board.title}</span>
@@ -1539,7 +1601,7 @@ export function CardLightboxModal({
       {/* Curated Synaptic Pairs */}
       {(curatedPairs.length > 0 || (!readOnly && !card.save.isPrivateMemo && Boolean(onConnect))) && (
         <div>
-          <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold mb-2">
+          <span className="block text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold mb-2">
             Synaptic Memory Pairs ({curatedPairs.length})
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -1685,7 +1747,7 @@ export function CardLightboxModal({
           data-testid="inferred-edges-panel"
           className="p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-950/60 border border-neutral-200 dark:border-neutral-800 space-y-2 text-xs"
         >
-          <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">
+          <span className="block text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold">
             Suggested Connections ({inferredSuggestions.length})
           </span>
           <div className="divide-y divide-neutral-200/70 dark:divide-neutral-800">
@@ -1706,7 +1768,7 @@ export function CardLightboxModal({
               return (
                 <div key={s.edgeId} className="py-1.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="text-[10px] font-mono text-amber-600 dark:text-amber-400 mr-1.5">
+                    <span className="text-xs font-mono text-amber-600 dark:text-amber-400 mr-1.5">
                       {relLabel}
                     </span>
                     <span className="font-medium text-neutral-800 dark:text-neutral-200 truncate">
@@ -1718,7 +1780,7 @@ export function CardLightboxModal({
                       type="button"
                       disabled={busy}
                       onClick={() => handleEdgeReview(s.edgeId, "confirm")}
-                      className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900 hover:opacity-90 disabled:opacity-50 transition-opacity duration-150 cursor-pointer"
+                      className="px-2 py-0.5 rounded-md text-xs font-medium bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900 hover:opacity-90 disabled:opacity-50 transition-opacity duration-150 cursor-pointer"
                     >
                       Confirm
                     </button>
@@ -1726,7 +1788,7 @@ export function CardLightboxModal({
                       type="button"
                       disabled={busy}
                       onClick={() => handleEdgeReview(s.edgeId, "dismiss")}
-                      className="px-2 py-0.5 rounded-md text-[11px] font-medium border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+                      className="px-2 py-0.5 rounded-md text-xs font-medium border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
                     >
                       Dismiss
                     </button>
@@ -1734,6 +1796,48 @@ export function CardLightboxModal({
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Related in Vault (1024-dim semantic neighbors replacing /graph) */}
+      {!readOnly && relatedVaultItems.length > 0 && (
+        <div
+          data-testid="related-in-vault-strip"
+          className="pt-2 border-t border-border space-y-2"
+        >
+          <div className="flex items-center justify-between text-xs font-mono text-muted-foreground">
+            <span className="font-semibold text-foreground">Related in Vault</span>
+            <span>1024-dim semantic</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {relatedVaultItems.map((rel) => (
+              <button
+                key={rel.targetSaveId}
+                type="button"
+                onClick={() => {
+                  if (onSelectConnectedSave) {
+                    onSelectConnectedSave(rel.targetSaveId);
+                  } else {
+                    window.location.href = getApiUrl(
+                      `/card/${encodeURIComponent(rel.targetSaveId)}`
+                    );
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[10px] bg-secondary text-foreground hover:opacity-90 transition-opacity text-xs max-w-full"
+              >
+                {rel.targetHeroImageUrl && (
+                  <img
+                    src={rel.targetHeroImageUrl}
+                    alt=""
+                    className="w-5 h-5 rounded object-cover shrink-0"
+                  />
+                )}
+                <span className="font-medium truncate max-w-[180px]">
+                  {rel.targetTitle}
+                </span>
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -1781,7 +1885,7 @@ export function CardLightboxModal({
             <div className="mt-2.5 space-y-3 pl-1">
               {wearLinks.length > 0 && (
                 <div>
-                  <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold mb-1.5">
+                  <span className="block text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold mb-1.5">
                     Outfits worn in ({wearLinks.length})
                   </span>
                   <div className="max-h-48 overflow-y-auto flex flex-wrap gap-1.5 pr-1">
@@ -1809,7 +1913,7 @@ export function CardLightboxModal({
                     <button
                       type="button"
                       onClick={() => setShowAllWearLinks(true)}
-                      className="mt-1.5 text-[11px] font-mono text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 underline underline-offset-2 cursor-pointer"
+                      className="mt-1.5 text-xs font-mono text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 underline underline-offset-2 cursor-pointer"
                     >
                       Show all {wearLinks.length} outfits
                     </button>
@@ -1819,7 +1923,7 @@ export function CardLightboxModal({
 
               {autoCoWearPairs.length > 0 && (
                 <div>
-                  <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold mb-1.5">
+                  <span className="block text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold mb-1.5">
                     Co-worn pieces ({autoCoWearPairs.length})
                   </span>
                   <div className="max-h-48 overflow-y-auto flex flex-wrap gap-1.5 pr-1">
@@ -1847,7 +1951,7 @@ export function CardLightboxModal({
                     <button
                       type="button"
                       onClick={() => setShowAllAutoCoWear(true)}
-                      className="mt-1.5 text-[11px] font-mono text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 underline underline-offset-2 cursor-pointer"
+                      className="mt-1.5 text-xs font-mono text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 underline underline-offset-2 cursor-pointer"
                     >
                       Show all {autoCoWearPairs.length} co-worn pieces
                     </button>
@@ -1876,7 +1980,7 @@ export function CardLightboxModal({
             className="p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-950/60 border border-neutral-200 dark:border-neutral-800 space-y-2.5 text-xs"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">
+              <span className="text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold">
                 Instagram Archive {ig.authorUsername ? `· @${ig.authorUsername}` : ""}
               </span>
               {permalink && (
@@ -1884,7 +1988,7 @@ export function CardLightboxModal({
                   href={permalink}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-mono text-neutral-700 dark:text-neutral-200 hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-mono text-neutral-700 dark:text-neutral-200 hover:underline"
                 >
                   <span>Open on Instagram</span>
                   <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -1897,7 +2001,7 @@ export function CardLightboxModal({
                 {collections.map((c: any, idx: number) => (
                   <span
                     key={`${c?.id || idx}`}
-                    className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-neutral-200/70 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300"
+                    className="px-2 py-0.5 rounded-full text-xs font-mono bg-neutral-200/70 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300"
                   >
                     {String(c?.name || c)}
                   </span>
@@ -1907,7 +2011,7 @@ export function CardLightboxModal({
 
             {externalLinks.length > 0 && (
               <div className="space-y-1">
-                <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400">
+                <span className="block text-xs font-mono uppercase tracking-wider text-neutral-400">
                   Preserved Links
                 </span>
                 <div className="flex flex-col gap-1">
@@ -1917,7 +2021,7 @@ export function CardLightboxModal({
                       href={url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-mono text-blue-600 dark:text-blue-400 hover:underline truncate"
+                      className="inline-flex items-center gap-1 text-xs font-mono text-blue-600 dark:text-blue-400 hover:underline truncate"
                     >
                       <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
                       <span className="truncate">{url}</span>
@@ -1929,10 +2033,10 @@ export function CardLightboxModal({
 
             {captionText && (
               <details className="pt-1">
-                <summary className="text-[11px] font-mono text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 cursor-pointer select-none">
+                <summary className="text-xs font-mono text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100 cursor-pointer select-none">
                   Original Instagram Caption
                 </summary>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-neutral-700 dark:text-neutral-300 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
+                <p className="mt-1.5 text-xs leading-relaxed text-neutral-700 dark:text-neutral-300 whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
                   {captionText}
                 </p>
               </details>
@@ -1967,52 +2071,52 @@ export function CardLightboxModal({
             className="p-3 rounded-2xl bg-neutral-50 dark:bg-neutral-950/60 border border-neutral-200 dark:border-neutral-800 space-y-2 text-xs"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">
+              <span className="text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold">
                 Ownership &amp; Purchase Hub
               </span>
               <a
                 href={`/my-stuff/item/${encodeURIComponent(String(ext.purchaseHubProductId))}`}
                 target="_blank"
                 rel="noreferrer"
-                className="text-[11px] font-mono text-neutral-600 dark:text-neutral-300 hover:underline"
+                className="text-xs font-mono text-neutral-600 dark:text-neutral-300 hover:underline"
               >
                 Open in My Stuff ↗
               </a>
             </div>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
               {retailers && (
                 <div>
-                  <span className="text-neutral-400 font-mono uppercase text-[9px] block">Retailer</span>
+                  <span className="text-neutral-400 font-mono uppercase text-xs block">Retailer</span>
                   <span className="text-neutral-800 dark:text-neutral-200">{retailers}</span>
                 </div>
               )}
               {purchaseDate && (
                 <div>
-                  <span className="text-neutral-400 font-mono uppercase text-[9px] block">Acquired</span>
+                  <span className="text-neutral-400 font-mono uppercase text-xs block">Acquired</span>
                   <span className="text-neutral-800 dark:text-neutral-200 font-mono tabular-nums">{purchaseDate}</span>
                 </div>
               )}
               {warrantyUntil && (
                 <div>
-                  <span className="text-neutral-400 font-mono uppercase text-[9px] block">Warranty Until</span>
+                  <span className="text-neutral-400 font-mono uppercase text-xs block">Warranty Until</span>
                   <span className="text-emerald-700 dark:text-emerald-400 font-mono tabular-nums">{warrantyUntil}</span>
                 </div>
               )}
               {location && (
                 <div>
-                  <span className="text-neutral-400 font-mono uppercase text-[9px] block">Location</span>
+                  <span className="text-neutral-400 font-mono uppercase text-xs block">Location</span>
                   <span className="text-neutral-800 dark:text-neutral-200">{location}</span>
                 </div>
               )}
               {ownerScope && (
                 <div>
-                  <span className="text-neutral-400 font-mono uppercase text-[9px] block">Scope</span>
+                  <span className="text-neutral-400 font-mono uppercase text-xs block">Scope</span>
                   <span className="text-neutral-800 dark:text-neutral-200 font-mono">{ownerScope}</span>
                 </div>
               )}
               {modelNumber && (
                 <div>
-                  <span className="text-neutral-400 font-mono uppercase text-[9px] block">Model</span>
+                  <span className="text-neutral-400 font-mono uppercase text-xs block">Model</span>
                   <span className="text-neutral-800 dark:text-neutral-200 font-mono">{modelNumber}</span>
                 </div>
               )}
@@ -2023,7 +2127,7 @@ export function CardLightboxModal({
                   href={manualUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-mono text-neutral-700 dark:text-neutral-200 underline hover:opacity-80"
+                  className="inline-flex items-center gap-1 text-xs font-mono text-neutral-700 dark:text-neutral-200 underline hover:opacity-80"
                 >
                   Open Product Manual ↗
                 </a>
@@ -2079,20 +2183,20 @@ export function CardLightboxModal({
           >
             {obsList.length > 0 && (
               <div className="space-y-1.5">
-                <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold">
+                <span className="block text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold">
                   Sources &amp; Provenance ({obsList.length})
                 </span>
                 <div className="space-y-1">
                   {obsList.map((o: any, idx: number) => {
                     const srcUrl = isSafeHttpOrRelativeUrl(o?.sourceUrl) ? o.sourceUrl : null;
                     return (
-                      <div key={`${o?.sourceSystem || idx}-${idx}`} className="flex items-center justify-between gap-2 text-[11px]">
+                      <div key={`${o?.sourceSystem || idx}-${idx}`} className="flex items-center justify-between gap-2 text-xs">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="px-2 py-0.5 rounded-full bg-neutral-200/70 dark:bg-neutral-800 font-medium text-neutral-800 dark:text-neutral-200">
                             {sourceLabel(String(o?.sourceSystem || "unknown"))}
                           </span>
                           {o?.sourceRole && (
-                            <span className="text-[10px] font-mono text-neutral-400 truncate">
+                            <span className="text-xs font-mono text-neutral-400 truncate">
                               {String(o.sourceRole).replace(/_/g, " ")}
                             </span>
                           )}
@@ -2102,7 +2206,7 @@ export function CardLightboxModal({
                             href={srcUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[10px] font-mono text-neutral-600 dark:text-neutral-300 hover:underline shrink-0"
+                            className="inline-flex items-center gap-1 text-xs font-mono text-neutral-600 dark:text-neutral-300 hover:underline shrink-0"
                           >
                             <span>Source</span>
                             <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -2122,14 +2226,14 @@ export function CardLightboxModal({
                     type="button"
                     disabled={promotingOwned}
                     onClick={handlePromoteOwned}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-200/60 dark:hover:bg-neutral-800 disabled:opacity-50 transition-colors duration-150 cursor-pointer"
                   >
                     <ShoppingBag className="w-3 h-3" aria-hidden="true" />
                     <span>{promotingOwned ? "Syncing..." : "Mark Owned -> Purchase Hub"}</span>
                   </button>
                 )}
                 {promoteOwnedMsg && (
-                  <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                  <span className="text-xs text-emerald-700 dark:text-emerald-400">
                     {promoteOwnedMsg}
                   </span>
                 )}
@@ -2142,7 +2246,7 @@ export function CardLightboxModal({
       {/* Curio Learns: Custom Attributes Grid */}
       {(!readOnly || hasVisibleAttributes) && (
         <div>
-          <span className="block text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-bold mb-1">
+          <span className="block text-xs font-mono uppercase tracking-wider text-neutral-400 font-bold mb-1">
             Custom Attributes & Specifications
           </span>
           <CustomFieldsSection
@@ -2174,11 +2278,11 @@ export function CardLightboxModal({
         </button>
 
         {isJsonDrawerOpen && (
-          <div className="mt-2.5 p-3 rounded-2xl bg-neutral-900 text-neutral-300 font-mono text-[10px] leading-relaxed relative animate-in fade-in">
+          <div className="mt-2.5 p-3 rounded-2xl bg-neutral-900 text-neutral-300 font-mono text-xs leading-relaxed relative animate-in fade-in">
             <button
               type="button"
               onClick={handleCopyJson}
-              className="absolute top-2 right-2 px-2 py-1 rounded bg-neutral-800 hover:bg-neutral-700 text-white text-[9px] transition cursor-pointer"
+              className="absolute top-2 right-2 px-2 py-1 rounded bg-neutral-800 hover:bg-neutral-700 text-white text-xs transition cursor-pointer"
             >
               {copiedJson ? "Copied" : "Copy JSON"}
             </button>
@@ -2238,7 +2342,7 @@ export function CardLightboxModal({
                 type="button"
                 onClick={handleSaveChanges}
                 disabled={isSaving}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-semibold bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 hover:opacity-90 shadow-md transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl text-xs font-semibold bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
               >
                 {isSaving ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -2290,14 +2394,14 @@ export function CardLightboxModal({
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-1.5 flex-wrap">
               {memberBoards.map((board) => (
-                <span key={board.id} className="px-2.5 py-0.5 rounded-full text-[11px] bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900">
+                <span key={board.id} className="px-2.5 py-0.5 rounded-full text-xs bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900">
                   {board.title}
                 </span>
               ))}
               <button
                 type="button"
                 onClick={() => setIsAddToListOpen(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] border border-dashed border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs border border-dashed border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 cursor-pointer"
               >
                 <FolderPlus className="w-3 h-3" aria-hidden="true" /> Boards
               </button>
@@ -2306,7 +2410,7 @@ export function CardLightboxModal({
                   type="button"
                   data-testid="lightbox-quote-pair-btn"
                   onClick={() => onConnect(card)}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] border border-dashed border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs border border-dashed border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 cursor-pointer"
                 >
                   <Link2 className="w-3 h-3" aria-hidden="true" /> Pair
                 </button>
@@ -2341,7 +2445,7 @@ export function CardLightboxModal({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-6 bg-neutral-950/80 backdrop-blur-md animate-in fade-in duration-200 overscroll-contain"
+      className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-6 bg-black/65 animate-in fade-in duration-150 overscroll-contain"
     >
       <div
         role="dialog"
@@ -2375,7 +2479,7 @@ export function CardLightboxModal({
               }
             : undefined
         }
-        className="relative w-full max-w-5xl h-[100dvh] sm:h-[92vh] rounded-none sm:rounded-3xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:pt-0 sm:pb-0 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-2xl flex flex-col overflow-hidden"
+        className="relative w-full max-w-5xl h-[100dvh] sm:h-[92vh] rounded-none sm:rounded-3xl pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:pt-0 sm:pb-0 bg-background text-foreground flex flex-col overflow-hidden"
       >
         {/* Top Lightbox Navigation Bar */}
         <div
@@ -2396,7 +2500,7 @@ export function CardLightboxModal({
                 type="button"
                 data-testid="lightbox-hop-back"
                 onClick={() => onHopBack(hopHistory[hopHistory.length - 1].id)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-mono bg-[var(--brand-soft)] text-[var(--brand)] hover:opacity-85 transition cursor-pointer max-w-[140px] shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand-soft)] text-[var(--brand)] hover:opacity-85 transition cursor-pointer max-w-[140px] shrink-0"
                 title={`Back to ${hopHistory[hopHistory.length - 1].title}`}
               >
                 <ChevronLeft className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -2416,7 +2520,7 @@ export function CardLightboxModal({
                   <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
                 {positionLabel && (
-                  <span className="px-1.5 text-[10px] font-mono tabular-nums text-neutral-500">
+                  <span className="px-1.5 text-xs font-mono tabular-nums text-neutral-500">
                     {positionLabel}
                   </span>
                 )}
@@ -2434,7 +2538,7 @@ export function CardLightboxModal({
             )}
             {isPressStage && (
               <span
-                className="font-mono text-[10px] uppercase tracking-[0.14em] px-2 py-0.5 rounded border shrink-0"
+                className="font-mono text-xs uppercase tracking-[0.14em] px-2 py-0.5 rounded border shrink-0"
                 style={{
                   borderColor: pressPalette.rule,
                   color: pressPalette.accent,
@@ -2457,6 +2561,29 @@ export function CardLightboxModal({
           </div>
 
           <div className="flex items-center gap-2">
+            {experienceLink &&
+              (experienceLink.external ? (
+                <a
+                  href={experienceLink.fullHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="lightbox-experience-cta"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono hover:opacity-90 transition-opacity shrink-0"
+                >
+                  <span>{experienceLink.label}</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              ) : (
+                <Link
+                  href={experienceLink.href}
+                  onClick={onClose}
+                  data-testid="lightbox-experience-cta"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono hover:opacity-90 transition-opacity shrink-0"
+                >
+                  <span>{experienceLink.label}</span>
+                </Link>
+              ))}
+
             {supportsPressStage && (
               <button
                 type="button"
@@ -2473,7 +2600,7 @@ export function CardLightboxModal({
                       }
                     : undefined
                 }
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-mono text-[11px] uppercase tracking-wider font-medium transition cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full font-mono text-xs uppercase tracking-wider font-medium transition cursor-pointer ${
                   isPressStage
                     ? "hover:opacity-90"
                     : "text-neutral-700 dark:text-neutral-200 bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700"
@@ -2496,7 +2623,7 @@ export function CardLightboxModal({
                   setMarkBoughtError(null);
                   setIsMarkBoughtOpen((prev) => !prev);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 shadow-xs transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[var(--brand)] text-[var(--brand-foreground)] hover:opacity-90 transition-opacity cursor-pointer"
               >
                 <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Bought it</span>
@@ -2535,19 +2662,41 @@ export function CardLightboxModal({
                 <span className="whitespace-nowrap"><span className="sm:hidden">{wished ? "Wished" : "Wish"}</span><span className="hidden sm:inline">{wished ? "On wishlist" : wishLabel(card.entity?.typePath || card.save.typePath, card.entity?.coreType)}</span></span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleCopyShareLink}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition cursor-pointer"
-              title="Copy shareable link"
-            >
-              {copiedLink ? (
-                <Check className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
-              ) : (
-                <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-              <span>{copiedLink ? "Copied" : "Share"}</span>
-            </button>
+            {(() => {
+              const candidateShare = !readOnly ? buildCurioShareTargetFromCard(card) : null;
+              if (candidateShare) {
+                return (
+                  <button
+                    type="button"
+                    data-testid="lightbox-curio-share"
+                    onClick={() => setShareTarget(candidateShare)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
+                    title="Share redacted link or editorial card"
+                  >
+                    <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Share</span>
+                  </button>
+                );
+              }
+              if (readOnly) {
+                return (
+                  <button
+                    type="button"
+                    onClick={handleCopyShareLink}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition cursor-pointer"
+                    title="Copy shareable link"
+                  >
+                    {copiedLink ? (
+                      <Check className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
+                    ) : (
+                      <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    <span>{copiedLink ? "Copied" : "Share"}</span>
+                  </button>
+                );
+              }
+              return null;
+            })()}
 
             <button
               type="button"
@@ -2578,7 +2727,7 @@ export function CardLightboxModal({
                 className="px-4 sm:px-6 pt-4 pb-3 border-b shrink-0 space-y-1"
                 style={{ borderColor: pressPalette.rule }}
               >
-                <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-[0.14em]">
+                <div className="flex items-center justify-between gap-2 font-mono text-xs uppercase tracking-[0.14em]">
                   <span style={{ color: pressPalette.accent }}>
                     {pressMeta.creator}
                   </span>
@@ -2651,7 +2800,7 @@ export function CardLightboxModal({
                           >
                             <ChevronRight className="w-4 h-4" />
                           </button>
-                          <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/70 text-white font-mono text-[10px]">
+                          <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/70 text-white font-mono text-xs">
                             {activeIdx + 1} / {slides.length}
                           </span>
                         </div>
@@ -2698,6 +2847,11 @@ export function CardLightboxModal({
             }}
           />
         )}
+
+        <CurioShareModal
+          target={shareTarget}
+          onClose={() => setShareTarget(null)}
+        />
       </div>
     </div>
   );

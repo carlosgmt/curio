@@ -178,6 +178,7 @@ CREATE TABLE IF NOT EXISTS collections (
   slug TEXT NOT NULL,
   description TEXT,
   default_layout TEXT,
+  is_pinned INTEGER NOT NULL DEFAULT 0 CHECK (is_pinned IN (0, 1)),
   visibility TEXT NOT NULL DEFAULT 'PRIVATE' CHECK (visibility IN ('PRIVATE','UNLISTED','PUBLIC')),
   is_paywalled INTEGER NOT NULL DEFAULT 0 CHECK (is_paywalled IN (0, 1)),
   access_price_cents INTEGER,
@@ -392,6 +393,12 @@ export function applyV2Schema(db: Database.Database, options?: { isMemory?: bool
   }
   db.pragma("foreign_keys = ON");
   db.exec(V2_DDL_STATEMENTS);
+  if (!db.readonly) {
+    const cols = db.pragma("table_info(collections)") as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === "is_pinned")) {
+      db.exec(`ALTER TABLE collections ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0`);
+    }
+  }
 }
 
 const DOMAIN_SYNONYMS: Record<string, string[]> = {

@@ -21,6 +21,10 @@ import {
   createCollection,
   refreshOwnerCollectionCounts,
 } from "@/lib/v2/collections/service";
+import {
+  checkpointWalAfterSync,
+  ensureV2DefaultCollections,
+} from "@/lib/v2/collections/defaults";
 import { createEdge } from "@/lib/v2/edges/service";
 import { archiveItem, createItem, enqueueItemEmbedJob } from "@/lib/v2/items/service";
 import {
@@ -820,8 +824,10 @@ export function runV2SyncBatch(
       accountHandle: opts.accountHandle,
       supportsFullSnapshotPrune: opts.supportsFullSnapshotPrune,
     });
+    ensureV2DefaultCollections(db, ownerId);
     refreshOwnerCollectionCounts(db, ownerId);
   })();
 
+  checkpointWalAfterSync(db);
   return result;
 }

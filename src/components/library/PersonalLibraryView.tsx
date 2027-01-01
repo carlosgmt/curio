@@ -17,6 +17,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Share2,
   ShoppingBag,
   Sparkles,
   Star,
@@ -43,9 +44,17 @@ import { GoodreadsSyncModal, type GoodreadsSyncStatusInfo } from "./GoodreadsSyn
 import { BookInspectorDrawer } from "./BookInspectorDrawer";
 import { OpenBook3DModal } from "./OpenBook3DModal";
 import { CardLightboxModal } from "@/components/lightbox/CardLightboxModal";
+import { PwaInstallAction } from "@/components/pwa/PwaInstallAction";
 import { BoardExhibitionModal } from "@/components/lists/BoardExhibitionModal";
 import { AuthModal } from "@/components/auth/AuthModal";
-import { CurioMark } from "@/components/layout/CurioLogo";
+import { CurioAppShell } from "@/components/navigation/CurioAppShell";
+import { CurioCommandStage } from "@/components/navigation/CurioCommandStage";
+import {
+  CurioShareModal,
+  buildCurioShareTargetFromCard,
+  type CurioShareTarget,
+} from "@/components/share/CurioShareModal";
+import type { RoomFacetChip } from "@/components/navigation/SearchFilterRail";
 import { HairlineTickRuler } from "@/components/ui/HairlineTickRuler";
 
 const VirtualBookshelf3D = dynamic(
@@ -102,10 +111,12 @@ export function PersonalLibraryView() {
     "standard" | "press"
   >("standard");
   const [isExhibitionOpen, setIsExhibitionOpen] = useState(false);
+  const [shareTarget, setShareTarget] = useState<CurioShareTarget | null>(null);
   const [mobileBarHidden, setMobileBarHidden] = useState(false);
   const lastScrollYRef = useRef(0);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const focusedQueryBookRef = useRef<string | null>(null);
 
   useEffect(() => {
     const onScroll = () => {
@@ -163,12 +174,82 @@ export function PersonalLibraryView() {
     void loadLibrary();
   }, [loadLibrary]);
 
-  // Books appearing on the Stripe Press 3D Shelf
-  const shelfBooks = useMemo(() => {
-    if (shelfScope === "owned") return books.filter((b) => b.isOwned);
-    if (shelfScope === "online") return books.filter((b) => !b.isOwned);
-    return books;
+  // Auto-focus target book on 3D shelf when arriving via /curio/library?book=<id>
+  useEffect(() => {
+    if (books.length === 0 || typeof window === "undefined") return;
+    const targetId = new URLSearchParams(window.location.search).get("book")?.trim();
+    if (!targetId || focusedQueryBookRef.current === targetId) return;
+    const hit = books.find((b) => b.saveId === targetId || b.entityId === targetId);
+    if (!hit) return;
+    focusedQueryBookRef.current = targetId;
+    if ((shelfScope === "owned" && !hit.isOwned) || (shelfScope === "online" && hit.isOwned)) {
+      setShelfScope("all");
+    }
+    setSelectedSaveId(hit.saveId);
+    setInspectMode("front");
   }, [books, shelfScope]);
+
+  const hasActiveLibraryFilter =
+    searchQuery.trim().length > 0 ||
+    statusFilter !== "ALL" ||
+    sourceFilter !== "ALL" ||
+    Boolean(authorFilter) ||
+    Boolean(tagFilter);
+
+  const filteredCatalog = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const authorNorm = authorFilter?.trim().toLowerCase() || null;
+    const list = books.filter((b) => {
+      if (statusFilter === "NOT_READ" && b.readingStatus === "FINISHED") return false;
+      if (statusFilter !== "ALL" && statusFilter !== "NOT_READ" && b.readingStatus !== statusFilter) return false;
+      if (sourceFilter === "MY_STUFF" && !b.sources.includes("MY_STUFF")) return false;
+      if (sourceFilter === "GOODREADS" && !b.sources.includes("GOODREADS")) return false;
+      if (sourceFilter === "MANUAL" && !b.sources.includes("MANUAL")) return false;
+      if (
+        authorNorm &&
+        b.author.toLowerCase() !== authorNorm &&
+        !b.author.toLowerCase().includes(authorNorm)
+      ) {
+        return false;
+      }
+      if (
+        tagFilter &&
+        !b.tags.some((t) => t.toLowerCase() === tagFilter.toLowerCase())
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay = `${b.title} ${b.author} ${b.personalNotes || ""} ${b.tags.join(
+          " "
+        )}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const sorted = [...list];
+    sorted.sort((a, b) => compareLibraryBooks(a, b, sortBy));
+    return sorted;
+  }, [books, statusFilter, sourceFilter, authorFilter, tagFilter, searchQuery, sortBy]);
+
+  // Couple 3D Bookshelf spines directly to active searchQuery + room facets for live first-viewport filtering
+  const shelfBooks = useMemo(() => {
+    const pool = hasActiveLibraryFilter ? filteredCatalog : books;
+    if (hasActiveLibraryFilter) {
+      return pool;
+    }
+    if (shelfScope === "owned") return pool.filter((b) => b.isOwned);
+    if (shelfScope === "online") return pool.filter((b) => !b.isOwned);
+    return pool;
+  }, [books, filteredCatalog, hasActiveLibraryFilter, shelfScope]);
+
+  // Auto-select matches[0] in the right-hand Inspector when search/facets filter the 3D shelf
+  useEffect(() => {
+    if (!hasActiveLibraryFilter || shelfBooks.length === 0) return;
+    if (!selectedSaveId || !shelfBooks.some((b) => b.saveId === selectedSaveId)) {
+      setSelectedSaveId(shelfBooks[0].saveId);
+    }
+  }, [hasActiveLibraryFilter, shelfBooks, selectedSaveId]);
 
   const activeShelfIdx = useMemo(() => {
     if (shelfBooks.length === 0) return -1;
@@ -218,42 +299,6 @@ export function PersonalLibraryView() {
     [books]
   );
 
-  const filteredCatalog = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const authorNorm = authorFilter?.trim().toLowerCase() || null;
-    const list = books.filter((b) => {
-      if (statusFilter === "NOT_READ" && b.readingStatus === "FINISHED") return false;
-      if (statusFilter !== "ALL" && statusFilter !== "NOT_READ" && b.readingStatus !== statusFilter) return false;
-      if (sourceFilter === "MY_STUFF" && !b.sources.includes("MY_STUFF")) return false;
-      if (sourceFilter === "GOODREADS" && !b.sources.includes("GOODREADS")) return false;
-      if (sourceFilter === "MANUAL" && !b.sources.includes("MANUAL")) return false;
-      if (
-        authorNorm &&
-        b.author.toLowerCase() !== authorNorm &&
-        !b.author.toLowerCase().includes(authorNorm)
-      ) {
-        return false;
-      }
-      if (
-        tagFilter &&
-        !b.tags.some((t) => t.toLowerCase() === tagFilter.toLowerCase())
-      ) {
-        return false;
-      }
-      if (q) {
-        const hay = `${b.title} ${b.author} ${b.personalNotes || ""} ${b.tags.join(
-          " "
-        )}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
-    const sorted = [...list];
-    sorted.sort((a, b) => compareLibraryBooks(a, b, sortBy));
-    return sorted;
-  }, [books, statusFilter, sourceFilter, authorFilter, tagFilter, searchQuery, sortBy]);
-
   const handleEnrichCovers = async () => {
     setIsEnriching(true);
     setBannerNotice(null);
@@ -272,36 +317,7 @@ export function PersonalLibraryView() {
   };
 
   const handleQuickGoodreadsSync = async () => {
-    if (!grStatus?.configured) {
-      setIsSyncModalOpen(true);
-      return;
-    }
-    setIsQuickSyncing(true);
-    setBannerNotice(null);
-    try {
-      const res = await apiFetch("/api/v1/library/goodreads-sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      const data = await res.json();
-      if (res.status === 401 || data.code === "GOODREADS_COOKIE_EXPIRED") {
-        await loadLibrary();
-        setIsSyncModalOpen(true);
-        return;
-      }
-      if (!res.ok) {
-        throw new Error(data.error || "Goodreads sync failed");
-      }
-      setBannerNotice(
-        `Goodreads synced: ${data.recordsProcessed ?? 0} books (${data.createdSaves ?? 0} added, ${data.updatedSaves ?? 0} updated).`
-      );
-      await loadLibrary();
-    } catch (err: any) {
-      setBannerNotice(err?.message || "Goodreads sync failed");
-    } finally {
-      setIsQuickSyncing(false);
-    }
+    setIsSyncModalOpen(true);
   };
 
   const focusBookOnShelf = (book: LibraryBookView) => {
@@ -383,110 +399,68 @@ export function PersonalLibraryView() {
     (b) => b.card
   );
 
+  const libraryRoomFacets: RoomFacetChip[] = [
+    {
+      id: "ALL",
+      label: "All Books",
+      count: stats?.total ?? books.length,
+      active: statusFilter === "ALL" && sourceFilter === "ALL",
+      onToggle: () => {
+        setStatusFilter("ALL");
+        setSourceFilter("ALL");
+      },
+    },
+    {
+      id: "READING",
+      label: "Reading",
+      count: stats?.readingCount ?? 0,
+      active: statusFilter === "READING",
+      onToggle: () => setStatusFilter((s) => (s === "READING" ? "ALL" : "READING")),
+    },
+    {
+      id: "FINISHED",
+      label: "Finished",
+      count: stats?.finishedCount ?? 0,
+      active: statusFilter === "FINISHED",
+      onToggle: () => setStatusFilter((s) => (s === "FINISHED" ? "ALL" : "FINISHED")),
+    },
+    {
+      id: "WANT_TO_READ",
+      label: "Want to Read",
+      count: stats?.wantToReadCount ?? 0,
+      active: statusFilter === "WANT_TO_READ",
+      onToggle: () =>
+        setStatusFilter((s) => (s === "WANT_TO_READ" ? "ALL" : "WANT_TO_READ")),
+    },
+    {
+      id: "MY_STUFF",
+      label: "Owned",
+      count: stats?.ownedCount ?? 0,
+      active: sourceFilter === "MY_STUFF",
+      onToggle: () =>
+        setSourceFilter((s) => (s === "MY_STUFF" ? "ALL" : "MY_STUFF")),
+    },
+  ];
+
   return (
+    <CurioAppShell>
     <main className="min-h-screen bg-background text-foreground pb-16">
-      {/* < 48px Auto-Hiding Mobile Sticky Header */}
-      <div
-        className={`md:hidden sticky top-0 z-30 h-11 px-3 flex items-center justify-between gap-2 bg-background border-b border-border transition-transform duration-150 ${
-          mobileBarHidden ? "-translate-y-full focus-within:translate-y-0" : "translate-y-0"
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <Link
-            href="/"
-            aria-label="Back to Curio"
-            className="inline-flex items-center gap-1.5 text-foreground hover:opacity-80 transition-opacity shrink-0"
-          >
-            <CurioMark size={18} variant="compact" />
-          </Link>
-          <span className="truncate font-serif text-sm text-foreground">
-            Library
-          </span>
-          <span className="font-mono text-xs tabular-nums text-muted-foreground shrink-0">
-            · {stats?.total ?? books.length}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsLogModalOpen(true)}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground cursor-pointer"
-          >
-            <Plus className="w-3 h-3" />
-            <span>Log</span>
-          </button>
-          {exhibitionItems.length > 0 && (
-            <button
-              type="button"
-              data-testid="mobile-open-exhibition-btn"
-              onClick={() => setIsExhibitionOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-[var(--brand)] text-[var(--brand-foreground)] cursor-pointer"
-            >
-              <Maximize2 className="w-3 h-3" />
-              <span>Immerse</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Top Editorial Navigation Bar (Desktop) */}
-      <header className="hidden md:block border-b border-border bg-background sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Curio</span>
-            </Link>
-            <Link
-              href="/cinema"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
-            >
-              <Film className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-              <span>Cinema</span>
-            </Link>
-            <Link
-              href="/cellar"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border text-xs font-mono text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors"
-            >
-              <span>Cellar</span>
-            </Link>
-            <div className="min-w-0">
-              <h1 className="font-serif-editorial text-2xl sm:text-3xl font-bold leading-none tracking-tight text-foreground">
-                Personal Library
-              </h1>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsSyncModalOpen(true)}
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-xs uppercase tracking-wider border cursor-pointer transition-colors ${
-                grStatus?.authStatus === "expired"
-                  ? "bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300"
-                  : grStatus?.configured
-                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400"
-                  : "bg-secondary border-border text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {grStatus?.authStatus === "expired" && (
-                <AlertTriangle className="w-3 h-3" />
-              )}
-              <span>
-                {grStatus?.authStatus === "expired"
-                  ? "Goodreads Cookie Expired"
-                  : grStatus?.configured
-                  ? "Goodreads Synced"
-                  : "Connect Goodreads"}
-              </span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+      <CurioCommandStage
+        room="library"
+        searchQuery={searchQuery}
+        onSearchQueryChange={setSearchQuery}
+        searchResultCount={shelfBooks.length}
+        roomFacets={libraryRoomFacets}
+        onItemCaptured={() => {
+          void loadLibrary();
+        }}
+        trailingActionsSlot={
+          <div className="flex items-center gap-1.5 shrink-0">
+            <PwaInstallAction appName="Library" shortcutName="Library" compact />
             {duplicateCount > 0 && (
               <button
                 type="button"
+                disabled={isDeduping}
                 onClick={async () => {
                   setIsDeduping(true);
                   setBannerNotice(null);
@@ -507,80 +481,64 @@ export function PersonalLibraryView() {
                     setIsDeduping(false);
                   }
                 }}
-                disabled={isDeduping}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 text-xs font-mono text-amber-700 dark:text-amber-300 transition-colors cursor-pointer disabled:opacity-50"
+                className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[12px] bg-[var(--brand-soft)] text-[var(--brand)] text-xs font-mono disabled:opacity-50"
               >
                 {isDeduping && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Fix Duplicates ({duplicateCount})</span>
+                <span>Dedupe ({duplicateCount})</span>
               </button>
             )}
             {missingMetadataCount > 0 && (
               <button
                 type="button"
-                onClick={handleEnrichCovers}
+                onClick={() => void handleEnrichCovers()}
                 disabled={isEnriching}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                title={`Enrich ${missingMetadataCount} missing covers`}
+                className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[12px] bg-secondary text-xs font-mono text-foreground disabled:opacity-50"
               >
                 {isEnriching ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                  <Sparkles className="w-3.5 h-3.5 text-[var(--brand)]" />
                 )}
-                <span>
-                  {isEnriching
-                    ? "Enriching..."
-                    : `Enrich Covers (${missingMetadataCount})`}
-                </span>
+                <span className="hidden xl:inline">Covers</span>
+                <span>({missingMetadataCount})</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={handleQuickGoodreadsSync}
-              disabled={isQuickSyncing}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-foreground hover:border-foreground/40 transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${isQuickSyncing ? "animate-spin" : ""}`}
-              />
-              <span>{isQuickSyncing ? "Syncing..." : "Sync Goodreads"}</span>
-            </button>
-
             <button
               type="button"
               onClick={() => setIsSyncModalOpen(true)}
-              className="px-3 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-              title="Goodreads Cookie & CSV Settings"
+              title="Import Goodreads CSV"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[12px] bg-secondary text-xs font-mono text-foreground"
             >
-              Settings
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Goodreads</span>
+              <span>CSV</span>
             </button>
-
             {exhibitionItems.length > 0 && (
               <button
                 type="button"
                 data-testid="open-exhibition-btn"
                 onClick={() => setIsExhibitionOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-border bg-card text-xs font-mono text-foreground hover:border-foreground/40 transition-colors cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[12px] bg-secondary text-xs font-mono text-foreground"
               >
                 <Maximize2 className="w-3.5 h-3.5 text-[var(--brand)]" />
                 <span>Immerse</span>
               </button>
             )}
-
             <button
               type="button"
               data-testid="log-read-book-btn"
               onClick={() => setIsLogModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-foreground text-background text-xs font-mono font-medium hover:opacity-90 transition-opacity cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[12px] bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Log Read Book</span>
+              <span className="hidden sm:inline">Log Book</span>
             </button>
           </div>
-        </div>
-      </header>
+        }
+      />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 space-y-8">
         {bannerNotice && (
           <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border border-border bg-card text-xs font-mono">
             <span>{bannerNotice}</span>
@@ -594,12 +552,12 @@ export function PersonalLibraryView() {
           </div>
         )}
 
-        {/* Stripe Press 3D Bookshelf Hero + Live Book Inspector */}
+        {/* Stripe Press 3D Bookshelf Hero + Live Book Inspector (lg: split for iPad Pro M4 11" 1194px) */}
         <section
           ref={stageRef}
           tabIndex={0}
           onKeyDown={handleShelfKeyDown}
-          className="rounded-2xl border border-border/80 overflow-hidden grid grid-cols-1 xl:grid-cols-[1.55fr_420px] outline-none"
+          className="rounded-2xl border border-border/80 overflow-hidden grid grid-cols-1 lg:grid-cols-[1.45fr_360px] xl:grid-cols-[1.55fr_420px] outline-none"
         >
           {/* Left: 3D Bookshelf Stage */}
           <div className="relative flex flex-col justify-between min-w-0 bg-[var(--sys-ground)] text-[var(--sys-ink)]">
@@ -794,6 +752,18 @@ export function PersonalLibraryView() {
                     </h2>
                   </div>
                   <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const t = buildCurioShareTargetFromCard(activeBook.card);
+                        if (t) setShareTarget(t);
+                      }}
+                      aria-label="Share book"
+                      className="h-7 px-2.5 inline-flex items-center gap-1 rounded-full border border-[var(--sys-hairline)] bg-[var(--sys-ground)] text-[var(--sys-ink)] hover:border-[var(--brand)] cursor-pointer"
+                    >
+                      <Share2 className="w-3 h-3" />
+                      <span>Share</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setActiveShelfByIndex(activeShelfIdx - 1)}
@@ -1320,6 +1290,12 @@ export function PersonalLibraryView() {
           setLightboxCard(card);
         }}
       />
+
+      <CurioShareModal
+        target={shareTarget}
+        onClose={() => setShareTarget(null)}
+      />
     </main>
+    </CurioAppShell>
   );
 }

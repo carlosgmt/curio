@@ -29,7 +29,7 @@ import { GET as GET_PATHS } from "@/app/api/v1/graph/paths/route";
 import { POST as POST_LAZY_HYDRATE } from "@/app/api/v1/saves/lazy-hydrate/route";
 import { POST as POST_CALIBRATE } from "@/app/api/v1/onboarding/calibrate/route";
 import { GET as GET_MYMAPS } from "@/app/api/v1/export/mymaps-kml/route";
-import { POST as POST_YT_MUSIC } from "@/app/api/v1/export/yt-music/route";
+import { POST as POST_SHARES_MINT } from "@/app/api/v1/shares/mint/route";
 import { createSession } from "@/lib/auth/session";
 import { enrichCaptureInput } from "@/lib/enrichment/dispatcher";
 import { routeKnownDomainUrl } from "@/lib/enrichment/urlRouter";
@@ -522,11 +522,11 @@ describe("Closet UI Bidirectional Sync & Phase 1 Security/Audio Contracts", () =
 
     expect(
       (
-        await POST_YT_MUSIC(
-          new NextRequest("http://localhost:3000/api/v1/export/yt-music", {
+        await POST_SHARES_MINT(
+          new NextRequest("http://localhost:3000/api/v1/shares/mint", {
             method: "POST",
             headers: unauthHeaders,
-            body: JSON.stringify({ boardId: privBoard.id }),
+            body: JSON.stringify({ app: "curio_board", ref: privBoard.slug, tier: "home" }),
           })
         )
       ).status

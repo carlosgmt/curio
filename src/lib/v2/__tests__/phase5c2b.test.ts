@@ -20,7 +20,6 @@ import {
 import {
   handleV2ExportData,
   handleV2ExportMyMaps,
-  handleV2ExportYtMusic,
   handleV2GraphClusters,
   handleV2GraphNodesEdges,
   handleV2GraphShortestPath,
@@ -255,7 +254,7 @@ describe("Curio v2 Sub-Phase 5C-2B: Verticals, Graph/Export & Honest UI", () => 
 
     const graph = handleV2GraphNodesEdges(db, ownerId);
     expect(graph.success).toBe(true);
-    expect(graph.nodeCount).toBe(4);
+    expect(graph.nodeCount).toBe(3);
     expect(graph.edgeCount).toBe(2);
 
     const shortest = handleV2GraphShortestPath(db, ownerId, a.id, c.id);
@@ -276,7 +275,7 @@ describe("Curio v2 Sub-Phase 5C-2B: Verticals, Graph/Export & Honest UI", () => 
     expect(clusters.clusters.some((cl) => cl.label === "architecture")).toBe(true);
   });
 
-  test("export handlers build full backup, MyMaps KML places, and YT Music tracklist respecting privacy", () => {
+  test("export handlers build full backup and MyMaps KML places respecting privacy", () => {
     const place = createItem(db, {
       ownerId,
       kind: "place",
@@ -323,13 +322,6 @@ describe("Curio v2 Sub-Phase 5C-2B: Verticals, Graph/Export & Honest UI", () => 
     expect(places.length).toBe(1);
     expect(places[0].title).toBe("Café Central");
     expect(places[0].lat).toBeCloseTo(48.2102, 4);
-
-    const ytRes = handleV2ExportYtMusic(db, board.slug, guestId, true, "Curated Jazz");
-    expect(ytRes.status).toBe(200);
-    expect(ytRes.body.trackCount).toBe(1);
-    expect(ytRes.body.playlistTitle).toBe("Curated Jazz");
-    const tracks = ytRes.body.tracks as Array<Record<string, any>>;
-    expect(tracks[0].searchQuery).toBe("Miles Davis - Blue in Green");
   });
 
   test("commerce checkout, list purchase, onboarding, types, and telemetry work cleanly on v2", () => {

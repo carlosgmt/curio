@@ -30,6 +30,12 @@ import { toLegacySaveDetailsFromViewer } from "@/lib/v2/projection/legacyViews";
 
 export interface V2OmniboxCapturePayload {
   input: string;
+  title?: string;
+  notes?: string;
+  heroImageUrl?: string | null;
+  wishlist?: boolean;
+  stance?: ItemStance;
+  channel?: "omnibox" | "chrome_extension";
   forcedTypePath?: string;
   isPrivateMemo?: boolean;
   listId?: string;
@@ -278,9 +284,10 @@ export async function handleV2OmniboxCapture(
   const urlMatch = trimmed.match(/^https?:\/\/[^\s<>"]+$/i) ?? trimmed.match(/https?:\/\/[^\s<>"]+/i);
   const extractedUrl = urlMatch ? urlMatch[0] : null;
   const privacy = classifyWithHeuristics(trimmed);
+  const hasExplicitHero = Boolean(payload.heroImageUrl && payload.heroImageUrl.trim());
   const isPrivateMemo =
     Boolean(payload.isPrivateMemo) ||
-    (!payload.targetCandidate && !extractedUrl && privacy.intent === "PRIVATE_MEMO");
+    (!payload.targetCandidate && !extractedUrl && !hasExplicitHero && privacy.intent === "PRIVATE_MEMO");
 
   if (isPrivateMemo) {
     const memoTitle = privacy.suggestedTitle || trimmed.slice(0, 80) || "Private Memo";
@@ -316,10 +323,10 @@ export async function handleV2OmniboxCapture(
     };
   }
 
-  let title = payload.targetCandidate?.title?.trim() || "";
+  let title = payload.targetCandidate?.title?.trim() || payload.title?.trim() || "";
   let brandOrCreator = payload.targetCandidate?.creator?.trim() || null;
   let summary = payload.targetCandidate?.subtitle?.trim() || null;
-  let heroImageUrl = payload.targetCandidate?.heroImageUrl || null;
+  let heroImageUrl = payload.targetCandidate?.heroImageUrl || payload.heroImageUrl?.trim() || null;
   let canonicalUrl =
     normalizePublicUrl(payload.targetCandidate?.canonicalUrl) ||
     normalizePublicUrl(extractedUrl);
@@ -410,10 +417,19 @@ export async function handleV2OmniboxCapture(
     }
   }
 
+  const resolvedChannel =
+    payload.channel === "chrome_extension" ? "chrome_extension" : "omnibox";
+  const resolvedStance: ItemStance =
+    payload.stance && payload.stance !== "none"
+      ? payload.stance
+      : payload.wishlist
+      ? "wishlist"
+      : "saved_ref";
+
   const res = await captureV2Item(db, {
     ownerId: userId,
-    channel: "omnibox",
-    sourceSystem: "omnibox",
+    channel: resolvedChannel,
+    sourceSystem: resolvedChannel,
     kind,
     subtype,
     title,
@@ -423,7 +439,8 @@ export async function handleV2OmniboxCapture(
     heroImageUrl,
     sourceUrl: extractedUrl ?? canonicalUrl,
     canonicalUrl,
-    stance: "saved_ref",
+    stance: resolvedStance,
+    personalNotes: payload.notes?.trim() || null,
     facets:
       kind === "note" && subtype === "quote"
         ? { quoteText: title, ...(brandOrCreator ? { sourceWork: brandOrCreator } : {}) }

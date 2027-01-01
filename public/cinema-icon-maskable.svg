@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Curio Cinema">
+  <rect width="512" height="512" fill="#1B2432"/>
+  <rect width="512" height="205" fill="#253245" opacity="0.38"/>
+  <!-- Film strip frame (inside 80% safe zone) -->
+  <rect x="124" y="146" width="264" height="220" rx="20" fill="#FAF6EE"/>
+  <rect x="170" y="172" width="172" height="168" rx="10" fill="#1B2432"/>
+  <!-- Left sprockets -->
+  <rect x="136" y="168" width="20" height="24" rx="4" fill="#1B2432"/>
+  <rect x="136" y="218" width="20" height="24" rx="4" fill="#1B2432"/>
+  <rect x="136" y="268" width="20" height="24" rx="4" fill="#1B2432"/>
+  <rect x="136" y="318" width="20" height="24" rx="4" fill="#1B2432"/>
+  <!-- Right sprockets -->
+  <rect x="356" y="168" width="20" height="24" rx="4" fill="#1B2432"/>
+  <rect x="356" y="218" width="20" height="24" rx="4" fill="#1B2432"/>
+  <rect x="356" y="268" width="20" height="24" rx="4" fill="#1B2432"/>
+  <rect x="356" y="318" width="20" height="24" rx="4" fill="#1B2432"/>
+  <!-- Play triangle -->
+  <path d="M230 212 L298 256 L230 300 Z" fill="#C88E3E" stroke="#C88E3E" stroke-width="9" stroke-linejoin="round"/>
+</svg>

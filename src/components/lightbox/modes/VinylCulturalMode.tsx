@@ -94,15 +94,7 @@ export function VinylCulturalMode({
     })
     .filter((t: Track | null): t is Track => Boolean(t && t.title));
 
-  const hasPressingDetails = Boolean(
-    recordLabel || catalogNumber || releaseYear || formatLabel || durationLabel || bpm || isrc || platform
-  );
-  const defaultTab: DetailTab =
-    tracks.length > 0 || Boolean(entity?.summary)
-      ? "album"
-      : hasPressingDetails
-        ? "pressing"
-        : "album";
+  const defaultTab: DetailTab = "album";
   const [activeTab, setActiveTab] = useState<DetailTab>(defaultTab);
 
   useEffect(() => {
@@ -160,7 +152,7 @@ export function VinylCulturalMode({
     >
       {/* Clean Plastic Vinyl Inspired Editorial Header */}
       <div className="p-5 sm:p-6 bg-[var(--well-surface)] border-b border-[var(--gallery-hairline)] flex flex-col sm:flex-row items-center sm:items-end gap-5">
-        <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-xl overflow-hidden shadow-[var(--shadow-lift)] border border-[var(--gallery-hairline)] bg-card shrink-0">
+        <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-xl overflow-hidden border border-[var(--gallery-hairline)] bg-card shrink-0">
           {coverSrc ? (
             <img
               src={coverSrc}
@@ -185,7 +177,7 @@ export function VinylCulturalMode({
               )}
               <div>
                 {artist && (
-                  <p className="text-[11px] font-mono opacity-80 truncate">{artist}</p>
+                  <p className="text-xs font-mono opacity-80 truncate">{artist}</p>
                 )}
                 <p className="text-sm font-serif-editorial font-medium line-clamp-2 leading-snug mt-0.5">
                   {entity?.title}
@@ -205,7 +197,7 @@ export function VinylCulturalMode({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 font-mono text-[11px] text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 font-mono text-xs text-muted-foreground">
             {releaseYear && (
               <span className="px-2 py-0.5 rounded-md bg-card border border-[var(--gallery-hairline)] tabular-nums">
                 {releaseYear}

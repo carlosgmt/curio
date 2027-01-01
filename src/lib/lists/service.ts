@@ -283,11 +283,11 @@ export async function updateBoard(
   input: UpdateBoardInput,
   userId?: string
 ): Promise<SmartList> {
-  const [existing] = await db
+  const existing = db
     .select()
     .from(smartLists)
     .where(eq(smartLists.id, listId))
-    .limit(1);
+    .get();
 
   if (!existing) {
     throw new Error("Board not found");
@@ -303,11 +303,11 @@ export async function updateBoard(
       throw new Error("Cannot set board as its own parent (cycle detected)");
     }
 
-    const [targetParent] = await db
+    const targetParent = db
       .select({ userId: smartLists.userId })
       .from(smartLists)
       .where(eq(smartLists.id, input.parentId))
-      .limit(1);
+      .get();
     if (!targetParent || targetParent.userId !== existing.userId) {
       throw new Error("FORBIDDEN: Target parent board not found or owned by another user");
     }
@@ -322,11 +322,11 @@ export async function updateBoard(
       if (visited.has(curr)) break;
       visited.add(curr);
 
-      const [p] = await db
+      const p = db
         .select({ parentId: smartLists.parentId })
         .from(smartLists)
         .where(eq(smartLists.id, curr))
-        .limit(1);
+        .get();
       curr = p?.parentId || null;
     }
   }

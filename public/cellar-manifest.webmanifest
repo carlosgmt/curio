@@ -1,0 +1,20 @@
+{
+  "id": "/curio/cellar",
+  "name": "Wine Cellar",
+  "short_name": "Cellar",
+  "description": "Personal wine cellar, aging horizons & bottle log",
+  "start_url": "/curio/cellar",
+  "scope": "/curio/cellar",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FAF9F6",
+  "theme_color": "#4A1722",
+  "categories": ["lifestyle", "food"],
+  "icons": [
+    { "src": "/curio/cellar-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/curio/cellar-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/curio/cellar-icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/curio/cellar-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/curio/cellar-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -57,7 +57,12 @@ export async function embedItemsById(
   const activeIds: string[] = [];
   for (const id of uniqueIds) {
     const r = rowById.get(id);
-    if (!r || r.is_encrypted === 1 || r.archived_at !== null) {
+    if (
+      !r ||
+      r.is_encrypted === 1 ||
+      r.archived_at !== null ||
+      (r.kind === "note" && (r.subtype === "memo" || r.subtype === "child_quote"))
+    ) {
       const res = delStmt.run(id);
       if (res.changes > 0) removed++;
     } else {
@@ -194,6 +199,134 @@ export async function embedItemsById(
   return { processed: uniqueIds.length, embedded, skipped, removed };
 }
 
+export function reconcileStaleQueuedEmbedJobs(
+  db: Database.Database,
+  model = V2_EMBEDDING_MODEL
+): string[] {
+  if (db.readonly) return [];
+
+  const queuedJobs = db
+    .prepare(
+      `SELECT id, payload_json
+       FROM background_jobs
+       WHERE queue_name = 'embed' AND status = 'QUEUED' AND scheduled_at <= datetime('now')
+       ORDER BY scheduled_at ASC`
+    )
+    .all() as Array<{ id: string; payload_json: string }>;
+
+  if (queuedJobs.length === 0) return [];
+
+  const jobItemMap = new Map<string, string[]>();
+  const allCandidateIds = new Set<string>();
+  for (const job of queuedJobs) {
+    const payload = safeJsonParse<{ itemId?: string; itemIds?: unknown }>(job.payload_json, {});
+    const ids = Array.isArray(payload.itemIds)
+      ? payload.itemIds.filter((x): x is string => typeof x === "string" && x.length > 0)
+      : typeof payload.itemId === "string" && payload.itemId.length > 0
+      ? [payload.itemId]
+      : [];
+    jobItemMap.set(job.id, ids);
+    for (const id of ids) allCandidateIds.add(id);
+  }
+
+  const candidateList = Array.from(allCandidateIds);
+  const itemRowsById = new Map<string, Record<string, any>>();
+  const tagsByItem = new Map<string, string[]>();
+  const existingEmbedHashById = new Map<string, string>();
+
+  // SQLite bound parameter chunking (500 per query)
+  for (let i = 0; i < candidateList.length; i += 500) {
+    const slice = candidateList.slice(i, i + 500);
+    const ph = slice.map(() => "?").join(",");
+    const rows = db
+      .prepare(
+        `SELECT id, title, subtitle, kind, subtype, brand_or_creator, model, summary,
+                personal_notes, color, material, location_label, facets_json,
+                private_state_json, is_encrypted, archived_at
+         FROM items WHERE id IN (${ph})`
+      )
+      .all(...slice) as Array<Record<string, any>>;
+    for (const r of rows) itemRowsById.set(r.id as string, r);
+
+    const tRows = db
+      .prepare(`SELECT item_id, tag FROM item_tags WHERE item_id IN (${ph})`)
+      .all(...slice) as Array<{ item_id: string; tag: string }>;
+    for (const tr of tRows) {
+      const list = tagsByItem.get(tr.item_id) ?? [];
+      list.push(tr.tag);
+      tagsByItem.set(tr.item_id, list);
+    }
+
+    const eRows = db
+      .prepare(
+        `SELECT item_id, content_hash FROM item_embeddings WHERE model = ? AND item_id IN (${ph})`
+      )
+      .all(model, ...slice) as Array<{ item_id: string; content_hash: string }>;
+    for (const er of eRows) {
+      existingEmbedHashById.set(er.item_id, er.content_hash);
+    }
+  }
+
+  const isItemAlreadyCurrent = (itemId: string): boolean => {
+    const r = itemRowsById.get(itemId);
+    if (
+      !r ||
+      r.is_encrypted === 1 ||
+      r.archived_at !== null ||
+      (r.kind === "note" && (r.subtype === "memo" || r.subtype === "child_quote"))
+    ) {
+      // Inactive/sealed items are current once they have no stale embedding row
+      return !existingEmbedHashById.has(itemId);
+    }
+    const existingHash = existingEmbedHashById.get(itemId);
+    if (!existingHash) return false;
+
+    const privateState = safeJsonParse<Record<string, unknown>>(r.private_state_json, {});
+    const conceptBlurb =
+      typeof privateState.conceptBlurb === "string" ? privateState.conceptBlurb : null;
+    const doc = renderSemanticDoc({
+      title: r.title,
+      subtitle: r.subtitle,
+      kind: r.kind,
+      subtype: r.subtype,
+      brandOrCreator: r.brand_or_creator,
+      model: r.model,
+      summary: r.summary,
+      personalNotes: r.personal_notes,
+      color: r.color,
+      material: r.material,
+      locationLabel: r.location_label,
+      facets: safeJsonParse<Record<string, unknown>>(r.facets_json, {}),
+      tags: tagsByItem.get(itemId) ?? [],
+      conceptBlurb,
+    });
+    return existingHash === semanticDocHash(doc, model);
+  };
+
+  const reconciledIds: string[] = [];
+  for (const job of queuedJobs) {
+    const ids = jobItemMap.get(job.id) ?? [];
+    if (ids.length === 0 || ids.every(isItemAlreadyCurrent)) {
+      reconciledIds.push(job.id);
+    }
+  }
+
+  if (reconciledIds.length > 0) {
+    const completeStmt = db.prepare(
+      `UPDATE background_jobs
+       SET status = 'COMPLETED', completed_at = datetime('now'), last_error = NULL, locked_at = NULL
+       WHERE id = ? AND status = 'QUEUED'`
+    );
+    db.transaction(() => {
+      for (const jobId of reconciledIds) {
+        completeStmt.run(jobId);
+      }
+    })();
+  }
+
+  return reconciledIds;
+}
+
 export async function drainEmbedJobs(
   db: Database.Database,
   opts?: {
@@ -201,10 +334,21 @@ export async function drainEmbedJobs(
     client?: OllamaEmbedClient;
     releaseOnDone?: boolean;
     enrichCryptic?: boolean;
+    reconcileFirst?: boolean;
   }
-): Promise<{ jobsClaimed: number; jobsCompleted: number; jobsFailed: number; result: EmbedBatchResult }> {
-  const maxJobs = opts?.maxJobs ?? 64;
+): Promise<{
+  jobsClaimed: number;
+  jobsCompleted: number;
+  jobsFailed: number;
+  reconciledJobIds: string[];
+  claimedJobIds: string[];
+  lastError?: string;
+  result: EmbedBatchResult;
+}> {
+  const maxJobs = Math.max(1, Math.min(opts?.maxJobs ?? 64, 256));
   const client = opts?.client ?? createOllamaClient();
+  const reconciledJobIds =
+    opts?.reconcileFirst !== false ? reconcileStaleQueuedEmbedJobs(db) : [];
 
   const claimed = db.transaction(() => {
     const jobs = db
@@ -212,10 +356,15 @@ export async function drainEmbedJobs(
         `SELECT id, payload_json, attempts, max_attempts
          FROM background_jobs
          WHERE queue_name = 'embed' AND status = 'QUEUED' AND scheduled_at <= datetime('now')
-         ORDER BY scheduled_at ASC
+         ORDER BY attempts ASC, scheduled_at ASC
          LIMIT ?`
       )
-      .all(maxJobs) as Array<{ id: string; payload_json: string; attempts: number; max_attempts: number }>;
+      .all(maxJobs) as Array<{
+      id: string;
+      payload_json: string;
+      attempts: number;
+      max_attempts: number;
+    }>;
 
     if (jobs.length === 0) return [];
     const lockStmt = db.prepare(
@@ -230,24 +379,38 @@ export async function drainEmbedJobs(
   })();
 
   if (claimed.length === 0) {
+    if (opts?.releaseOnDone && reconciledJobIds.length > 0) {
+      await client.releaseModel().catch(() => {});
+    }
     return {
       jobsClaimed: 0,
       jobsCompleted: 0,
       jobsFailed: 0,
-      result: { processed: 0, embedded: 0, skipped: 0, removed: 0 },
+      reconciledJobIds,
+      claimedJobIds: [],
+      result: { processed: 0, embedded: 0, skipped: reconciledJobIds.length, removed: 0 },
     };
   }
 
   const itemIds: string[] = [];
   for (const job of claimed) {
-    const payload = safeJsonParse<{ itemId?: string }>(job.payload_json, {});
-    if (payload.itemId) itemIds.push(payload.itemId);
+    const payload = safeJsonParse<{ itemId?: string; itemIds?: unknown }>(job.payload_json, {});
+    if (Array.isArray(payload.itemIds)) {
+      for (const id of payload.itemIds) {
+        if (typeof id === "string" && id) itemIds.push(id);
+      }
+    } else if (typeof payload.itemId === "string" && payload.itemId) {
+      itemIds.push(payload.itemId);
+    }
   }
+
+  const claimedJobIds = claimed.map((j) => j.id);
 
   try {
     const result = await embedItemsById(db, itemIds, {
       client,
       keepAlive: "5m",
+      chunkSize: V2_EMBEDDING_CHUNK_SIZE,
       enrichCryptic: opts?.enrichCryptic,
     });
     const completeStmt = db.prepare(
@@ -262,6 +425,8 @@ export async function drainEmbedJobs(
       jobsClaimed: claimed.length,
       jobsCompleted: claimed.length,
       jobsFailed: 0,
+      reconciledJobIds,
+      claimedJobIds,
       result,
     };
   } catch (err) {
@@ -280,11 +445,14 @@ export async function drainEmbedJobs(
       jobsClaimed: claimed.length,
       jobsCompleted: 0,
       jobsFailed: claimed.length,
+      reconciledJobIds,
+      claimedJobIds,
+      lastError: msg,
       result: { processed: itemIds.length, embedded: 0, skipped: 0, removed: 0 },
     };
   } finally {
     if (opts?.releaseOnDone) {
-      await client.releaseModel();
+      await client.releaseModel().catch(() => {});
     }
   }
 }

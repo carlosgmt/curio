@@ -1092,9 +1092,13 @@ export function CardLightboxModal({
             primarySource={card.primarySource}
             readOnly={readOnly}
             onArtworkUpdated={(patch) => {
+              if (patch.card) {
+                onCardUpdated?.(patch.card.save, patch.card.entity);
+                return;
+              }
               const nextCustom = {
                 ...(card.save.userCustomValues || {}),
-                seenInPerson: patch.seenInPerson,
+                ...(patch.seenInPerson !== undefined ? { seenInPerson: patch.seenInPerson } : {}),
               };
               onCardUpdated?.({ ...card.save, userCustomValues: nextCustom }, card.entity);
             }}

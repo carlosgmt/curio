@@ -117,6 +117,12 @@ export function buildCollectionQuerySql(
     clauses.push(`i.subtype IN (${spec.subtypes.map(() => "?").join(",")})`);
     params.push(...spec.subtypes);
   }
+  if (spec.excludeSubtypes && spec.excludeSubtypes.length > 0) {
+    clauses.push(
+      `(i.subtype IS NULL OR i.subtype NOT IN (${spec.excludeSubtypes.map(() => "?").join(",")}))`
+    );
+    params.push(...spec.excludeSubtypes);
+  }
   if (spec.domains && spec.domains.length > 0) {
     clauses.push(
       `EXISTS (SELECT 1 FROM item_domains d WHERE d.item_id = i.id AND d.domain_slug IN (${spec.domains.map(() => "?").join(",")}))`

@@ -221,6 +221,141 @@ async function resolveFromWikidata(
   };
 }
 
+async function searchFromMet(
+  query: string,
+  limit: number,
+  fetchFn: typeof fetch,
+  signal: AbortSignal
+): Promise<ResolvedArtwork[]> {
+  const searchUrl = `https://collectionapi.metmuseum.org/public/collection/v1/search?hasImages=true&q=${encodeURIComponent(
+    query
+  )}`;
+  const searchRes = await fetchFn(searchUrl, { signal });
+  if (!searchRes.ok) return [];
+  const searchJson = await searchRes.json();
+  const ids: number[] = Array.isArray(searchJson?.objectIDs)
+    ? searchJson.objectIDs.slice(0, Math.max(limit, 4))
+    : [];
+  if (ids.length === 0) return [];
+
+  const results: ResolvedArtwork[] = [];
+  for (const objId of ids) {
+    if (results.length >= limit) break;
+    const objRes = await fetchFn(
+      `https://collectionapi.metmuseum.org/public/collection/v1/objects/${objId}`,
+      { signal }
+    ).catch(() => null);
+    if (!objRes || !objRes.ok) continue;
+    const obj = await objRes.json();
+    if (!obj?.title) continue;
+    const heroImageUrl = obj.primaryImageSmall || obj.primaryImage || null;
+    results.push({
+      title: String(obj.title),
+      artist: obj.artistDisplayName ? String(obj.artistDisplayName) : undefined,
+      yearCreated: obj.objectDate ? String(obj.objectDate) : undefined,
+      medium: obj.medium ? String(obj.medium) : undefined,
+      dimensionsCm: obj.dimensions ? String(obj.dimensions) : undefined,
+      movement: obj.classification ? String(obj.classification) : undefined,
+      collectionOrMuseum: "The Metropolitan Museum of Art",
+      accessionNumber: obj.accessionNumber ? String(obj.accessionNumber) : undefined,
+      heroImageUrl,
+      summary: [obj.artistDisplayName, obj.objectDate, obj.medium, "The Metropolitan Museum of Art"]
+        .filter(Boolean)
+        .join(" · "),
+      typePath: "/product/art",
+      coreType: "ART",
+      canonicalExternalId: `met:${objId}`,
+      canonicalUrl: obj.objectURL || `https://www.metmuseum.org/art/collection/search/${objId}`,
+      metObjectId: String(objId),
+    });
+  }
+  return results;
+}
+
+async function searchFromArtic(
+  query: string,
+  limit: number,
+  fetchFn: typeof fetch,
+  signal: AbortSignal
+): Promise<ResolvedArtwork[]> {
+  const url = `https://api.artic.edu/api/v1/artworks/search?q=${encodeURIComponent(
+    query
+  )}&limit=${Math.max(limit, 3)}&fields=id,title,artist_title,date_display,medium_display,dimensions,image_id,style_title,main_reference_number`;
+  const res = await fetchFn(url, { signal });
+  if (!res.ok) return [];
+  const json = await res.json();
+  const rows: any[] = Array.isArray(json?.data) ? json.data : [];
+  const out: ResolvedArtwork[] = [];
+  for (const best of rows) {
+    if (out.length >= limit) break;
+    if (!best?.id || !best?.title) continue;
+    const iiifUrl = best.image_id
+      ? `https://www.artic.edu/iiif/2/${best.image_id}/full/843,/0/default.jpg`
+      : undefined;
+    out.push({
+      title: String(best.title),
+      artist: best.artist_title ? String(best.artist_title) : undefined,
+      yearCreated: best.date_display ? String(best.date_display) : undefined,
+      medium: best.medium_display ? String(best.medium_display) : undefined,
+      dimensionsCm: best.dimensions ? String(best.dimensions) : undefined,
+      movement: best.style_title ? String(best.style_title) : undefined,
+      collectionOrMuseum: "Art Institute of Chicago",
+      accessionNumber: best.main_reference_number ? String(best.main_reference_number) : undefined,
+      ...(iiifUrl ? { iiifImageUrl: iiifUrl } : {}),
+      heroImageUrl: iiifUrl ?? null,
+      summary: [best.artist_title, best.date_display, best.medium_display, "Art Institute of Chicago"]
+        .filter(Boolean)
+        .join(" · "),
+      typePath: "/product/art",
+      coreType: "ART",
+      canonicalExternalId: `aic:${best.id}`,
+      canonicalUrl: `https://www.artic.edu/artworks/${best.id}`,
+      aicId: String(best.id),
+    });
+  }
+  return out;
+}
+
+export async function searchArtworks(
+  query: string,
+  options?: {
+    limit?: number;
+    fetchFn?: typeof fetch;
+    timeoutMs?: number;
+  }
+): Promise<ResolvedArtwork[]> {
+  const cleanQuery = query.trim();
+  if (!cleanQuery) return [];
+  const limit = Math.max(1, Math.min(options?.limit ?? 6, 10));
+  const fetchFn = options?.fetchFn ?? fetch;
+  const timeoutMs = options?.timeoutMs ?? 5000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const [met, artic] = await Promise.all([
+      searchFromMet(cleanQuery, 3, fetchFn, controller.signal).catch(() => []),
+      searchFromArtic(cleanQuery, 3, fetchFn, controller.signal).catch(() => []),
+    ]);
+    const combined: ResolvedArtwork[] = [];
+    const seen = new Set<string>();
+    for (const item of [...met, ...artic]) {
+      const key = `${item.title.trim().toLowerCase()}|${(item.artist ?? "").trim().toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      combined.push(item);
+      if (combined.length >= limit) break;
+    }
+    if (combined.length === 0) {
+      const wiki = await resolveFromWikidata(cleanQuery, undefined, fetchFn, controller.signal).catch(() => null);
+      if (wiki) combined.push(wiki);
+    }
+    return combined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function resolveArtwork(
   query: string,
   options?: {

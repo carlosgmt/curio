@@ -186,6 +186,16 @@ export function toLegacyCardProjectionFromDetails(details: V2ItemDetails): CardD
   } else if (item.kind === "artwork") {
     if (item.consumption_state === "consumed") userCustomValues.seenInPerson = true;
     if (item.consumed_at) userCustomValues.seenDate = item.consumed_at;
+    if (facets.framed !== undefined) userCustomValues.framed = facets.framed;
+    if (item.location_label) userCustomValues.locationLabel = item.location_label;
+    if (item.price_paid_cents !== null) userCustomValues.pricePaidCents = item.price_paid_cents;
+    if (item.price_paid_currency) userCustomValues.pricePaidCurrency = item.price_paid_currency;
+    if (item.acquired_at) userCustomValues.acquiredAt = item.acquired_at;
+    if (privateState.quantity !== undefined) userCustomValues.quantity = privateState.quantity;
+    if (privateState.customsCostCents !== undefined) userCustomValues.customsCostCents = privateState.customsCostCents;
+    if (privateState.framingCostCents !== undefined) userCustomValues.framingCostCents = privateState.framingCostCents;
+    if (privateState.orderRef !== undefined) userCustomValues.orderRef = privateState.orderRef;
+    if (Array.isArray(privateState.scroogeTxIds)) userCustomValues.scroogeTxIds = privateState.scroogeTxIds;
   } else if (item.kind === "game") {
     if (item.consumption_state === "consumed" || item.consumption_state === "in_progress" || item.consumption_state === "queued") {
       userCustomValues.playStatus = item.consumption_state;

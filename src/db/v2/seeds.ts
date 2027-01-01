@@ -84,6 +84,11 @@ export const SUBTYPE_SEEDS: SubtypeSeed[] = [
   { kind: "wine", subtypeSlug: "wine", label: "Wine", defaultSilhouette: "tall_portrait", defaultDomain: "cooking", aliases: ["vino", "bottle", "cellar", "vin"] },
   // Artworks
   { kind: "artwork", subtypeSlug: "painting", label: "Painting", defaultSilhouette: "art_frame", defaultDomain: "design", aliases: ["cuadro", "oil painting", "canvas"] },
+  { kind: "artwork", subtypeSlug: "print", label: "Art Print / Edition", defaultSilhouette: "art_frame", defaultDomain: "design", aliases: ["print", "lámina", "lamina", "giclee", "giclée", "lithograph", "serigrafía", "risograph", "edition"] },
+  { kind: "artwork", subtypeSlug: "engraving", label: "Engraving / Embossing", defaultSilhouette: "art_frame", defaultDomain: "design", aliases: ["grabado", "embossing", "etching", "woodblock", "linocut"] },
+  { kind: "artwork", subtypeSlug: "textile", label: "Textile / Embroidery", defaultSilhouette: "art_frame", defaultDomain: "design", aliases: ["bordado", "embroidery", "tapestry", "fiber art"] },
+  { kind: "artwork", subtypeSlug: "poster", label: "Poster", defaultSilhouette: "art_frame", defaultDomain: "design", aliases: ["poster", "póster", "affiche"] },
+  { kind: "artwork", subtypeSlug: "drawing", label: "Drawing / Sketch", defaultSilhouette: "art_frame", defaultDomain: "design", aliases: ["drawing", "sketch", "dibujo", "watercolor"] },
   { kind: "artwork", subtypeSlug: "sculpture", label: "Sculpture", defaultSilhouette: "art_frame", defaultDomain: "design", aliases: ["escultura"] },
   { kind: "artwork", subtypeSlug: "photograph", label: "Photograph", defaultSilhouette: "art_frame", defaultDomain: "design", aliases: ["photography", "foto", "print"] },
   { kind: "artwork", subtypeSlug: "architecture", label: "Architecture", defaultSilhouette: "art_frame", defaultDomain: "design", aliases: ["building", "edificio", "arquitectura"] },

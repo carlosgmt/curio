@@ -127,6 +127,7 @@ export function computeCanonicalWineKey(
 
 function mapPurchaseHubCategory(kind: ItemKind, subtype?: string | null, domain?: string | null): string {
   if (kind === "wine") return "Wine";
+  if (kind === "artwork") return "Art";
   if (kind === "book" || kind === "film" || kind === "music" || kind === "game") return "Books & Media";
   if (domain === "cycling" || subtype === "bicycle" || subtype === "cycling_accessory") {
     return "Sports & Outdoors";
@@ -177,11 +178,68 @@ export function mapPurchaseHubItemToV2Record(raw: PurchaseHubRawItem): V2SyncRec
       ) ||
         (raw.source_url ? isWineHost(raw.source_url) : false)));
 
+  const isFrameOnly =
+    /\b(?:bilderrahmen|picture frames?|photo frames?|marco(?:s)? foto|hovsta frame|lerboda frame|magnetic photo frames?|whiteboard|bed frame|wardrobe frame|frame bag)\b/i.test(
+      raw.canonical_name ?? ""
+    );
+  const isArtReceipt =
+    !isFrameOnly &&
+    (catLower === "art" ||
+      (isGenericOrFoodCategory &&
+        (/\b(project\.?roots|alarcon[_ ]criado|alarcón criado|fifty dots|desenio|juniqe|posterlounge|kuriosis|artfinder|saatchi|yellowkorner|avantarte|lumas|artsy|1art1)\b/i.test(
+          raw.retailers ?? ""
+        ) ||
+          /\b(?:art print|fine art|gicl[eé]e|lithograph|litograf[ií]a|serigraf[ií]a|screenprint|risograph|woodblock|linocut|etching|grabado|embossing|l[aá]minas?|bordado|artwork|art piece)\b/i.test(
+            raw.canonical_name ?? ""
+          ))));
+
   if (isApparel) {
     kind = "garment";
     subtype = "garment";
     silhouette = "tall_portrait";
     primaryDomain = "wardrobe";
+  } else if (isArtReceipt) {
+    kind = "artwork";
+    silhouette = "art_frame";
+    primaryDomain = "design";
+    const nameLow = (raw.canonical_name ?? "").toLowerCase();
+    let artFormat: string = "print";
+    if (/\b(?:grabado|embossing|etching|woodblock|linocut)\b/.test(nameLow)) {
+      subtype = "engraving";
+      artFormat = "engraving";
+    } else if (/\b(?:bordado|embroidery|tapestry|textile)\b/.test(nameLow)) {
+      subtype = "textile";
+      artFormat = "textile";
+    } else if (/\b(?:p[oó]ster|poster|affiche)\b/.test(nameLow)) {
+      subtype = "poster";
+      artFormat = "poster";
+    } else if (/\b(?:sculpture|escultura)\b/.test(nameLow)) {
+      subtype = "sculpture";
+      artFormat = "sculpture";
+    } else if (/\b(?:drawing|sketch|dibujo|watercolor)\b/.test(nameLow)) {
+      subtype = "drawing";
+      artFormat = "drawing";
+    } else if (/\b(?:oil on canvas|acrylic on canvas|painting|cuadro)\b/.test(nameLow)) {
+      subtype = "painting";
+      artFormat = "original";
+    } else if (/\b(?:photo|photograph|fotograf[ií]a)\b/.test(nameLow)) {
+      subtype = "photograph";
+      artFormat = "photography";
+    } else {
+      subtype = "print";
+      artFormat = "print";
+    }
+    const dimMatch = (raw.canonical_name ?? "").match(/\b(\d{1,3}(?:[.,]\d+)?\s*[x×]\s*\d{1,3}(?:[.,]\d+)?)\s*cm\b/i);
+    const provenance =
+      raw.retailers && raw.retailers.trim() && raw.retailers.trim().toLowerCase() !== "manual"
+        ? raw.retailers.trim()
+        : undefined;
+    facets = {
+      artFormat,
+      ...(dimMatch ? { dimensionsCm: `${dimMatch[1].replace(/[x×]/gi, " × ").replace(/\s+/g, " ").trim()} cm` } : {}),
+      ...(/\bframed\b/i.test(raw.canonical_name ?? "") ? { framed: true } : {}),
+      ...(provenance ? { provenance } : {}),
+    };
   } else if (isWineReceipt) {
     const wineMeta = extractWineFromClip({
       url: raw.source_url ?? "",
@@ -408,7 +466,7 @@ export function shouldPushOwnedItemToPurchaseHub(
   item: Pick<V2ItemRow, "kind" | "stance">
 ): boolean {
   if (item.stance !== "owned") return false;
-  return ["product", "book", "game", "film", "music", "wine"].includes(item.kind);
+  return ["product", "book", "game", "film", "music", "wine", "artwork"].includes(item.kind);
 }
 
 export interface PurchaseHubPushOptions {

@@ -429,6 +429,28 @@ export const artworkFacetsSchema = z
     collectionOrMuseum: z.string().optional(),
     accessionNumber: z.string().optional(),
     iiifImageUrl: z.string().optional(),
+    artFormat: z
+      .enum([
+        "original",
+        "print",
+        "photography",
+        "engraving",
+        "sculpture",
+        "textile",
+        "poster",
+        "drawing",
+        "mixed_media",
+        "architecture",
+        "other",
+      ])
+      .optional(),
+    edition: z.string().optional(),
+    editionSize: z.number().int().positive().optional(),
+    signed: z.boolean().optional(),
+    framed: z.boolean().optional(),
+    frameDetails: z.string().optional(),
+    provenance: z.string().optional(),
+    certificateOfAuthenticity: z.boolean().optional(),
   })
   .strict();
 
@@ -518,6 +540,11 @@ export const privateStateSchema = z
     renewalDate: z.string().optional(),
     seatCount: z.number().int().positive().optional(),
     licenseRef: z.string().optional(),
+    quantity: z.number().int().positive().optional(),
+    customsCostCents: z.number().int().nonnegative().optional(),
+    framingCostCents: z.number().int().nonnegative().optional(),
+    scroogeTxIds: z.array(z.string()).optional(),
+    orderRef: z.string().optional(),
     extra: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
@@ -539,6 +566,7 @@ export const collectionQuerySpecSchema = z
   .object({
     kinds: z.array(z.enum(ITEM_KINDS)).optional(),
     subtypes: z.array(z.string()).optional(),
+    excludeSubtypes: z.array(z.string()).optional(),
     domains: z.array(z.string()).optional(),
     stances: z.array(z.enum(ITEM_STANCES)).optional(),
     consumptionStates: z.array(z.enum(CONSUMPTION_STATES)).optional(),

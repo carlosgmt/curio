@@ -23,6 +23,7 @@ export interface ShareProjectionPayload {
 
 const ALLOWED_MEDIA_TOP_DIRS = new Set([
   "wines",
+  "artworks",
   "instagram",
   "purchase-hub",
   "closet",

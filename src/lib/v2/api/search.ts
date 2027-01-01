@@ -43,6 +43,10 @@ export interface V2VaultFacetCounts {
   placesMapped: number;
   placesUnmapped: number;
   winesInStock: number;
+  artPieces: number;
+  artOwned: number;
+  artWishlist: number;
+  artLiked: number;
 }
 
 export function computeV2VaultFacetCounts(
@@ -84,6 +88,10 @@ export function computeV2VaultFacetCounts(
     placesMapped: 0,
     placesUnmapped: 0,
     winesInStock: 0,
+    artPieces: 0,
+    artOwned: 0,
+    artWishlist: 0,
+    artLiked: 0,
   };
 
   for (const r of rows) {
@@ -143,6 +151,11 @@ export function computeV2VaultFacetCounts(
       } catch {
         counts.winesInStock++;
       }
+    } else if (r.kind === "artwork" && r.subtype !== "architecture") {
+      counts.artPieces++;
+      if (r.stance === "owned") counts.artOwned++;
+      else if (r.stance === "wishlist") counts.artWishlist++;
+      else counts.artLiked++;
     }
   }
 

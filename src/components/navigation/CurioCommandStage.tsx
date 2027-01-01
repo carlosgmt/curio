@@ -51,6 +51,7 @@ export type CurioStageRoom =
   | "library"
   | "cinema"
   | "music"
+  | "art"
   | "settings";
 
 export interface CurioCommandStageProps {
@@ -96,6 +97,7 @@ function defaultAddDomainForRoom(room: CurioStageRoom): QuickAddDomainId {
   if (room === "cellar") return "wine";
   if (room === "library") return "book";
   if (room === "cinema") return "film";
+  if (room === "art") return "art";
   // /curio/music is strictly read-only; N defaults to Auto / URL general vault capture
   return "auto";
 }
@@ -348,6 +350,25 @@ export function CurioCommandStage({
             }))
           );
           setActiveCandidateIdx(-1);
+        } else if (addDomain === "art") {
+          const res = await apiFetch(
+            `/api/v1/art/lookup?q=${encodeURIComponent(q)}`
+          );
+          if (!res.ok || cancelled) return;
+          const data = await res.json();
+          if (cancelled) return;
+          const list = Array.isArray(data?.candidates) ? data.candidates : [];
+          setCandidates(
+            list.slice(0, 5).map((c: Record<string, unknown>, idx: number) => ({
+              id: `art-${idx}-${String(c.canonicalExternalId || c.title || idx)}`,
+              title: String(c.title || ""),
+              subtitle: [c.artist, c.yearCreated, c.collectionOrMuseum].filter(Boolean).join(" · "),
+              imageUrl: typeof c.heroImageUrl === "string" ? c.heroImageUrl : null,
+              badge: "Art",
+              payload: c,
+            }))
+          );
+          setActiveCandidateIdx(-1);
         } else {
           const res = await apiFetch(
             `/api/v1/capture/suggest?q=${encodeURIComponent(q)}`
@@ -482,6 +503,44 @@ export function CurioCommandStage({
                   : undefined,
               watchStatus,
               isOwned: addStance === "owned",
+            }),
+          });
+        } else if (addDomain === "art") {
+          const p = chosenCandidate?.payload ?? {};
+          const parts = !chosenCandidate ? rawText.split(/\s+[—–-]\s+/) : [];
+          const parsedArtist =
+            typeof p.artist === "string" && p.artist.trim()
+              ? p.artist.trim()
+              : parts.length >= 2
+              ? parts[0].trim()
+              : undefined;
+          const parsedTitle =
+            typeof p.title === "string" && p.title.trim()
+              ? p.title.trim()
+              : parts.length >= 2
+              ? parts.slice(1).join(" — ").trim()
+              : rawText;
+          res = await apiFetch("/api/v1/art", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: parsedTitle,
+              artist: parsedArtist,
+              yearCreated: typeof p.yearCreated === "string" ? p.yearCreated : undefined,
+              medium: typeof p.medium === "string" ? p.medium : undefined,
+              dimensionsCm: typeof p.dimensionsCm === "string" ? p.dimensionsCm : undefined,
+              movement: typeof p.movement === "string" ? p.movement : undefined,
+              collectionOrMuseum:
+                typeof p.collectionOrMuseum === "string" ? p.collectionOrMuseum : undefined,
+              accessionNumber:
+                typeof p.accessionNumber === "string" ? p.accessionNumber : undefined,
+              iiifImageUrl: typeof p.iiifImageUrl === "string" ? p.iiifImageUrl : undefined,
+              heroImageUrl: typeof p.heroImageUrl === "string" ? p.heroImageUrl : undefined,
+              canonicalUrl: typeof p.canonicalUrl === "string" ? p.canonicalUrl : undefined,
+              metObjectId: typeof p.metObjectId === "string" ? p.metObjectId : undefined,
+              aicId: typeof p.aicId === "string" ? p.aicId : undefined,
+              wikidataQid: typeof p.wikidataQid === "string" ? p.wikidataQid : undefined,
+              stance: addStance,
             }),
           });
         } else if (addDomain === "msaid") {
@@ -851,6 +910,8 @@ export function CurioCommandStage({
       return "Press / to filter 3D cinema posters live, or N to log a film...";
     if (room === "music")
       return "Press / to filter artists, albums & concerts, or N to save to Curio...";
+    if (room === "art")
+      return "Press / to filter artworks, prints & artists, or N to add a piece...";
     if (room === "settings")
       return "Press / to filter settings & connectors, or ⌘K to teleport...";
     const totalLabel =

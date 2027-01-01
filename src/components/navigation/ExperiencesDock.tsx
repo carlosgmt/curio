@@ -12,6 +12,7 @@ export type ExperiencePortalId =
   | "library"
   | "cinema"
   | "music"
+  | "art"
   | "places"
   | "m-said";
 
@@ -61,6 +62,15 @@ export const EXPERIENCE_PORTALS: readonly ExperiencePortalSpec[] = [
     hex: "#C88E3E",
     glyph: "vinyl",
     seed: "curio-portal-music",
+  },
+  {
+    id: "art",
+    label: "Art",
+    shortLabel: "Art",
+    href: "/art",
+    hex: "#7A5642",
+    glyph: "spark",
+    seed: "curio-portal-art",
   },
   {
     id: "places",

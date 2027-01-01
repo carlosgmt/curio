@@ -9,6 +9,7 @@ export type CurioSearchScopeId =
   | "cellar"
   | "books"
   | "cinema"
+  | "art"
   | "places"
   | "closet"
   | "my-stuff"
@@ -49,7 +50,7 @@ export interface RoomFacetChip {
 }
 
 export interface SearchFilterRailProps {
-  room?: "home" | "cellar" | "library" | "cinema" | "music" | "settings";
+  room?: "home" | "cellar" | "library" | "cinema" | "music" | "art" | "settings";
   filters: CurioSearchFilterState;
   onChange: (next: CurioSearchFilterState) => void;
   facetCounts?: V2VaultFacetCounts | null;
@@ -111,6 +112,8 @@ export function SearchFilterRail({
         ? "In Cinema"
         : room === "music"
         ? "In Music Digest"
+        : room === "art"
+        ? "In Art Gallery"
         : "In Settings";
 
     return (
@@ -193,6 +196,7 @@ export function SearchFilterRail({
     { id: "cellar", label: "Cellar", count: facetCounts?.byKind?.wine },
     { id: "books", label: "Books", count: facetCounts?.byKind?.book },
     { id: "cinema", label: "Cinema", count: facetCounts?.byKind?.film },
+    { id: "art", label: "Art", count: facetCounts?.artPieces ?? facetCounts?.byKind?.artwork },
     { id: "places", label: "Places", count: facetCounts?.byKind?.place },
     { id: "closet", label: "Closet", count: facetCounts?.closet },
     { id: "my-stuff", label: "My Stuff", count: facetCounts?.myStuff },

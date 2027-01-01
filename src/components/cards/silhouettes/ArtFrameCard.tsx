@@ -15,14 +15,44 @@ export function ArtFrameCard({
 }: SilhouetteCardProps) {
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const data = (typeof entity.coreStructuredData === "object" && entity.coreStructuredData) || {};
+  const userVals = (typeof save.userCustomValues === "object" && save.userCustomValues) || {};
   const artist = data.artist || entity.brandOrCreator || null;
   const year = data.yearCreated || data.year || data.releaseYear || null;
   const medium = data.medium || null;
   const dimensions = data.dimensionsCm || data.dimensions || null;
   const collection = data.collectionOrMuseum || data.galleryOrMuseum || null;
+  const edition = typeof data.edition === "string" && data.edition ? data.edition : null;
+  const framed =
+    typeof data.framed === "boolean"
+      ? data.framed
+      : typeof userVals.framed === "boolean"
+      ? userVals.framed
+      : null;
+  const room =
+    typeof userVals.locationLabel === "string" && userVals.locationLabel.trim()
+      ? userVals.locationLabel.trim()
+      : null;
+  const ext = (typeof entity.extendedAttributes === "object" && entity.extendedAttributes) || {};
+  const rawStance =
+    typeof (ext as Record<string, unknown>).stance === "string"
+      ? String((ext as Record<string, unknown>).stance)
+      : null;
+  const stanceBadge =
+    rawStance === "owned"
+      ? "Owned"
+      : rawStance === "wishlist" || save.wishlist
+      ? "Wishlist"
+      : null;
   const displayImageUrl = entity.heroImageUrl || data.iiifImageUrl || null;
 
   const plaqueDetails = [medium, dimensions].filter(Boolean).join(" · ");
+  const collectorLine = [
+    edition,
+    framed === true ? "Framed" : framed === false ? "Unframed" : null,
+    room,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div
@@ -41,15 +71,21 @@ export function ArtFrameCard({
             />
           ) : (
             <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center text-muted-foreground">
-              <Frame className="w-9 h-9 mb-2 stroke-1" aria-hidden="true" />
-              <span className="font-serif italic text-sm">{entity.title}</span>
+              <Frame className="w-8 h-8 mb-2 stroke-1 opacity-60" aria-hidden="true" />
+              <span className="font-serif-editorial italic text-sm line-clamp-2">{entity.title}</span>
+              {artist && <span className="text-[11px] text-muted-foreground/80 mt-1">{artist}</span>}
             </div>
+          )}
+          {stanceBadge && (
+            <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[11px] font-mono bg-background/85 backdrop-blur-sm border border-border text-foreground">
+              {stanceBadge}
+            </span>
           )}
         </div>
 
         {/* Clean Exhibition Wall Label */}
         <div className="mt-3">
-          <h4 className="font-serif-editorial text-base font-medium text-foreground leading-snug">
+          <h4 className="font-serif-editorial text-base font-medium text-foreground leading-snug line-clamp-2">
             {entity.title}
             {year ? `, ${year}` : ""}
           </h4>
@@ -58,7 +94,12 @@ export function ArtFrameCard({
               {[artist, plaqueDetails].filter(Boolean).join(" · ")}
             </p>
           )}
-          {collection && (
+          {collectorLine && (
+            <p className="text-[11px] font-mono text-muted-foreground/85 mt-0.5 truncate">
+              {collectorLine}
+            </p>
+          )}
+          {!collectorLine && collection && (
             <p className="text-[11px] font-mono text-muted-foreground/80 mt-0.5 truncate">
               {collection}
             </p>

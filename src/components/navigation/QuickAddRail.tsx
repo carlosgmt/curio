@@ -11,7 +11,8 @@ export type QuickAddDomainId =
   | "film"
   | "place"
   | "msaid"
-  | "memo";
+  | "memo"
+  | "art";
 
 export type QuickAddStance = "saved_ref" | "wishlist" | "owned";
 
@@ -80,6 +81,14 @@ export const QUICK_ADD_DOMAINS: readonly QuickAddDomainSpec[] = [
     altKey: "7",
     placeholder: "Hard-sealed local memo (excluded from Ollama, MCP & shares)...",
     endpointLabel: "Hard-sealed memo",
+  },
+  {
+    id: "art",
+    label: "Art Piece",
+    token: "/art",
+    altKey: "8",
+    placeholder: "Artwork title, artist, or gallery/museum URL...",
+    endpointLabel: "POST /api/v1/art",
   },
 ] as const;
 
@@ -235,7 +244,7 @@ export function QuickAddRail({
             <span className="text-muted-foreground">Looking up candidates...</span>
           ) : (
             <span className="text-muted-foreground">
-              {activeSpec.endpointLabel} · Alt+1..7 or {activeSpec.token}
+              {activeSpec.endpointLabel} · Alt+1..8 or {activeSpec.token}
             </span>
           )}
         </div>

@@ -1325,6 +1325,7 @@ export default function Home() {
           if (f.scope === "cellar") sp.set("kind", "wine");
           else if (f.scope === "books") sp.set("kind", "book");
           else if (f.scope === "cinema") sp.set("kind", "film");
+          else if (f.scope === "art") sp.set("kind", "artwork");
           else if (f.scope === "places") sp.set("kind", "place");
           else if (f.scope === "closet") sp.set("kind", "garment,outfit");
           else if (f.scope === "my-stuff") {
@@ -2011,6 +2012,7 @@ export default function Home() {
         vaultFacetCounts?.byKind?.music ??
         bySlug.get("music") ??
         bySlug.get("music-digest"),
+      art: vaultFacetCounts?.artPieces ?? bySlug.get("art"),
       places: vaultFacetCounts?.byKind?.place ?? bySlug.get("places"),
       "m-said": bySlug.get("m-said"),
     };
@@ -2671,6 +2673,15 @@ export default function Home() {
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors"
                     >
                       <span>Open Cellar →</span>
+                    </a>
+                  )}
+
+                  {activeListSlug === "art" && (
+                    <a
+                      href="/curio/art"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono border border-border bg-card text-foreground hover:border-[var(--brand)]/50 transition-colors"
+                    >
+                      <span>Open Art Gallery →</span>
                     </a>
                   )}
 

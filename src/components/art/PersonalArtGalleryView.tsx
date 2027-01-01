@@ -495,10 +495,10 @@ export function PersonalArtGalleryView() {
               type="button"
               onClick={() => setAddOpen(true)}
               data-testid="art-add-button"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[12px] bg-[var(--brand)] text-[var(--brand-foreground)] text-xs font-mono shrink-0 cursor-pointer hover:opacity-90 transition-opacity"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Add Piece</span>
+              <span className="hidden sm:inline">Add Piece</span>
             </button>
           }
           onItemCaptured={() => {
@@ -773,7 +773,7 @@ export function PersonalArtGalleryView() {
                               pendingUploadPieceIdRef.current = piece.id;
                               quickFileInputRef.current?.click();
                             }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-border bg-card text-[11px] font-mono text-foreground hover:border-foreground/30 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-border bg-card text-xs font-mono text-foreground hover:border-foreground/30 transition-colors cursor-pointer"
                           >
                             <Upload className="w-3 h-3" />
                             <span>{uploadingId === piece.id ? "Uploading..." : "Add photo"}</span>
@@ -781,7 +781,7 @@ export function PersonalArtGalleryView() {
                         </div>
                       )}
                       {badge && (
-                        <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full text-[11px] font-mono bg-background/85 backdrop-blur-sm border border-border text-foreground">
+                        <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full text-xs font-mono bg-background/85 border border-border text-foreground">
                           {badge}
                         </span>
                       )}
@@ -796,7 +796,7 @@ export function PersonalArtGalleryView() {
                         <p className="text-xs text-muted-foreground truncate">{piece.artist}</p>
                       )}
                       {metaLine && (
-                        <p className="text-[11px] font-mono text-muted-foreground/85 truncate">
+                        <p className="text-xs font-mono text-muted-foreground/85 truncate">
                           {metaLine}
                         </p>
                       )}
@@ -891,7 +891,7 @@ export function PersonalArtGalleryView() {
                 className="w-full px-3 py-1.5 rounded-lg border border-border bg-background text-sm"
               />
               {lookupBusy && (
-                <p className="text-[11px] font-mono text-muted-foreground">Searching museums...</p>
+                <p className="text-xs font-mono text-muted-foreground">Searching museums...</p>
               )}
               {lookupResults.length > 0 && (
                 <div className="border border-border rounded-lg bg-background divide-y divide-border max-h-48 overflow-y-auto">

@@ -23,13 +23,15 @@ export interface MobileBoardIndexSheetProps {
   onClose: () => void;
   lists: Array<SmartList & { itemCount: number; rolledUpItemCount?: number }>;
   activeListSlug: string | null;
+  activePortalId?: ExperiencePortalId | null;
+  isStandaloneRoom?: boolean;
   wishlistActive: boolean;
   totalAllSavesCount?: number;
   wishlistCount?: number;
   portalCounts?: Partial<Record<ExperiencePortalId, number>>;
   onSelectList: (slug: string | null) => void;
   onToggleWishlist: () => void;
-  onCreateListClick: () => void;
+  onCreateListClick?: () => void;
   onOpenCommandPalette: () => void;
 }
 
@@ -38,6 +40,8 @@ export function MobileBoardIndexSheet({
   onClose,
   lists,
   activeListSlug,
+  activePortalId = null,
+  isStandaloneRoom = false,
   wishlistActive,
   totalAllSavesCount,
   wishlistCount,
@@ -144,10 +148,12 @@ export function MobileBoardIndexSheet({
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {EXPERIENCE_PORTALS.map((portal) => {
               const count = portalCounts[portal.id];
+              const isPortalActive = activePortalId === portal.id;
               return (
                 <Link
                   key={portal.id}
                   href={portal.href}
+                  aria-current={isPortalActive ? "page" : undefined}
                   onClick={(e) => {
                     e.preventDefault();
                     onClose();
@@ -159,11 +165,16 @@ export function MobileBoardIndexSheet({
                       onSelectList("m-said");
                       return;
                     }
+                    if (isPortalActive) return;
                     startAspectTransition(() => {
                       router.push(portal.href);
                     });
                   }}
-                  className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-[14px] bg-secondary text-foreground hover:opacity-90 transition-opacity"
+                  className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-[14px] hover:opacity-90 transition-all duration-150 ${
+                    isPortalActive
+                      ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
+                      : "bg-secondary text-foreground"
+                  }`}
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <MicroPebbleBadge
@@ -177,7 +188,11 @@ export function MobileBoardIndexSheet({
                     </span>
                   </span>
                   {typeof count === "number" && (
-                    <span className="text-xs font-mono tabular-nums text-muted-foreground shrink-0">
+                    <span
+                      className={`text-xs font-mono tabular-nums shrink-0 ${
+                        isPortalActive ? "opacity-85" : "text-muted-foreground"
+                      }`}
+                    >
                       {count}
                     </span>
                   )}
@@ -220,7 +235,10 @@ export function MobileBoardIndexSheet({
                 onClose();
               }}
               className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-[14px] text-left transition-colors ${
-                activeListSlug === null && !wishlistActive
+                !isStandaloneRoom &&
+                !activePortalId &&
+                activeListSlug === null &&
+                !wishlistActive
                   ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
                   : "bg-secondary text-foreground"
               }`}
@@ -327,17 +345,19 @@ export function MobileBoardIndexSheet({
         )}
 
         <div className="pt-3 border-t border-border flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onCreateListClick();
-            }}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-[12px] text-xs font-mono bg-secondary text-foreground"
-          >
-            <Plus className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
-            <span>New Board</span>
-          </button>
+          {onCreateListClick && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onCreateListClick();
+              }}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-[12px] text-xs font-mono bg-secondary text-foreground"
+            >
+              <Plus className="w-3.5 h-3.5 text-[var(--brand)]" aria-hidden="true" />
+              <span>New Board</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

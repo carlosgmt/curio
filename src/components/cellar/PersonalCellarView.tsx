@@ -581,10 +581,10 @@ export function PersonalCellarView() {
               data-testid="pull-labels-btn"
               disabled={enrichingLabels}
               onClick={() => void handlePullLabels()}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[12px] bg-secondary text-xs font-mono text-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[12px] bg-secondary text-xs font-mono text-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${enrichingLabels ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">{enrichingLabels ? "Pulling…" : "Labels"}</span>
+              <span>{enrichingLabels ? "Pulling…" : "Labels"}</span>
             </button>
             <button
               type="button"

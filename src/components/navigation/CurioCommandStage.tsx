@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   ChevronDown,
   Command,
   ExternalLink,
@@ -65,6 +64,9 @@ export interface CurioCommandStageProps {
   facetCounts?: V2VaultFacetCounts | null;
   portalCounts?: Partial<Record<ExperiencePortalId, number>>;
   activePortalId?: ExperiencePortalId | null;
+  isVaultActive?: boolean;
+  vaultCount?: number;
+  onSelectVault?: () => boolean | void;
   onSelectPortal?: (portal: ExperiencePortalSpec) => boolean | void;
   activeBoardContext?: ActiveBoardContext | null;
   activeBoardCount?: number;
@@ -140,6 +142,9 @@ export function CurioCommandStage({
   facetCounts,
   portalCounts,
   activePortalId = null,
+  isVaultActive,
+  vaultCount,
+  onSelectVault,
   onSelectPortal,
   activeBoardContext = null,
   activeBoardCount,
@@ -165,7 +170,13 @@ export function CurioCommandStage({
   onOpenPlacesMap,
 }: CurioCommandStageProps) {
   const router = useRouter();
-  const { openCommandPalette } = useCurioAppShell();
+  const {
+    openCommandPalette,
+    openMobileDirectory,
+    shellPortalCounts,
+    shellFacetCounts,
+    refreshShellNavMeta,
+  } = useCurioAppShell();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
 
@@ -606,6 +617,7 @@ export function CurioCommandStage({
         setActiveCandidateIdx(-1);
         setAddStatusMessage(`Saved "${rawText.slice(0, 36)}"`);
         onItemCaptured?.({ domain: addDomain, response: data });
+        void refreshShellNavMeta();
         if (statusClearTimerRef.current !== null) {
           clearTimeout(statusClearTimerRef.current);
         }
@@ -634,6 +646,7 @@ export function CurioCommandStage({
       activeBoardContext,
       onItemCaptured,
       onSelectExistingSave,
+      refreshShellNavMeta,
       router,
     ]
   );
@@ -880,8 +893,33 @@ export function CurioCommandStage({
   const activeAddSpec =
     QUICK_ADD_DOMAINS.find((d) => d.id === addDomain) ?? QUICK_ADD_DOMAINS[0];
 
+  const resolvedFacetCounts = facetCounts ?? shellFacetCounts;
+  const resolvedPortalCounts = portalCounts ?? shellPortalCounts;
+  const resolvedActivePortalId: ExperiencePortalId | null =
+    activePortalId ??
+    (room !== "home" && room !== "settings" ? room : null);
+  const resolvedVaultCount = vaultCount ?? resolvedFacetCounts?.total;
+  const resolvedIsVaultActive =
+    isVaultActive ??
+    (room === "home" &&
+      resolvedActivePortalId === null &&
+      activeBoardContext === null);
+
   const roomMeta = useMemo(() => {
-    if (room === "home") return null;
+    if (room === "home") {
+      if (!resolvedActivePortalId) return null;
+      const homePortal = EXPERIENCE_PORTALS.find(
+        (p) => p.id === resolvedActivePortalId
+      );
+      return homePortal
+        ? {
+            label: homePortal.shortLabel,
+            hex: homePortal.hex,
+            glyph: homePortal.glyph,
+            seed: homePortal.seed,
+          }
+        : null;
+    }
     if (room === "settings") {
       return {
         label: "Settings",
@@ -899,7 +937,7 @@ export function CurioCommandStage({
           seed: portal.seed,
         }
       : null;
-  }, [room]);
+  }, [room, resolvedActivePortalId]);
 
   const placeholderText = useMemo(() => {
     if (mode === "add") return activeAddSpec.placeholder;
@@ -915,11 +953,11 @@ export function CurioCommandStage({
     if (room === "settings")
       return "Press / to filter settings & connectors, or ⌘K to teleport...";
     const totalLabel =
-      facetCounts?.total !== undefined
-        ? `${facetCounts.total.toLocaleString()} items`
+      resolvedFacetCounts?.total !== undefined
+        ? `${resolvedFacetCounts.total.toLocaleString()} items`
         : "archive";
     return `Press / to search ${totalLabel}, or N to add (try /wine, /book, /memo)...`;
-  }, [mode, activeAddSpec.placeholder, room, facetCounts?.total]);
+  }, [mode, activeAddSpec.placeholder, room, resolvedFacetCounts?.total]);
 
   const hasNonDefaultFilters =
     filters.scope !== "all" ||
@@ -955,65 +993,89 @@ export function CurioCommandStage({
       <div className="max-w-[1600px] mx-auto relative">
         {/* Row 0: Single Persistent Entry Bar (48px mobile / 56px desktop) with ONE mounted <input> */}
         <div className="h-12 md:h-[56px] px-3 sm:px-4 flex items-center gap-2 sm:gap-3">
-          {room === "home" ? (
-            <>
-              {/* Mobile (<768px): Single sticky directory trigger (Curio wordmark single-instance per breakpoint) */}
-              <button
-                type="button"
-                onClick={onOpenMobileDirectory}
-                aria-label="Open Curio directory"
-                data-testid="mobile-directory-trigger"
-                className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[12px] bg-secondary text-foreground text-xs font-semibold shrink-0"
-              >
-                <span className="truncate max-w-[104px]">{mobileBoardLabel}</span>
-                {typeof mobileBoardCount === "number" && (
-                  <span className="font-mono tabular-nums text-muted-foreground">
-                    {mobileBoardCount.toLocaleString()}
-                  </span>
-                )}
-                <ChevronDown className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
-              </button>
+          {/* Mobile (<768px): Single sticky Curio Directory trigger across ALL rooms (single wordmark instance per breakpoint) */}
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenMobileDirectory) {
+                onOpenMobileDirectory();
+              } else {
+                openMobileDirectory(resolvedActivePortalId);
+              }
+            }}
+            aria-label="Open Curio directory"
+            data-testid="mobile-directory-trigger"
+            className="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[12px] bg-secondary text-foreground text-xs font-semibold shrink-0"
+          >
+            {roomMeta && (
+              <MicroPebbleBadge
+                seed={roomMeta.seed}
+                hex={roomMeta.hex}
+                glyph={roomMeta.glyph}
+                size={18}
+              />
+            )}
+            <span className="truncate max-w-[104px]">
+              {room === "home"
+                ? mobileBoardLabel
+                : roomMeta?.label ?? mobileBoardLabel}
+            </span>
+            {(() => {
+              const count =
+                room === "home"
+                  ? mobileBoardCount
+                  : resolvedActivePortalId
+                  ? resolvedPortalCounts[resolvedActivePortalId]
+                  : undefined;
+              return typeof count === "number" ? (
+                <span className="font-mono tabular-nums text-muted-foreground">
+                  {count.toLocaleString()}
+                </span>
+              ) : null;
+            })()}
+            <ChevronDown
+              className="w-3.5 h-3.5 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </button>
 
-              {/* Desktop (>=768px): Single Curio wordmark */}
-              <Link
-                href="/"
-                onClick={(e) => {
-                  if (mode !== "browse") {
+          {/* Desktop (>=768px): Single fixed Curio wordmark across ALL rooms */}
+          <Link
+            href="/"
+            onClick={(e) => {
+              if (
+                e.metaKey ||
+                e.ctrlKey ||
+                e.shiftKey ||
+                e.altKey ||
+                e.button !== 0
+              ) {
+                return;
+              }
+              if (room === "home") {
+                if (mode !== "browse") {
+                  e.preventDefault();
+                  switchMode("browse", false);
+                  return;
+                }
+                if (onSelectVault) {
+                  const handled = onSelectVault();
+                  if (handled === true) {
                     e.preventDefault();
-                    switchMode("browse", false);
                   }
-                }}
-                className="hidden md:inline-flex items-center shrink-0"
-                aria-label="Curio Home"
-              >
-                <CurioLogo variant="full" size={24} />
-              </Link>
-            </>
-          ) : (
-            <div className="inline-flex items-center gap-2 shrink-0">
-              <Link
-                href="/"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[12px] bg-secondary text-xs font-mono text-foreground hover:bg-[var(--sys-high,var(--muted))] transition-colors"
-                aria-label="Back to Curio Vault"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Vault</span>
-              </Link>
-              {roomMeta && (
-                <div className="inline-flex items-center gap-1.5 pr-1">
-                  <MicroPebbleBadge
-                    seed={roomMeta.seed}
-                    hex={roomMeta.hex}
-                    glyph={roomMeta.glyph}
-                    size={22}
-                  />
-                  <span className="font-serif-editorial text-sm sm:text-base font-bold tracking-[-0.02em] text-foreground">
-                    {roomMeta.label}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
+                }
+                return;
+              }
+              e.preventDefault();
+              startAspectTransition(() => {
+                router.push("/");
+              });
+            }}
+            className="hidden md:inline-flex items-center shrink-0"
+            aria-label="Curio Home"
+          >
+            <CurioLogo variant="full" size={24} />
+          </Link>
 
           {/* Single Continuously Mounted <input> across Browse | Search | Add */}
           <form
@@ -1137,7 +1199,7 @@ export function CurioCommandStage({
             </button>
           </div>
 
-          {/* Mobile Quick-Add toggle */}
+          {/* Mobile Quick-Add toggle (hidden below sm on standalone rooms that already expose a primary + CTA) */}
           <button
             type="button"
             onClick={() =>
@@ -1146,7 +1208,11 @@ export function CurioCommandStage({
                 : switchMode("add", true)
             }
             aria-label={mode === "add" ? "Close quick add" : "Quick add item"}
-            className={`md:hidden p-2 rounded-[12px] text-xs font-mono shrink-0 ${
+            className={`${
+              room !== "home" && trailingActionsSlot
+                ? "hidden sm:inline-flex md:hidden"
+                : "md:hidden"
+            } p-2 rounded-[12px] text-xs font-mono shrink-0 ${
               mode === "add"
                 ? "bg-[var(--brand)] text-[var(--brand-foreground)]"
                 : "bg-secondary text-foreground"
@@ -1211,8 +1277,11 @@ export function CurioCommandStage({
             >
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <ExperiencesDock
-                  activePortalId={activePortalId}
-                  counts={portalCounts}
+                  activePortalId={resolvedActivePortalId}
+                  isVaultActive={resolvedIsVaultActive}
+                  vaultCount={resolvedVaultCount}
+                  counts={resolvedPortalCounts}
+                  onSelectVault={onSelectVault}
                   onSelectPortal={onSelectPortal}
                 />
                 {hasNonDefaultFilters && (
@@ -1261,7 +1330,7 @@ export function CurioCommandStage({
                 enableStreamTestIds
                 filters={filters}
                 onChange={setFilters}
-                facetCounts={facetCounts}
+                facetCounts={resolvedFacetCounts}
                 activeBoardTitle={activeBoardContext?.title ?? null}
                 activeBoardCount={activeBoardCount}
                 resultCount={searchResultCount}
@@ -1306,48 +1375,149 @@ export function CurioCommandStage({
           </div>
         )}
 
-        {/* Rooms (/cellar, /library, /cinema, /music, /settings): Anchored Overlay Rail (0px WebGL shift) */}
+        {/* Rooms (/cellar, /library, /cinema, /music, /art, /settings): Persistent 1-Click Experiences Dock (md:+, 44px fixed flow -> 0px CLS) + Anchored Search/Add Overlay Rail */}
         {room !== "home" && (
-          <div
-            data-testid="curio-room-overlay-rail"
-            className="curio-room-overlay-rail px-4 py-2"
-            data-hidden={mode === "browse"}
-            aria-hidden={mode === "browse"}
-            inert={mode === "browse"}
-          >
-            {mode === "add" ? (
-              <QuickAddRail
-                domain={addDomain}
-                onDomainChange={(d) => {
-                  setAddDomain(d);
-                  focusInput();
-                }}
-                stance={addStance}
-                onStanceChange={setAddStance}
-                isSubmitting={isSubmittingAdd}
-                isLookingUp={isLookingUp}
-                statusMessage={addStatusMessage}
-                errorMessage={addErrorMessage}
-                onSubmitNow={() => void commitQuickAdd(null)}
+          <>
+            <div
+              data-testid="curio-room-experiences-bar"
+              className="curio-room-dock-row hidden md:flex h-11 px-4 items-center justify-between gap-2 border-t border-border"
+              data-hidden={mode !== "browse"}
+              aria-hidden={mode !== "browse"}
+              inert={mode !== "browse"}
+            >
+              <ExperiencesDock
+                activePortalId={resolvedActivePortalId}
+                isVaultActive={false}
+                vaultCount={resolvedVaultCount}
+                counts={resolvedPortalCounts}
+                onSelectPortal={onSelectPortal}
               />
-            ) : (
-              <SearchFilterRail
-                room={room}
-                filters={filters}
-                onChange={setFilters}
-                facetCounts={facetCounts}
-                resultCount={searchResultCount}
-                isSearching={isSearching}
-                roomFacets={roomFacets}
-                onSwitchToGlobalVaultSearch={handleSwitchToGlobalSearch}
-                onReset={
-                  searchValue.trim().length > 0
-                    ? () => setSearchValue("")
-                    : undefined
-                }
-              />
-            )}
-          </div>
+              {searchValue.trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => switchMode("search", true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[16px] bg-[var(--brand-soft)] text-[var(--brand)] text-xs font-mono shrink-0"
+                >
+                  <span>Filter active</span>
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Clear active filter"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSearchValue("");
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.stopPropagation();
+                        setSearchValue("");
+                      }
+                    }}
+                    className="hover:opacity-75"
+                  >
+                    ×
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div
+              data-testid="curio-room-overlay-rail"
+              className="curio-room-overlay-rail px-4 py-2"
+              data-hidden={mode === "browse"}
+              aria-hidden={mode === "browse"}
+              inert={mode === "browse"}
+            >
+              {mode === "add" ? (
+                <QuickAddRail
+                  domain={addDomain}
+                  onDomainChange={(d) => {
+                    setAddDomain(d);
+                    focusInput();
+                  }}
+                  stance={addStance}
+                  onStanceChange={setAddStance}
+                  isSubmitting={isSubmittingAdd}
+                  isLookingUp={isLookingUp}
+                  statusMessage={addStatusMessage}
+                  errorMessage={addErrorMessage}
+                  onSubmitNow={() => void commitQuickAdd(null)}
+                />
+              ) : (
+                <SearchFilterRail
+                  room={room}
+                  filters={filters}
+                  onChange={setFilters}
+                  facetCounts={resolvedFacetCounts}
+                  resultCount={searchResultCount}
+                  isSearching={isSearching}
+                  roomFacets={roomFacets}
+                  onSwitchToGlobalVaultSearch={handleSwitchToGlobalSearch}
+                  onReset={
+                    searchValue.trim().length > 0
+                      ? () => setSearchValue("")
+                      : undefined
+                  }
+                />
+              )}
+
+              {mode === "add" && candidates.length > 0 && (
+                <div
+                  data-testid="curio-lookup-sheet"
+                  role="listbox"
+                  aria-label="Lookup candidates"
+                  className="curio-overlay-sheet p-2 divide-y divide-border"
+                >
+                  {candidates.map((cand, idx) => {
+                    const active = idx === activeCandidateIdx;
+                    return (
+                      <button
+                        key={cand.id}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        onMouseEnter={() => setActiveCandidateIdx(idx)}
+                        onClick={() => void commitQuickAdd(cand)}
+                        className={`w-full px-3 py-2 rounded-[10px] flex items-center justify-between gap-3 text-left text-xs transition-colors ${
+                          active ? "bg-secondary" : "hover:bg-secondary/70"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {cand.imageUrl ? (
+                            <img
+                              src={cand.imageUrl}
+                              alt=""
+                              className="w-7 h-9 rounded-md object-cover shrink-0 bg-secondary"
+                            />
+                          ) : (
+                            <span className="w-7 h-9 rounded-md bg-secondary flex items-center justify-center shrink-0">
+                              <ImageIcon
+                                className="w-3.5 h-3.5 text-muted-foreground"
+                                aria-hidden="true"
+                              />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-semibold text-foreground truncate">
+                              {cand.title}
+                            </div>
+                            {cand.subtitle && (
+                              <div className="text-muted-foreground truncate">
+                                {cand.subtitle}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <span className="font-mono text-[var(--brand)] shrink-0">
+                          {cand.isExistingSave ? "Open Saved →" : "↵ Save"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </>
         )}
 
         {/* Mobile (<768px) Horizontal pan-x Search / Add Rails on Home */}
@@ -1358,7 +1528,7 @@ export function CurioCommandStage({
                 room="home"
                 filters={filters}
                 onChange={setFilters}
-                facetCounts={facetCounts}
+                facetCounts={resolvedFacetCounts}
                 activeBoardTitle={activeBoardContext?.title ?? null}
                 activeBoardCount={activeBoardCount}
                 resultCount={searchResultCount}
@@ -1394,8 +1564,8 @@ export function CurioCommandStage({
           </div>
         )}
 
-        {/* Anchored Lookup Candidate Sheet (position: absolute; top: 100% -> 0px tray growth) */}
-        {mode === "add" && candidates.length > 0 && (
+        {/* Anchored Lookup Candidate Sheet on Home (position: absolute; top: 100% -> 0px tray growth) */}
+        {room === "home" && mode === "add" && candidates.length > 0 && (
           <div
             data-testid="curio-lookup-sheet"
             role="listbox"

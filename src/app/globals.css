@@ -588,6 +588,23 @@ body.demo-idle * {
     transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.curio-room-dock-row {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.curio-room-dock-row[data-hidden="true"] {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition:
+    opacity 120ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 .curio-room-overlay-rail {
   position: absolute;
   top: 100%;
@@ -600,6 +617,12 @@ body.demo-idle * {
   transition:
     opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (min-width: 768px) {
+  .curio-room-overlay-rail {
+    top: 56px;
+  }
 }
 
 .curio-room-overlay-rail[data-hidden="true"] {
@@ -645,6 +668,8 @@ body.demo-idle * {
   .curio-row-stagger,
   .curio-stage-layer[data-hidden="true"] .curio-row-stagger,
   .curio-overlay-sheet,
+  .curio-room-dock-row,
+  .curio-room-dock-row[data-hidden="true"],
   .curio-room-overlay-rail,
   .curio-room-overlay-rail[data-hidden="true"] {
     transform: none !important;

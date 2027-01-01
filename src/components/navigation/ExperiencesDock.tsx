@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { MicroPebbleBadge, startAspectTransition } from "@/aspect/react";
 import type { AspectGlyphName } from "@/aspect/core-math";
+import type { V2VaultFacetCounts } from "@/lib/v2/api/search";
 
 export type ExperiencePortalId =
   | "cellar"
@@ -112,22 +113,67 @@ export const SIBLING_LAUNCHERS: readonly SiblingAppLauncher[] = [
   { id: "dj", label: "DJ", href: "/music" },
 ] as const;
 
+export function computePortalCountsFromVault(
+  lists: ReadonlyArray<{ slug: string; itemCount: number }>,
+  facetCounts?: V2VaultFacetCounts | null
+): Partial<Record<ExperiencePortalId, number>> {
+  const bySlug = new Map(lists.map((l) => [l.slug.toLowerCase(), l.itemCount]));
+  return {
+    cellar:
+      facetCounts?.byKind?.wine ??
+      bySlug.get("cellar") ??
+      bySlug.get("wine-cellar"),
+    library: facetCounts?.byKind?.book ?? bySlug.get("books"),
+    cinema: facetCounts?.byKind?.film ?? bySlug.get("films"),
+    music:
+      facetCounts?.byKind?.music ??
+      bySlug.get("music") ??
+      bySlug.get("music-digest"),
+    art: facetCounts?.artPieces ?? bySlug.get("art"),
+    places: facetCounts?.byKind?.place ?? bySlug.get("places"),
+    "m-said": bySlug.get("m-said"),
+  };
+}
+
 export interface ExperiencesDockProps {
   activePortalId?: ExperiencePortalId | null;
+  isVaultActive?: boolean;
+  vaultCount?: number;
   counts?: Partial<Record<ExperiencePortalId, number>>;
+  onSelectVault?: () => boolean | void;
   onSelectPortal?: (portal: ExperiencePortalSpec) => boolean | void;
+  showVaultPortal?: boolean;
   showSiblings?: boolean;
   className?: string;
 }
 
 export function ExperiencesDock({
   activePortalId = null,
+  isVaultActive = false,
+  vaultCount,
   counts = {},
+  onSelectVault,
   onSelectPortal,
+  showVaultPortal = true,
   showSiblings = true,
   className = "",
 }: ExperiencesDockProps) {
   const router = useRouter();
+
+  const handleVaultClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    e.preventDefault();
+    if (onSelectVault) {
+      const handled = onSelectVault();
+      if (handled === true) return;
+    }
+    if (isVaultActive) return;
+    startAspectTransition(() => {
+      router.push("/");
+    });
+  };
 
   const handlePortalClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
@@ -141,6 +187,7 @@ export function ExperiencesDock({
       const handled = onSelectPortal(portal);
       if (handled === true) return;
     }
+    if (activePortalId === portal.id) return;
     startAspectTransition(() => {
       router.push(portal.href);
     });
@@ -151,6 +198,37 @@ export function ExperiencesDock({
       data-testid="experiences-dock"
       className={`flex items-center gap-1.5 overflow-x-auto whitespace-nowrap no-scrollbar ${className}`}
     >
+      {showVaultPortal && (
+        <Link
+          href="/"
+          onClick={handleVaultClick}
+          data-testid="portal-vault"
+          aria-current={isVaultActive ? "page" : undefined}
+          className={`inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 text-xs font-medium shrink-0 transition-all duration-150 ${
+            isVaultActive
+              ? "rounded-[18px] bg-[var(--brand)] text-[var(--brand-foreground)]"
+              : "rounded-[12px] bg-secondary text-foreground hover:bg-[var(--sys-high,var(--muted))]"
+          }`}
+        >
+          <MicroPebbleBadge
+            seed="curio-portal-vault"
+            hex="#7C746B"
+            glyph="home"
+            size={20}
+          />
+          <span>Vault</span>
+          {typeof vaultCount === "number" && (
+            <span
+              className={`font-mono tabular-nums text-xs ${
+                isVaultActive ? "opacity-85" : "text-muted-foreground"
+              }`}
+            >
+              {vaultCount.toLocaleString()}
+            </span>
+          )}
+        </Link>
+      )}
+
       {EXPERIENCE_PORTALS.map((portal) => {
         const isActive = activePortalId === portal.id;
         const count = counts[portal.id];

@@ -43,6 +43,7 @@ import {
   updateCollection,
 } from "@/lib/v2/collections/service";
 import { toSameOriginMediaUrl } from "@/components/share/CurioShareModal";
+import { computePortalCountsFromVault } from "@/components/navigation/ExperiencesDock";
 import { createItem } from "@/lib/v2/items/service";
 import { drainPendingV2Jobs } from "@/lib/v2/jobs/drainer";
 import { V2_EMBEDDING_MODEL } from "@/lib/search/v2-constants";
@@ -1115,5 +1116,45 @@ describe("Curio Aspect v8.8 Navigation, Zero-CLS Search, Sharing & Service Bound
       "/curio/api/v1/media/wines/bottle.webp"
     );
     expect(toSameOriginMediaUrl("http://insecure.example.com/a.jpg")).toBeNull();
+
+    // 5. computePortalCountsFromVault keeps dock counts consistent across / and standalone rooms
+    const countsFromFacets = computePortalCountsFromVault(
+      [
+        { slug: "cellar", itemCount: 48 },
+        { slug: "books", itemCount: 104 },
+        { slug: "m-said", itemCount: 5 },
+      ],
+      {
+        total: 1795,
+        memos: 0,
+        missingPhoto: 12,
+        closet: 210,
+        wearLogs: 90,
+        myStuff: 560,
+        byStance: { owned: 900, wishlist: 40, saved_ref: 855 },
+        byKind: { wine: 62, book: 97, film: 93, music: 171, place: 133 },
+        booksReading: 3,
+        booksFinished: 60,
+        booksFiveStar: 18,
+        filmsWatched: 80,
+        filmsWatchlist: 13,
+        placesMapped: 120,
+        placesUnmapped: 13,
+        winesInStock: 48,
+        artPieces: 4,
+        artOwned: 3,
+        artWishlist: 1,
+        artLiked: 0,
+      }
+    );
+    expect(countsFromFacets).toEqual({
+      cellar: 62,
+      library: 97,
+      cinema: 93,
+      music: 171,
+      art: 4,
+      places: 133,
+      "m-said": 5,
+    });
   });
 });

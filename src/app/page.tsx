@@ -26,7 +26,11 @@ import {
   CurioCommandStage,
   type CurioStageMode,
 } from "@/components/navigation/CurioCommandStage";
-import type { ExperiencePortalId, ExperiencePortalSpec } from "@/components/navigation/ExperiencesDock";
+import {
+  computePortalCountsFromVault,
+  type ExperiencePortalId,
+  type ExperiencePortalSpec,
+} from "@/components/navigation/ExperiencesDock";
 import {
   DEFAULT_CURIO_SEARCH_FILTERS,
   type CurioSearchFilterState,
@@ -1999,24 +2003,10 @@ export default function Home() {
     return null;
   }, [openFilmSaveId, openFilmIdx, orderedFilmViews, filmsBoardData, items]);
 
-  const portalCounts = useMemo<Partial<Record<ExperiencePortalId, number>>>(() => {
-    const bySlug = new Map(lists.map((l) => [l.slug.toLowerCase(), l.itemCount]));
-    return {
-      cellar:
-        vaultFacetCounts?.byKind?.wine ??
-        bySlug.get("cellar") ??
-        bySlug.get("wine-cellar"),
-      library: vaultFacetCounts?.byKind?.book ?? bySlug.get("books"),
-      cinema: vaultFacetCounts?.byKind?.film ?? bySlug.get("films"),
-      music:
-        vaultFacetCounts?.byKind?.music ??
-        bySlug.get("music") ??
-        bySlug.get("music-digest"),
-      art: vaultFacetCounts?.artPieces ?? bySlug.get("art"),
-      places: vaultFacetCounts?.byKind?.place ?? bySlug.get("places"),
-      "m-said": bySlug.get("m-said"),
-    };
-  }, [vaultFacetCounts, lists]);
+  const portalCounts = useMemo<Partial<Record<ExperiencePortalId, number>>>(
+    () => computePortalCountsFromVault(lists, vaultFacetCounts),
+    [vaultFacetCounts, lists]
+  );
 
   const activeListMeta = useMemo(
     () => (activeListSlug ? lists.find((l) => l.slug === activeListSlug) ?? null : null),
@@ -2274,6 +2264,7 @@ export default function Home() {
   return (
     <CurioAppShell
       lists={lists}
+      facetCounts={vaultFacetCounts}
       activeListSlug={activeListSlug}
       isPlacesBoard={supportsMapToggle(activeListSlug, isPlacesDescendant)}
       isMapViewActive={layoutEngine === "map"}
@@ -2332,6 +2323,14 @@ export default function Home() {
         facetCounts={vaultFacetCounts}
         portalCounts={portalCounts}
         activePortalId={activePortalId}
+        isVaultActive={!activePortalId && !activeListSlug && !wishOnly}
+        vaultCount={vaultFacetCounts?.total ?? displayedTotalSaves}
+        onSelectVault={() => {
+          setWishOnly(false);
+          setActiveListSlug(null);
+          setStageMode("browse");
+          return true;
+        }}
         onSelectPortal={(portal: ExperiencePortalSpec) => {
           if (portal.id === "places") {
             setWishOnly(false);
@@ -5087,6 +5086,7 @@ export default function Home() {
         onClose={() => setIsMobileBoardIndexOpen(false)}
         lists={lists}
         activeListSlug={activeListSlug}
+        activePortalId={activePortalId}
         wishlistActive={wishOnly}
         totalAllSavesCount={vaultFacetCounts?.total ?? displayedTotalSaves}
         wishlistCount={displayedWishlistCount}
